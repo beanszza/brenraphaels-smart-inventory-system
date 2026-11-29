@@ -3,7 +3,7 @@
 import React, { useState, useMemo } from "react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { ChevronLeft, Plus, Trash2, Check } from "lucide-react";
+import { ChevronLeft, Plus, Trash2, Check, X } from "lucide-react";
 import { ActionConfirmModal } from "@/components/shared/ActionConfirmModal";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import {
@@ -200,15 +200,47 @@ export default function RecipeFormPage({
     }
   };
 
+  // Category pending removal (awaiting confirmation because it has items)
+  const [pendingRemoveCategory, setPendingRemoveCategory] = useState<string | null>(null);
+
+  const categoryHasItems = (categoryName: string) =>
+    rows.some(
+      (r) =>
+        r.categoryName === categoryName && (r.itemId > 0 || r.quantity.trim() !== "")
+    );
+
+  // Remove a category section: drop its rows and uncheck it
+  const removeCategory = (categoryName: string) => {
+    const removedIds = rows
+      .filter((r) => r.categoryName === categoryName)
+      .map((r) => r.id);
+    setCheckedCategories((prev) => prev.filter((c) => c !== categoryName));
+    setRows((prev) => prev.filter((r) => r.categoryName !== categoryName));
+    setRowErrors((prev) => {
+      const next = { ...prev };
+      removedIds.forEach((id) => delete next[id]);
+      return next;
+    });
+    setSaveError("");
+  };
+
+  const requestRemoveCategory = (categoryName: string) => {
+    if (categoryHasItems(categoryName)) {
+      setPendingRemoveCategory(categoryName);
+    } else {
+      removeCategory(categoryName);
+    }
+  };
+
   // Toggle a Category checkbox on the right panel
   const handleToggleCategory = (categoryName: string) => {
-    setCheckedCategories((prev) => {
-      const exists = prev.includes(categoryName);
-      if (exists) {
-        return prev.filter((c) => c !== categoryName);
-      }
-      return [...prev, categoryName];
-    });
+    if (checkedCategories.includes(categoryName)) {
+      requestRemoveCategory(categoryName);
+      return;
+    }
+    setCheckedCategories((prev) =>
+      prev.includes(categoryName) ? prev : [...prev, categoryName]
+    );
 
     // If checking a category that has no rows yet, initialize 1 empty row for it
     setRows((prev) => {
@@ -576,11 +608,22 @@ export default function RecipeFormPage({
                     key={catName}
                     className="rounded-card border border-border bg-surface p-5 space-y-4"
                   >
-                    <div>
-                      <h2 className="type-card-title text-ink">{catName}</h2>
-                      <p className="mt-0.5 type-caption text-ink-muted">
-                        Amounts for one batch of {batchSize.trim() || "0"} pcs.
-                      </p>
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <h2 className="type-card-title text-ink">{catName}</h2>
+                        <p className="mt-0.5 type-caption text-ink-muted">
+                          Amounts for one batch of {batchSize.trim() || "0"} pcs.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => requestRemoveCategory(catName)}
+                        className="p-1.5 rounded-control text-ink-muted hover:text-destructive hover:bg-subtle transition-colors cursor-pointer"
+                        title="Remove category"
+                        aria-label={`Remove ${catName}`}
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
                     </div>
 
                     {/* Items Grid (Figma layout without Cost and without redundant Category box) */}
@@ -968,6 +1011,26 @@ export default function RecipeFormPage({
         onConfirm={() => {
           setConfirmDiscardOpen(false);
           onCancel();
+        }}
+      />
+
+      <ActionConfirmModal
+        open={pendingRemoveCategory !== null}
+        title="Remove Category?"
+        subtitle={pendingRemoveCategory ? `Category: ${pendingRemoveCategory}` : undefined}
+        description={
+          pendingRemoveCategory
+            ? `Are you sure you want to remove ${pendingRemoveCategory}? All ${
+                rows.filter((r) => r.categoryName === pendingRemoveCategory).length
+              } item(s) listed under it will be removed from this recipe and the category will be unchecked.`
+            : ""
+        }
+        confirmLabel="Remove"
+        cancelLabel="Keep"
+        onCancel={() => setPendingRemoveCategory(null)}
+        onConfirm={() => {
+          if (pendingRemoveCategory) removeCategory(pendingRemoveCategory);
+          setPendingRemoveCategory(null);
         }}
       />
 
