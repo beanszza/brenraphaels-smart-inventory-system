@@ -2,13 +2,12 @@
 
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import React, { useEffect, useState } from "react";
-import { Button } from "@/components/ui/button";
 import ModalWrapper from "./ModalWrapper";
 import { ModalCloseButton } from "@/components/shared/ModalCloseContext";
 import { Supplier } from "./types";
 import { loadSupplierDetails } from "@/lib/resources-suppliers/actions";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Package, Clock, ShoppingCart } from "lucide-react";
+import { Clock } from "lucide-react";
 
 interface CatalogItem {
   itemId: number;
@@ -72,149 +71,177 @@ function SupplierDetailsModalContent({
   if (!supplier) return null;
 
 
+  const supplierCode = supplier.supplierCode || `SUP-${supplier.supplierId}`;
+
   return (
     <ModalWrapper
       open={!!supplier}
-      title={`Supplier Profile - ${supplier.companyName}`}
-      onClose={onClose}
-      size="max-w-[640px]"
-    >
-      <div className="space-y-6">
-        {error && <p role="alert" className="type-body text-status-red">{error}</p>}
-        {/* Header */}
-        {supplier.supplierCode && (
-          <div className="flex items-center justify-end pb-3 border-b border-divider">
-            <span className="type-caption text-ink-muted bg-subtle border border-border px-3 py-1 rounded-pill">
-              Supplier No: {supplier.supplierCode}
+      title={supplier.companyName}
+      titleBadge={
+        <div className="flex flex-wrap items-center gap-1.5">
+          <StatusBadge status={supplier.isActive ? "Active" : "Inactive"} />
+          {supplier.supplierCode && (
+            <span className="rounded-pill bg-status-gray-bg px-2.5 py-0.5 type-badge text-status-gray-fg">
+              {supplier.supplierCode}
             </span>
+          )}
+        </div>
+      }
+      subtitle="Supplier Profile · Verified Partner Directory"
+      onClose={onClose}
+      maxWidthPx={680}
+      confirmOnClose={false}
+      bodyClassName="min-h-0 flex-1 flex flex-col overflow-hidden"
+    >
+      <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-6 py-6 space-y-5 custom-scrollbar">
+        {error && (
+          <div
+            role="alert"
+            className="rounded-control border border-notice-danger-border bg-notice-danger-bg px-3.5 py-2.5 type-body-secondary text-notice-danger-text"
+          >
+            {error}
           </div>
         )}
 
         {/* Contact Information */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 rounded-inner border border-border bg-surface p-4 type-body">
-          <div>
-            <p className="type-label text-ink-muted">Contact Person</p>
-            <p className="type-body font-semibold text-ink mt-0.5">{supplier.contactPerson}</p>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-3.5 rounded-card border border-border bg-page px-4.5 py-4">
+          <div className="min-w-0">
+            <p className="type-caption text-ink-muted">Contact Person</p>
+            <p className="type-body-secondary font-semibold text-ink mt-0.5 break-words">{supplier.contactPerson}</p>
           </div>
-          <div>
-            <p className="type-label text-ink-muted">Email Address</p>
-            <p className="type-body font-semibold text-ink mt-0.5">{supplier.email}</p>
+          <div className="min-w-0">
+            <p className="type-caption text-ink-muted">Email Address</p>
+            <p className="type-body-secondary font-semibold text-ink mt-0.5 break-all">{supplier.email}</p>
           </div>
-          <div>
-            <p className="type-label text-ink-muted">Phone Number</p>
-            <p className="type-body font-semibold text-ink mt-0.5">{supplier.phone}</p>
+          <div className="min-w-0">
+            <p className="type-caption text-ink-muted">Phone Number</p>
+            <p className="type-body-secondary font-semibold text-ink mt-0.5">{supplier.phone}</p>
           </div>
-          <div>
-            <p className="type-label text-ink-muted">Physical Address</p>
-            <p className="type-body font-semibold text-ink mt-0.5">{supplier.address}</p>
+          <div className="min-w-0">
+            <p className="type-caption text-ink-muted">Physical Address</p>
+            <p className="type-body-secondary font-semibold text-ink mt-0.5 break-words">{supplier.address}</p>
           </div>
         </div>
 
-        {/* Supplied Items (no prices) */}
-        <div className="rounded-card border border-border bg-surface p-4 space-y-3">
-          <div className="flex items-center gap-2 border-b border-divider pb-2">
-            <Package size={16} className="text-ink" />
-            <h3 className="type-subsection font-semibold text-ink uppercase tracking-wider">
-              Linked Supplies
-            </h3>
+        {/* Linked Supplies (no prices) */}
+        <div className="space-y-2.5">
+          <div className="flex items-center gap-2">
+            <h3 className="type-subsection text-ink">Linked Supplies</h3>
+            <span className="rounded-pill bg-status-purple-bg px-2.5 py-0.5 type-badge text-status-purple-fg">
+              {catalog.length} {catalog.length === 1 ? "item" : "items"}
+            </span>
           </div>
 
-          {loading ? (
-            <Skeleton aria-label="Loading details" className="m-4 h-16 rounded-control" />
-          ) : catalog.length === 0 ? (
-            <div className="py-6 text-center type-caption text-ink-muted">
-              No items linked to this supplier.
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full">
-                <thead>
-                  <tr className="table-head-row">
-                    <th className="px-2.5 py-2 text-left table-th">ITEM NAME</th>
-                    <th className="px-2.5 py-2 text-left table-th">VENDOR SKU</th>
-                    <th className="px-2.5 py-2 text-left table-th">PACK SIZE</th>
-                    <th className="px-2.5 py-2 text-left table-th">LEAD TIME</th>
-                    <th className="px-2.5 py-2 text-left table-th">STATUS</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
-                  {catalog.map((ci) => (
-                    <tr key={ci.itemId} className="table-row">
-                      <td className="px-2.5 py-2.5 table-td font-semibold text-ink">{ci.itemName}</td>
-                      <td className="px-2.5 py-2.5 table-td text-ink-muted">{ci.supplierSku || "-"}</td>
-                      <td className="px-2.5 py-2.5 table-td text-ink-muted">
-                        {ci.packSize > 1 ? `${ci.packSize} units/pack` : "Standard"}
-                      </td>
-                      <td className="px-2.5 py-2.5 table-td text-ink-muted flex items-center gap-1 mt-2">
-                        <Clock size={11} /> {ci.leadTimeDays} days
-                      </td>
-                      <td className="px-2.5 py-2.5 table-td">
-                        {ci.isPreferred && (
-                          <StatusBadge status="Preferred" />
-                        )}
-                      </td>
+          <div className="table-card">
+            {loading ? (
+              <Skeleton aria-label="Loading details" className="m-4 h-16 rounded-control" />
+            ) : catalog.length === 0 ? (
+              <div className="px-4 py-6 text-center type-body-secondary text-ink-muted">
+                No items linked to this supplier.
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full">
+                  <thead className="table-head-row">
+                    <tr>
+                      <th className="table-th">Item Name</th>
+                      <th className="table-th">Vendor SKU</th>
+                      <th className="table-th">Pack Size</th>
+                      <th className="table-th">Lead Time</th>
+                      <th className="table-th">Status</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
+                  </thead>
+                  <tbody>
+                    {catalog.map((ci) => (
+                      <tr key={ci.itemId} className="table-row hover:bg-subtle/60">
+                        <td className="table-td font-semibold text-ink">{ci.itemName}</td>
+                        <td className="table-td text-ink-muted">{ci.supplierSku || "-"}</td>
+                        <td className="table-td text-ink-muted">
+                          {ci.packSize > 1 ? `${ci.packSize} units/pack` : "Standard"}
+                        </td>
+                        <td className="table-td text-ink-muted">
+                          <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                            <Clock size={12} className="shrink-0" /> {ci.leadTimeDays} days
+                          </span>
+                        </td>
+                        <td className="table-td">
+                          {ci.isPreferred ? (
+                            <StatusBadge status="Preferred" />
+                          ) : (
+                            <span className="text-ink-disabled">—</span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
         </div>
 
         {/* Recent Orders */}
-        <div className="rounded-card border border-border bg-surface p-4 space-y-3">
-          <div className="flex items-center gap-2 border-b border-divider pb-2">
-            <ShoppingCart size={16} className="text-ink" />
-            <h3 className="type-subsection font-semibold text-ink uppercase tracking-wider">
-              Recent Orders
-            </h3>
+        <div className="space-y-2.5">
+          <div className="flex items-center gap-2">
+            <h3 className="type-subsection text-ink">Recent Orders</h3>
+            <span className="rounded-pill bg-status-gray-bg px-2.5 py-0.5 type-badge text-status-gray-fg">
+              {recentOrders.length} {recentOrders.length === 1 ? "order" : "orders"}
+            </span>
           </div>
 
-          {loading ? (
-            <Skeleton aria-label="Loading details" className="m-4 h-16 rounded-control" />
-          ) : recentOrders.length === 0 ? (
-            <div className="py-6 text-center type-caption text-ink-muted">
-              No purchase orders found for this supplier.
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full">
-                <thead>
-                  <tr className="table-head-row">
-                    <th className="px-2.5 py-2 text-left table-th">PURCHASE ORDER NUMBER</th>
-                    <th className="px-2.5 py-2 text-left table-th">DATE</th>
-                    <th className="px-2.5 py-2 text-left table-th">STATUS</th>
-                    <th className="px-2.5 py-2 text-right table-th">QUANTITY</th>
-                    <th className="px-2.5 py-2 text-right table-th">TOTAL AMOUNT</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
-                  {recentOrders.map((order) => (
-                    <tr key={order.poId} className="table-row">
-                      <td className="px-2.5 py-2.5 table-td font-semibold text-ink">{order.poNumber}</td>
-                      <td className="px-2.5 py-2.5 table-td text-ink-muted">{formatDate(order.orderDate)}</td>
-                      <td className="px-2.5 py-2.5 table-td">
-                        <StatusBadge status={order.status} />
-                      </td>
-                      <td className="px-2.5 py-2.5 table-td text-right text-ink-muted tabular-nums">
-                        {order.itemCount} item{order.itemCount !== 1 ? "s" : ""}
-                      </td>
-                      <td className="px-2.5 py-2.5 table-td text-right font-semibold text-ink tabular-nums">
-                        ₱{Number(order.totalAmount).toLocaleString("en-PH", { minimumFractionDigits: 2 })}
-                      </td>
+          <div className="table-card">
+            {loading ? (
+              <Skeleton aria-label="Loading details" className="m-4 h-16 rounded-control" />
+            ) : recentOrders.length === 0 ? (
+              <div className="px-4 py-6 text-center type-body-secondary text-ink-muted">
+                No purchase orders found for this supplier.
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full">
+                  <thead className="table-head-row">
+                    <tr>
+                      <th className="table-th">Purchase Order No.</th>
+                      <th className="table-th">Date</th>
+                      <th className="table-th">Status</th>
+                      <th className="table-th text-right">Quantity</th>
+                      <th className="table-th text-right">Total Amount</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
+                  </thead>
+                  <tbody>
+                    {recentOrders.map((order) => (
+                      <tr key={order.poId} className="table-row hover:bg-subtle/60">
+                        <td className="table-td font-semibold text-primary">{order.poNumber}</td>
+                        <td className="table-td text-ink-muted whitespace-nowrap">{formatDate(order.orderDate)}</td>
+                        <td className="table-td">
+                          <StatusBadge status={order.status} />
+                        </td>
+                        <td className="table-td text-right text-ink-muted tabular-nums whitespace-nowrap">
+                          {order.itemCount} item{order.itemCount !== 1 ? "s" : ""}
+                        </td>
+                        <td className="table-td text-right font-semibold text-ink tabular-nums whitespace-nowrap">
+                          ₱{Number(order.totalAmount).toLocaleString("en-PH", { minimumFractionDigits: 2 })}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
         </div>
+      </div>
 
-        <div className="flex justify-end pt-4 border-t border-divider">
+      {/* Sticky Footer */}
+      <div className="flex shrink-0 flex-col-reverse gap-3 border-t border-topbar bg-page px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
+        <p className="type-caption text-ink-muted">
+          Supplier No: {supplierCode} · {catalog.length} linked {catalog.length === 1 ? "supply" : "supplies"}
+        </p>
+        <div className="flex items-center justify-end">
           <ModalCloseButton
             variant="outline"
             fallbackOnClose={onClose}
-            className="rounded-control border border-border bg-surface px-5 py-2.5 type-label-button text-ink hover:bg-subtle transition-colors cursor-pointer"
+            className="h-9 rounded-control border border-border bg-surface px-4 type-label-button text-ink shadow-none transition-colors hover:bg-subtle cursor-pointer"
           >
             Close
           </ModalCloseButton>

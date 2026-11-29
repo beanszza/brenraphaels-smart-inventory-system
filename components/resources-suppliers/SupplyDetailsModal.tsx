@@ -5,7 +5,6 @@ import ModalWrapper from "./ModalWrapper";
 import { ModalNativeCloseButton } from "@/components/shared/ModalCloseContext";
 import { SupplyItem } from "./types";
 import { StatusBadge } from "@/components/shared/StatusBadge";
-import { Package, Truck, ShoppingCart, TrendingDown, TrendingUp, Minus } from "lucide-react";
 import { loadSupplyDetails } from "@/lib/resources-suppliers/actions";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -65,142 +64,130 @@ function SupplyDetailsModalContent({
   const isLowStock = currentStock <= item.minStockLevel;
   const isOverStock = item.maxStockLevel > 0 && currentStock > item.maxStockLevel;
 
-  const stockIcon = isLowStock
-    ? <TrendingDown size={12} className="text-text-primary" />
-    : isOverStock
-    ? <TrendingUp size={12} className="text-text-primary" />
-    : <Minus size={12} className="text-text-primary" />;
-
   const stockLabel = isLowStock ? "Low Stock" : isOverStock ? "Overstock" : "Normal";
-
+  const stockSubLabel = isLowStock
+    ? "Below reorder point"
+    : isOverStock
+    ? "Above max capacity"
+    : "Within target range";
+  const stockSubColor = isLowStock
+    ? "text-status-amber-fg"
+    : isOverStock
+    ? "text-status-blue-fg"
+    : "text-status-green-fg";
+  const supplyCode = item.itemCode || `ITEM-${item.itemId}`;
+  const categoryLabel = item.categoryName || "Raw Materials";
 
   return (
     <ModalWrapper
       open={!!item}
-      title="Supply Item Details"
+      title={item.itemName}
+      titleBadge={
+        <div className="flex flex-wrap items-center gap-1.5">
+          <StatusBadge status={item.isActive !== false ? "Active" : "Inactive"} />
+          <StatusBadge status={stockLabel} />
+        </div>
+      }
+      subtitle={`${supplyCode} · ${categoryLabel} · ${item.uomName}`}
       onClose={onClose}
-      size="max-w-[640px]"
+      maxWidthPx={660}
+      confirmOnClose={false}
+      bodyClassName="min-h-0 flex-1 flex flex-col overflow-hidden"
     >
-      <div className="space-y-6">
-        {error && <p role="alert" className="type-body text-status-red">{error}</p>}
-        {/* Header Summary Banner */}
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 p-4 rounded-card bg-surface-muted border border-divider">
-          <div className="flex items-center gap-3.5">
-            <div className="h-12 w-12 rounded-control bg-surface border border-divider flex items-center justify-center shrink-0">
-              <Package className="h-6 w-6 text-text-primary" />
+      <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-6 py-6 space-y-5 custom-scrollbar">
+        {error && (
+          <div
+            role="alert"
+            className="rounded-control border border-notice-danger-border bg-notice-danger-bg px-3.5 py-2.5 type-body-secondary text-notice-danger-text"
+          >
+            {error}
+          </div>
+        )}
+
+        {/* Stock Status Cards */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+          <div className="rounded-card border border-border bg-surface p-4 shadow-card space-y-1">
+            <span className="block type-caption font-medium text-ink-muted">Current Stock</span>
+            <div className="flex items-baseline gap-1.5">
+              <span className="type-stat-value text-ink tabular-nums">{currentStock}</span>
+              <span className="type-body-secondary font-medium text-ink-muted">{item.uomName}</span>
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h3 className="type-card-title text-text-primary">{item.itemName}</h3>
-                <StatusBadge status={item.isActive !== false ? "Active" : "Inactive"} />
-              </div>
-              <p className="type-caption font-medium text-text-muted mt-0.5">
-                {item.itemCode || `ITEM-${item.itemId}`}
-              </p>
-            </div>
+            <p className={`type-caption pt-0.5 ${stockSubColor}`}>{stockSubLabel}</p>
           </div>
 
-          <div className="flex items-center gap-2">
-            <span className="rounded-pill bg-surface text-text-primary border border-divider px-3 py-1 type-caption font-semibold">
-              {item.categoryName || "Raw Materials"}
-            </span>
+          <div className="rounded-card border border-border bg-surface p-4 shadow-card space-y-1">
+            <span className="block type-caption font-medium text-ink-muted">Min Stock Threshold</span>
+            <div className="flex items-baseline gap-1.5">
+              <span className="type-stat-value text-ink tabular-nums">{item.minStockLevel}</span>
+              <span className="type-body-secondary font-medium text-ink-muted">{item.uomName}</span>
+            </div>
+            <p className="type-caption text-ink-muted pt-0.5">Reorder trigger point</p>
+          </div>
+
+          <div className="rounded-card border border-border bg-surface p-4 shadow-card space-y-1">
+            <span className="block type-caption font-medium text-ink-muted">Max Stock Capacity</span>
+            <div className="flex items-baseline gap-1.5">
+              <span className="type-stat-value text-ink tabular-nums">{item.maxStockLevel}</span>
+              <span className="type-body-secondary font-medium text-ink-muted">{item.uomName}</span>
+            </div>
+            <p className="type-caption text-ink-muted pt-0.5">Maximum stock holding</p>
           </div>
         </div>
 
-        {/* Stock Status Cards — monochromatic */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div className="p-4 rounded-card border border-divider bg-surface space-y-1 shadow-card">
-            <span className="type-caption font-medium text-text-muted">Current Stock</span>
-            <div className="flex items-baseline gap-1.5">
-              <span className="type-stat-value text-text-primary">{currentStock}</span>
-              <span className="type-caption text-text-muted font-semibold">{item.uomName}</span>
-            </div>
-            <div className="flex items-center gap-1 pt-1 type-caption text-text-muted font-medium">
-              {stockIcon}
-              <span>{stockLabel}</span>
-            </div>
+        {/* Item Specifications */}
+        <div className="rounded-inner border border-border bg-page px-4.5 py-4 grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-3.5">
+          <div>
+            <p className="type-caption text-ink-muted">Supply No.</p>
+            <p className="type-body-secondary font-semibold text-ink mt-0.5">{item.itemCode || "-"}</p>
           </div>
-
-          <div className="p-4 rounded-card border border-divider bg-surface space-y-1 shadow-card">
-            <span className="type-caption font-medium text-text-muted">Min Stock Threshold</span>
-            <div className="flex items-baseline gap-1.5">
-              <span className="type-stat-value text-text-primary">{item.minStockLevel}</span>
-              <span className="type-caption text-text-muted font-semibold">{item.uomName}</span>
-            </div>
-            <p className="type-caption text-text-muted pt-1">Reorder trigger point</p>
+          <div>
+            <p className="type-caption text-ink-muted">Category</p>
+            <p className="type-body-secondary font-semibold text-ink mt-0.5">{categoryLabel}</p>
           </div>
-
-          <div className="p-4 rounded-card border border-divider bg-surface space-y-1 shadow-card">
-            <span className="type-caption font-medium text-text-muted">Max Stock Capacity</span>
-            <div className="flex items-baseline gap-1.5">
-              <span className="type-stat-value text-text-primary">{item.maxStockLevel}</span>
-              <span className="type-caption text-text-muted font-semibold">{item.uomName}</span>
-            </div>
-            <p className="type-caption text-text-muted pt-1">Maximum stock holding</p>
+          <div>
+            <p className="type-caption text-ink-muted">Unit of Measure (UOM)</p>
+            <p className="type-body-secondary font-semibold text-ink mt-0.5">{item.uomName}</p>
           </div>
-        </div>
-
-        {/* Specifications */}
-        <div className="space-y-2">
-          <h4 className="type-label font-semibold uppercase tracking-wider text-text-muted">
-            Item Specifications
-          </h4>
-          <div className="rounded-card border border-divider bg-surface divide-y divide-divider overflow-hidden">
-            <div className="flex items-center justify-between px-4 py-2.5 type-caption">
-              <span className="text-text-muted font-medium">Supply No</span>
-              <span className="font-semibold text-text-primary">{item.itemCode || "-"}</span>
-            </div>
-            <div className="flex items-center justify-between px-4 py-2.5 type-caption">
-              <span className="text-text-muted font-medium">Category</span>
-              <span className="font-semibold text-text-primary">{item.categoryName}</span>
-            </div>
-            <div className="flex items-center justify-between px-4 py-2.5 type-caption">
-              <span className="text-text-muted font-medium">Unit of Measure (UOM)</span>
-              <span className="font-semibold text-text-primary">{item.uomName}</span>
-            </div>
-            <div className="flex items-center justify-between px-4 py-2.5 type-caption">
-              <span className="text-text-muted font-medium">Status</span>
-              <span className="font-semibold text-text-primary">
-                {item.isActive !== false ? "Active (In Circulation)" : "Inactive (Archived)"}
-              </span>
-            </div>
+          <div>
+            <p className="type-caption text-ink-muted">Status</p>
+            <p className="type-body-secondary font-semibold text-ink mt-0.5">
+              {item.isActive !== false ? "Active (In Circulation)" : "Inactive (Archived)"}
+            </p>
           </div>
         </div>
 
         {/* Linked Suppliers */}
-        <div className="space-y-2">
-          <div className="flex items-center justify-between">
-            <h4 className="type-label font-semibold uppercase tracking-wider text-text-muted flex items-center gap-1.5">
-              <Truck size={14} /> Linked Suppliers
-            </h4>
-            <span className="type-caption font-medium text-text-muted">
+        <div className="space-y-2.5">
+          <div className="flex items-center gap-2">
+            <h4 className="type-subsection text-ink">Linked Suppliers</h4>
+            <span className="rounded-pill bg-status-purple-bg px-2.5 py-0.5 type-badge text-status-purple-fg">
               {linkedSuppliers.length} supplier{linkedSuppliers.length === 1 ? "" : "s"}
             </span>
           </div>
 
-          <div className="rounded-card border border-divider bg-surface overflow-hidden">
+          <div className="rounded-card border border-border bg-surface overflow-hidden">
             {loading ? (
               <Skeleton aria-label="Loading details" className="m-4 h-16" />
             ) : linkedSuppliers.length === 0 ? (
-              <div className="p-6 text-center space-y-1">
-                <p className="type-caption font-semibold text-text-primary">No suppliers linked yet</p>
-                <p className="type-caption text-text-muted">
+              <div className="px-4 py-6 text-center space-y-1">
+                <p className="type-body-secondary font-semibold text-ink">No suppliers linked yet</p>
+                <p className="type-caption text-ink-muted">
                   Suppliers mapped to this item will automatically appear here.
                 </p>
               </div>
             ) : (
               <div className="divide-y divide-divider">
                 {linkedSuppliers.map((s) => (
-                  <div key={s.supplierId} className="flex items-center justify-between p-3 type-caption">
-                    <div className="space-y-0.5">
-                      <p className="font-semibold text-text-primary">{s.supplierName}</p>
+                  <div key={s.supplierId} className="flex items-center justify-between gap-3 px-4 py-3">
+                    <div className="min-w-0 space-y-0.5">
+                      <p className="type-body-secondary font-semibold text-ink truncate">{s.supplierName}</p>
                       {s.supplierCode && (
-                        <p className="type-caption text-text-muted">{s.supplierCode}</p>
+                        <p className="type-caption text-ink-muted">{s.supplierCode}</p>
                       )}
                     </div>
-                    <div className="text-right space-y-0.5">
+                    <div className="shrink-0 text-right">
                       {s.leadTimeDays != null && (
-                        <p className="type-caption text-text-muted">
+                        <p className="type-caption font-medium text-ink-secondary">
                           {s.leadTimeDays} days lead time
                         </p>
                       )}
@@ -213,47 +200,48 @@ function SupplyDetailsModalContent({
         </div>
 
         {/* Recent Orders */}
-        <div className="space-y-2">
-          <div className="flex items-center gap-1.5">
-            <h4 className="type-label font-semibold uppercase tracking-wider text-text-muted flex items-center gap-1.5">
-              <ShoppingCart size={14} /> Recent Orders
-            </h4>
+        <div className="space-y-2.5">
+          <div className="flex items-center gap-2">
+            <h4 className="type-subsection text-ink">Recent Orders</h4>
+            <span className="rounded-pill bg-status-gray-bg px-2.5 py-0.5 type-badge text-status-gray-fg">
+              {recentOrders.length} order{recentOrders.length === 1 ? "" : "s"}
+            </span>
           </div>
 
-          <div className="rounded-card border border-divider bg-surface overflow-hidden">
+          <div className="table-card">
             {loading ? (
               <Skeleton aria-label="Loading details" className="m-4 h-16" />
             ) : recentOrders.length === 0 ? (
-              <div className="p-6 text-center space-y-1">
-                <p className="type-caption font-semibold text-text-primary">No orders found</p>
-                <p className="type-caption text-text-muted">
+              <div className="px-4 py-6 text-center space-y-1">
+                <p className="type-body-secondary font-semibold text-ink">No orders found</p>
+                <p className="type-caption text-ink-muted">
                   Purchase orders for this item will appear here.
                 </p>
               </div>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full">
-                  <thead className="border-b border-divider bg-surface-muted table-head-row text-text-muted type-table-header uppercase">
+                  <thead className="table-head-row">
                     <tr>
-                      <th className="table-th px-3 py-2 text-left">PURCHASE ORDER NUMBER</th>
-                      <th className="table-th px-3 py-2 text-left">DATE</th>
-                      <th className="table-th px-3 py-2 text-left">STATUS</th>
-                      <th className="table-th px-3 py-2 text-right">QTY</th>
+                      <th className="table-th">Purchase Order No.</th>
+                      <th className="table-th">Date</th>
+                      <th className="table-th">Status</th>
+                      <th className="table-th text-right">Qty</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-divider">
+                  <tbody>
                     {recentOrders.map((order, i) => (
-                      <tr key={`${order.poId}-${i}`} className="table-row hover:bg-hover transition-colors">
-                        <td className="table-td px-3 py-2.5 font-semibold text-text-primary">{order.poNumber}</td>
-                        <td className="table-td px-3 py-2.5 text-text-muted">
+                      <tr key={`${order.poId}-${i}`} className="table-row hover:bg-subtle/60">
+                        <td className="table-td font-semibold text-primary">{order.poNumber}</td>
+                        <td className="table-td text-ink-muted">
                           {new Date(order.orderDate).toLocaleDateString("en-PH", {
                             year: "numeric", month: "short", day: "numeric",
                           })}
                         </td>
-                        <td className="table-td px-3 py-2.5">
+                        <td className="table-td">
                           <StatusBadge status={order.status} />
                         </td>
-                        <td className="table-td px-3 py-2.5 text-right font-semibold text-text-primary">
+                        <td className="table-td text-right font-semibold text-ink tabular-nums">
                           {order.quantity} {order.uomName}
                         </td>
                       </tr>
@@ -264,12 +252,17 @@ function SupplyDetailsModalContent({
             )}
           </div>
         </div>
+      </div>
 
-        {/* Footer Actions */}
-        <div className="flex justify-end gap-3 pt-3 border-t border-divider">
+      {/* Sticky Footer */}
+      <div className="flex shrink-0 flex-col-reverse gap-3 border-t border-topbar bg-page px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
+        <p className="type-caption text-ink-muted">
+          Supply No: {supplyCode} · {categoryLabel}
+        </p>
+        <div className="flex items-center justify-end gap-2.5">
           <ModalNativeCloseButton
             fallbackOnClose={onClose}
-            className="rounded-control border border-divider bg-surface px-5 py-2 type-label-button text-text-primary hover:bg-hover transition-colors"
+            className="h-9 rounded-control border border-border bg-surface px-4 type-label-button text-ink transition-colors hover:bg-subtle cursor-pointer"
           >
             Close
           </ModalNativeCloseButton>
@@ -280,7 +273,7 @@ function SupplyDetailsModalContent({
                 onClose();
                 onEdit(item);
               }}
-              className="rounded-control bg-button-primary text-button-primary-foreground px-5 py-2 type-label-button hover:bg-button-primary-hover transition-colors"
+              className="h-9 rounded-control bg-primary px-4 type-label-button text-on-brand transition-colors hover:bg-primary-hover cursor-pointer"
             >
               Edit Item
             </button>

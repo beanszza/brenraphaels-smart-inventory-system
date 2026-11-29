@@ -345,6 +345,8 @@ function SupplyModalForm({
     }
   };
 
+  const selectedUomAbbr = availableUoms.find((u) => u.uomId === uomId)?.abbreviation ?? "";
+
   const hasErrors =
     !!itemNameError || !!minStockError || !!maxStockError || !!supplierError ||
     !itemName.trim() || !categoryId || !uomId || !minStock.trim() || !maxStock.trim() ||
@@ -354,285 +356,344 @@ function SupplyModalForm({
     <ModalWrapper
       open={open}
       title={editingItem ? "Edit Supply Item" : "Add New Supply Item"}
+      subtitle={
+        editingItem
+          ? "Update supply specifications, stock thresholds, suppliers, or status."
+          : "Register a raw material, ingredient, or supply item in inventory."
+      }
       onClose={() => { if (!saving) onClose(); }}
-      size="max-w-[560px]"
+      maxWidthPx={600}
+      bodyClassName="min-h-0 flex-1 flex flex-col overflow-hidden"
     >
-      <form onSubmit={(event) => { event.preventDefault(); handleRequestSave(); }}>
-      {saveError && <p role="alert" className="mb-3 type-body text-status-red">{saveError}</p>}
-      {saving && <p role="status" className="mb-3 type-body text-text-muted">Saving...</p>}
-      <fieldset disabled={saving} className="space-y-4">
-        {/* Supply Name */}
-        <div>
-          <div className="mb-1.5 flex items-center justify-between">
-            <label className="block type-label font-semibold text-text-primary">
-              Supply Name <span className="text-status-red">*</span>
-            </label>
-            <span className={`type-caption ${itemName.length >= SUPPLY_NAME_MAX ? "font-medium text-status-amber" : "text-text-muted"}`}>
-              {itemName.length}/{SUPPLY_NAME_MAX}
-            </span>
-          </div>
-          <Input
-            type="text"
-            value={itemName}
-            onChange={handleNameChange}
-            aria-invalid={!!itemNameError}
-            placeholder="e.g. White Sugar"
-            style={itemNameError ? { borderColor: "var(--status-red)" } : undefined}
-            className={`w-full rounded-control border ${
-              itemNameError ? "!border-status-red focus-visible:!ring-status-red" : "border-divider"
-            } bg-surface text-text-primary px-4 py-2.5 type-body transition-colors`}
-          />
-          {itemNameError ? (
-            <p className="mt-1.5 type-caption font-medium text-status-red animate-in fade-in-50">{itemNameError}</p>
-          ) : itemNameWarning ? (
-            <p className="mt-1.5 type-caption font-medium text-status-amber animate-in fade-in-50">{itemNameWarning}</p>
-          ) : null}
-        </div>
-
-        {/* Category & UOM */}
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div>
-            <label className="mb-1.5 block type-label font-semibold text-text-primary">Category</label>
-            <select
-              value={categoryId}
-              onChange={(e) => setCategoryId(Number(e.target.value))}
-              className="w-full rounded-control border border-divider bg-surface px-3 py-2 type-body text-text-primary focus:ring-1 focus:ring-accent focus:outline-none"
+      <form
+        onSubmit={(event) => { event.preventDefault(); handleRequestSave(); }}
+        className="flex min-h-0 flex-1 flex-col overflow-hidden"
+      >
+        <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-6 py-6 custom-scrollbar">
+          {saveError && (
+            <div
+              role="alert"
+              className="mb-5 rounded-control border border-notice-danger-border bg-notice-danger-bg px-3.5 py-2.5 type-body-secondary text-notice-danger-text"
             >
-              {availableCategories.map((category) => (
-                <option key={category.categoryId} value={category.categoryId}>
-                  {category.categoryName === "Tools and Supplies" ? "Tools & Supplies" : category.categoryName}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label className="mb-1.5 block type-label font-semibold text-text-primary">Unit of Measurement</label>
-            <select
-              value={uomId}
-              onChange={(e) => {
-                setUomManuallySelected(true);
-                setUomId(Number(e.target.value));
-              }}
-              className="w-full rounded-control border border-divider bg-surface px-3 py-2 type-body text-text-primary focus:ring-1 focus:ring-accent focus:outline-none"
-            >
-              {recommendedUoms.length > 0 ? (
-                <>
-                  <optgroup label="Recommended">
-                    {recommendedUoms.map((uom) => (
-                      <option key={`rec-${uom.uomId}`} value={uom.uomId}>
-                        {uom.name} ({uom.abbreviation})
-                      </option>
-                    ))}
-                  </optgroup>
-                  <optgroup label="All Other Units of Measurement">
-                    {remainingUoms.map((uom) => (
-                      <option key={`all-${uom.uomId}`} value={uom.uomId}>
-                        {uom.name} ({uom.abbreviation})
-                      </option>
-                    ))}
-                  </optgroup>
-                </>
-              ) : (
-                availableUoms.map((uom) => (
-                  <option key={uom.uomId} value={uom.uomId}>
-                    {uom.name} ({uom.abbreviation})
-                  </option>
-                ))
-              )}
-            </select>
-          </div>
-        </div>
-
-        {/* Min & Max Stock */}
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div>
-            <label className="mb-1.5 block type-label font-semibold text-text-primary">
-              Min Stock Level <span className="text-status-red">*</span>
-            </label>
-            <Input
-              type="number"
-              inputMode="decimal"
-              min="0.001"
-              step="0.001"
-              value={minStock}
-              onKeyDown={handleNumberKeyDown}
-              onChange={handleMinStockChange}
-              aria-invalid={!!minStockError}
-              placeholder="e.g. 10"
-              style={minStockError ? { borderColor: "var(--status-red)" } : undefined}
-              className={`w-full rounded-control border ${
-                minStockError ? "!border-status-red focus-visible:!ring-status-red" : "border-divider"
-              } bg-surface px-4 py-2.5 type-body transition-colors`}
-            />
-            {minStockError && (
-              <p className="mt-1.5 type-caption font-medium text-status-red animate-in fade-in-50">{minStockError}</p>
-            )}
-          </div>
-          <div>
-            <label className="mb-1.5 block type-label font-semibold text-text-primary">
-              Max Stock Level <span className="text-status-red">*</span>
-            </label>
-            <Input
-              type="number"
-              inputMode="decimal"
-              min="0.001"
-              step="0.001"
-              value={maxStock}
-              onKeyDown={handleNumberKeyDown}
-              onChange={handleMaxStockChange}
-              aria-invalid={!!maxStockError}
-              placeholder="e.g. 100"
-              style={maxStockError ? { borderColor: "var(--status-red)" } : undefined}
-              className={`w-full rounded-control border ${
-                maxStockError ? "!border-status-red focus-visible:!ring-status-red" : "border-divider"
-              } bg-surface px-4 py-2.5 type-body transition-colors`}
-            />
-            {maxStockError && (
-              <p className="mt-1.5 type-caption font-medium text-status-red animate-in fade-in-50">{maxStockError}</p>
-            )}
-          </div>
-        </div>
-
-        {/* Linked Suppliers */}
-        <div className="flex flex-col gap-1.5">
-          <div className="flex items-center justify-between">
-            <label className="type-label font-semibold text-text-primary">
-              Linked Suppliers <span className="text-status-red">*</span>
-            </label>
-            <span className="type-caption text-text-muted">{suppliers.length} available</span>
-          </div>
-          <Popover
-            open={openCombobox}
-            onOpenChange={(val) => {
-              setOpenCombobox(val);
-              if (!val && selectedSupplierIds.length === 0)
-                setSupplierError("At least one supplier is required.");
-              else
-                setSupplierError("");
-            }}
-          >
-            <PopoverTrigger asChild>
-              <Button
-                type="button"
-                variant="outline"
-                role="combobox"
-                aria-expanded={openCombobox}
-                aria-invalid={!!supplierError}
-                style={supplierError ? { borderColor: "var(--status-red)" } : undefined}
-                className={`w-full justify-between rounded-control border bg-surface text-text-primary font-normal hover:bg-hover type-body ${
-                  supplierError ? "!border-status-red focus-visible:!ring-status-red" : "border-divider"
-                }`}
-              >
-                {selectedSupplierIds.length === 0
-                  ? "Select suppliers..."
-                  : `${selectedSupplierIds.length} supplier${selectedSupplierIds.length === 1 ? "" : "s"} selected`}
-                <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
-              </Button>
-            </PopoverTrigger>
-            <PopoverContent
-              className="w-[var(--radix-popover-trigger-width)] min-w-[320px] p-0 z-[100000]"
-              align="start"
-              sideOffset={4}
-            >
-              <Command>
-                <CommandInput placeholder="Search suppliers..." />
-                <CommandList>
-                  <CommandEmpty>No suppliers found.</CommandEmpty>
-                  <CommandGroup>
-                    {suppliers.map((s) => (
-                      <CommandItem
-                        key={s.supplierId}
-                        value={`${s.supplierCode || ""} ${s.companyName}`}
-                        onSelect={() => {
-                          setSelectedSupplierIds((prev) => {
-                            const next = prev.includes(s.supplierId)
-                              ? prev.filter((id) => id !== s.supplierId)
-                              : [...prev, s.supplierId];
-                            if (next.length > 0) setSupplierError("");
-                            else setSupplierError("At least one supplier is required.");
-                            return next;
-                          });
-                        }}
-                      >
-                        <Check
-                          className={cn(
-                            "mr-2 h-4 w-4",
-                            selectedSupplierIds.includes(s.supplierId) ? "opacity-100" : "opacity-0"
-                          )}
-                        />
-                        {s.companyName}
-                      </CommandItem>
-                    ))}
-                  </CommandGroup>
-                </CommandList>
-              </Command>
-            </PopoverContent>
-          </Popover>
-          {supplierError && (
-            <p className="mt-1 type-caption font-medium text-status-red animate-in fade-in-50">{supplierError}</p>
-          )}
-          {selectedSupplierIds.length > 0 && (
-            <div className="flex flex-wrap gap-2 mt-1">
-              {selectedSupplierIds.map((id) => {
-                const sup = suppliers.find((s) => s.supplierId === id);
-                return (
-                  <Badge
-                    key={id}
-                    variant="secondary"
-                    className="rounded-pill px-2 py-1 flex items-center gap-1 bg-surface-muted border border-divider text-text-primary type-caption"
-                  >
-                    {sup?.companyName}
-                    <X
-                      className="h-3 w-3 cursor-pointer hover:text-status-red transition-colors"
-                      onClick={() => {
-                        setSelectedSupplierIds((prev) => {
-                          const next = prev.filter((prevId) => prevId !== id);
-                          if (next.length === 0) setSupplierError("At least one supplier is required.");
-                          return next;
-                        });
-                      }}
-                    />
-                  </Badge>
-                );
-              })}
+              {saveError}
             </div>
           )}
+          {saving && (
+            <p role="status" className="mb-4 type-body-secondary text-ink-muted">
+              Saving...
+            </p>
+          )}
+          <fieldset disabled={saving} className="space-y-5">
+            {/* Supply Name */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <label className="block type-label-field text-ink">
+                  Supply Name <span className="text-destructive">*</span>
+                </label>
+                <span
+                  className={`type-caption tabular-nums ${
+                    itemName.length >= SUPPLY_NAME_MAX ? "font-medium text-warning" : "text-ink-muted"
+                  }`}
+                >
+                  {itemName.length}/{SUPPLY_NAME_MAX}
+                </span>
+              </div>
+              <Input
+                type="text"
+                value={itemName}
+                onChange={handleNameChange}
+                aria-invalid={!!itemNameError}
+                placeholder="e.g. White Sugar"
+                style={itemNameError ? { borderColor: "var(--destructive)" } : undefined}
+                className={`h-10 w-full rounded-control border ${
+                  itemNameError ? "!border-destructive focus-visible:!ring-destructive" : "border-input"
+                } bg-surface px-3 type-body text-ink shadow-none transition-colors`}
+              />
+              {itemNameError ? (
+                <p className="type-caption font-medium text-destructive animate-in fade-in-50">{itemNameError}</p>
+              ) : itemNameWarning ? (
+                <p className="type-caption font-medium text-warning animate-in fade-in-50">{itemNameWarning}</p>
+              ) : null}
+            </div>
+
+            {/* Category & UOM */}
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <label className="block type-label-field text-ink">Category</label>
+                <select
+                  value={categoryId}
+                  onChange={(e) => setCategoryId(Number(e.target.value))}
+                  className="h-10 w-full rounded-control border border-input bg-surface px-3 type-body text-ink transition-colors focus:border-primary focus:shadow-focus focus:outline-none"
+                >
+                  {availableCategories.map((category) => (
+                    <option key={category.categoryId} value={category.categoryId}>
+                      {category.categoryName === "Tools and Supplies" ? "Tools & Supplies" : category.categoryName}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="space-y-1.5">
+                <label className="block type-label-field text-ink">Unit of Measurement</label>
+                <select
+                  value={uomId}
+                  onChange={(e) => {
+                    setUomManuallySelected(true);
+                    setUomId(Number(e.target.value));
+                  }}
+                  className="h-10 w-full rounded-control border border-input bg-surface px-3 type-body text-ink transition-colors focus:border-primary focus:shadow-focus focus:outline-none"
+                >
+                  {recommendedUoms.length > 0 ? (
+                    <>
+                      <optgroup label="Recommended">
+                        {recommendedUoms.map((uom) => (
+                          <option key={`rec-${uom.uomId}`} value={uom.uomId}>
+                            {uom.name} ({uom.abbreviation})
+                          </option>
+                        ))}
+                      </optgroup>
+                      <optgroup label="All Other Units of Measurement">
+                        {remainingUoms.map((uom) => (
+                          <option key={`all-${uom.uomId}`} value={uom.uomId}>
+                            {uom.name} ({uom.abbreviation})
+                          </option>
+                        ))}
+                      </optgroup>
+                    </>
+                  ) : (
+                    availableUoms.map((uom) => (
+                      <option key={uom.uomId} value={uom.uomId}>
+                        {uom.name} ({uom.abbreviation})
+                      </option>
+                    ))
+                  )}
+                </select>
+              </div>
+            </div>
+
+            {/* Min & Max Stock */}
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <label className="block type-label-field text-ink">
+                  Min Stock Level <span className="text-destructive">*</span>
+                </label>
+                <div className="relative flex items-center">
+                  <Input
+                    type="number"
+                    inputMode="decimal"
+                    min="0.001"
+                    step="0.001"
+                    value={minStock}
+                    onKeyDown={handleNumberKeyDown}
+                    onChange={handleMinStockChange}
+                    aria-invalid={!!minStockError}
+                    placeholder="e.g. 10"
+                    style={minStockError ? { borderColor: "var(--destructive)" } : undefined}
+                    className={`h-10 w-full rounded-control border ${
+                      minStockError ? "!border-destructive focus-visible:!ring-destructive" : "border-input"
+                    } bg-surface pl-3 pr-14 type-body text-ink shadow-none transition-colors`}
+                  />
+                  {selectedUomAbbr && (
+                    <span className="pointer-events-none absolute right-3 type-body-secondary text-ink-muted select-none">
+                      {selectedUomAbbr}
+                    </span>
+                  )}
+                </div>
+                {minStockError ? (
+                  <p className="type-caption font-medium text-destructive animate-in fade-in-50">{minStockError}</p>
+                ) : (
+                  <p className="type-caption text-ink-muted">Shows as Low stock at or below this</p>
+                )}
+              </div>
+              <div className="space-y-1.5">
+                <label className="block type-label-field text-ink">
+                  Max Stock Level <span className="text-destructive">*</span>
+                </label>
+                <div className="relative flex items-center">
+                  <Input
+                    type="number"
+                    inputMode="decimal"
+                    min="0.001"
+                    step="0.001"
+                    value={maxStock}
+                    onKeyDown={handleNumberKeyDown}
+                    onChange={handleMaxStockChange}
+                    aria-invalid={!!maxStockError}
+                    placeholder="e.g. 100"
+                    style={maxStockError ? { borderColor: "var(--destructive)" } : undefined}
+                    className={`h-10 w-full rounded-control border ${
+                      maxStockError ? "!border-destructive focus-visible:!ring-destructive" : "border-input"
+                    } bg-surface pl-3 pr-14 type-body text-ink shadow-none transition-colors`}
+                  />
+                  {selectedUomAbbr && (
+                    <span className="pointer-events-none absolute right-3 type-body-secondary text-ink-muted select-none">
+                      {selectedUomAbbr}
+                    </span>
+                  )}
+                </div>
+                {maxStockError ? (
+                  <p className="type-caption font-medium text-destructive animate-in fade-in-50">{maxStockError}</p>
+                ) : (
+                  <p className="type-caption text-ink-muted">Maximum stock holding capacity</p>
+                )}
+              </div>
+            </div>
+
+            {/* Linked Suppliers */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <label className="type-label-field text-ink">
+                  Linked Suppliers <span className="text-destructive">*</span>
+                </label>
+                <span className="type-caption text-ink-muted">{suppliers.length} available</span>
+              </div>
+              <Popover
+                open={openCombobox}
+                onOpenChange={(val) => {
+                  setOpenCombobox(val);
+                  if (!val && selectedSupplierIds.length === 0)
+                    setSupplierError("At least one supplier is required.");
+                  else
+                    setSupplierError("");
+                }}
+              >
+                <PopoverTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    role="combobox"
+                    aria-expanded={openCombobox}
+                    aria-invalid={!!supplierError}
+                    style={supplierError ? { borderColor: "var(--destructive)" } : undefined}
+                    className={`h-10 w-full justify-between rounded-control border bg-surface px-3 font-normal text-ink shadow-none hover:bg-subtle type-body ${
+                      supplierError ? "!border-destructive focus-visible:!ring-destructive" : "border-input"
+                    }`}
+                  >
+                    <span className={selectedSupplierIds.length === 0 ? "text-ink-disabled" : "text-ink"}>
+                      {selectedSupplierIds.length === 0
+                        ? "Select suppliers..."
+                        : `${selectedSupplierIds.length} supplier${selectedSupplierIds.length === 1 ? "" : "s"} selected`}
+                    </span>
+                    <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 text-ink-muted" />
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent
+                  className="w-[var(--radix-popover-trigger-width)] min-w-[320px] p-0 z-[100000]"
+                  align="start"
+                  sideOffset={4}
+                >
+                  <Command>
+                    <CommandInput placeholder="Search suppliers..." />
+                    <CommandList>
+                      <CommandEmpty>No suppliers found.</CommandEmpty>
+                      <CommandGroup>
+                        {suppliers.map((s) => (
+                          <CommandItem
+                            key={s.supplierId}
+                            value={`${s.supplierCode || ""} ${s.companyName}`}
+                            onSelect={() => {
+                              setSelectedSupplierIds((prev) => {
+                                const next = prev.includes(s.supplierId)
+                                  ? prev.filter((id) => id !== s.supplierId)
+                                  : [...prev, s.supplierId];
+                                if (next.length > 0) setSupplierError("");
+                                else setSupplierError("At least one supplier is required.");
+                                return next;
+                              });
+                            }}
+                          >
+                            <Check
+                              className={cn(
+                                "mr-2 h-4 w-4",
+                                selectedSupplierIds.includes(s.supplierId) ? "opacity-100" : "opacity-0"
+                              )}
+                            />
+                            {s.companyName}
+                          </CommandItem>
+                        ))}
+                      </CommandGroup>
+                    </CommandList>
+                  </Command>
+                </PopoverContent>
+              </Popover>
+              {supplierError && (
+                <p className="type-caption font-medium text-destructive animate-in fade-in-50">{supplierError}</p>
+              )}
+              {selectedSupplierIds.length > 0 && (
+                <div className="flex flex-wrap gap-2 pt-0.5">
+                  {selectedSupplierIds.map((id) => {
+                    const sup = suppliers.find((s) => s.supplierId === id);
+                    return (
+                      <Badge
+                        key={id}
+                        variant="secondary"
+                        className="flex items-center gap-1.5 rounded-pill border border-border-selected/40 bg-status-purple-bg px-2.5 py-1 type-badge text-status-purple-fg"
+                      >
+                        <span>{sup?.companyName}</span>
+                        <button
+                          type="button"
+                          aria-label={`Remove ${sup?.companyName ?? "supplier"}`}
+                          onClick={() => {
+                            setSelectedSupplierIds((prev) => {
+                              const next = prev.filter((prevId) => prevId !== id);
+                              if (next.length === 0) setSupplierError("At least one supplier is required.");
+                              return next;
+                            });
+                          }}
+                          className="rounded-full p-0.5 text-status-purple-fg/80 transition-colors hover:text-destructive cursor-pointer"
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      </Badge>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* Status (edit only) */}
+            {editingItem && (
+              <div className="space-y-1.5">
+                <label htmlFor="supply-status" className="block type-label-field text-ink">
+                  Status
+                </label>
+                <select
+                  id="supply-status"
+                  value={supplyActive ? "true" : "false"}
+                  onChange={(e) => setSupplyActive(e.target.value === "true")}
+                  className="h-10 w-full rounded-control border border-input bg-surface px-3 type-body text-ink transition-colors focus:border-primary focus:shadow-focus focus:outline-none"
+                >
+                  <option value="true">Active</option>
+                  <option value="false">Inactive</option>
+                </select>
+              </div>
+            )}
+          </fieldset>
         </div>
 
-        {/* Status (edit only) */}
-        {editingItem && (
-          <div>
-            <label className="mb-1.5 block type-label font-semibold text-text-primary">Status</label>
-            <select
-              value={supplyActive ? "true" : "false"}
-              onChange={(e) => setSupplyActive(e.target.value === "true")}
-              className="w-full rounded-control border border-divider bg-surface text-text-primary px-3 py-2 type-body"
+        {/* Sticky Footer */}
+        <div className="flex shrink-0 flex-col-reverse gap-3 border-t border-topbar bg-page px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
+          <p className="type-caption text-ink-muted">
+            A confirmation prompt will appear before saving.
+          </p>
+          <div className="flex items-center justify-end gap-2.5">
+            <ModalCloseButton
+              type="button"
+              variant="outline"
+              disabled={saving}
+              fallbackOnClose={onClose}
+              className="h-9 rounded-control border border-border bg-surface px-4 type-label-button text-ink shadow-none transition-colors hover:bg-subtle cursor-pointer"
             >
-              <option value="true">Active</option>
-              <option value="false">Inactive</option>
-            </select>
+              Cancel
+            </ModalCloseButton>
+            <Button
+              type="submit"
+              disabled={hasErrors || saving}
+              className="h-9 rounded-control bg-primary px-4 type-label-button text-on-brand shadow-none transition-colors hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
+            >
+              {saving ? "Saving..." : editingItem ? "Save Changes" : "Create Supply"}
+            </Button>
           </div>
-        )}
-
-        <div className="flex justify-end gap-3 pt-5 pb-3 border-t border-divider mt-6 mb-2">
-          <ModalCloseButton
-            type="button"
-            variant="outline"
-            fallbackOnClose={onClose}
-            className="rounded-control border border-divider bg-surface px-5 py-2.5 type-label-button text-text-primary hover:bg-hover transition-colors"
-          >
-            Cancel
-          </ModalCloseButton>
-          <Button
-            type="submit"
-            disabled={hasErrors}
-
-            className="rounded-control bg-button-primary text-button-primary-foreground px-5 py-2.5 type-label-button hover:bg-button-primary-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            {editingItem ? "Save Changes" : "Create Supply"}
-          </Button>
         </div>
-      </fieldset>
       </form>
 
       <ActionConfirmModal

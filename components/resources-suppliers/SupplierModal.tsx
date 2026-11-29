@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { Mail, Globe } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import ModalWrapper from "./ModalWrapper";
@@ -296,10 +297,12 @@ function SupplierModalForm({
     !email.trim() || !phone.trim() || !fullAddress.trim();
 
   const fieldClass = (err: string) =>
-    `w-full rounded-control border ${err ? "!border-status-red-border focus-visible:!ring-destructive" : "border-border"} bg-surface text-ink px-4 py-2.5 type-body transition-colors`;
+    `h-10 w-full rounded-control border ${
+      err ? "!border-destructive focus-visible:!ring-destructive" : "border-input"
+    } bg-surface px-3 type-body text-ink shadow-none transition-colors`;
 
   const fieldStyle = (err: string) =>
-    err ? { borderColor: "var(--color-status-red-border)" } : undefined;
+    err ? { borderColor: "var(--destructive)" } : undefined;
 
   const contactPersonDisplay = editingSupplier?.contactPerson || (lastName ? `${lastName}, ${firstName}` : firstName);
 
@@ -307,291 +310,349 @@ function SupplierModalForm({
     <ModalWrapper
       open={open}
       title={editingSupplier ? "Edit Supplier" : "Add New Supplier"}
+      subtitle={
+        editingSupplier
+          ? "Update supplier contact details, address, website, or status."
+          : "Add a company you source ingredients, raw materials, or tools from."
+      }
       onClose={() => { if (!saving) onClose(); }}
-      size="max-w-[560px]"
+      maxWidthPx={620}
+      bodyClassName="min-h-0 flex-1 flex flex-col overflow-hidden"
     >
-      <form onSubmit={(event) => { event.preventDefault(); handleRequestSave(); }}>
-        {saveError && <p role="alert" className="mb-3 type-body text-status-red">{saveError}</p>}
-        {saving && <p role="status" className="mb-3 type-body text-ink-muted">Saving...</p>}
-        <fieldset disabled={saving} className="space-y-4">
-          {/* Supplier Name */}
-          <div>
-            <div className="mb-1.5 flex items-center justify-between">
-              <label htmlFor="supplier-name" className="block type-label text-ink">
-                Supplier Name <span className="text-status-red">*</span>
-              </label>
-              <span className={`type-caption ${companyName.length >= SUPPLIER_NAME_MAX ? "font-medium text-status-amber" : "text-ink-muted"}`}>
-                {companyName.length}/{SUPPLIER_NAME_MAX}
-              </span>
-            </div>
-            <Input
-              type="text"
-              id="supplier-name"
-              value={companyName}
-              onChange={handleCompanyNameChange}
-              aria-invalid={!!companyNameError}
-              style={fieldStyle(companyNameError)}
-              placeholder="e.g. Acme Supplies Ltd."
-              className={fieldClass(companyNameError)}
-            />
-            {companyNameError ? (
-              <p className="mt-1.5 type-caption font-medium text-status-red animate-in fade-in-50">{companyNameError}</p>
-            ) : companyNameWarning ? (
-              <p className="mt-1.5 type-caption font-medium text-status-amber animate-in fade-in-50">{companyNameWarning}</p>
-            ) : null}
-          </div>
-
-          {/* Contact Person (First, Middle, Last) */}
-          <div>
-            <label className="mb-1.5 block type-label text-ink">
-              Contact Person <span className="text-status-red">*</span>
-            </label>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              {/* First Name */}
-              <div>
-                <div className="mb-1 flex items-center justify-between">
-                  <label className="block type-caption font-medium text-ink">
-                    First Name <span className="text-status-red">*</span>
-                  </label>
-                  <span className={`type-caption ${firstName.length >= CONTACT_PART_MAX ? "font-medium text-status-amber" : "text-ink-muted"}`}>
-                    {firstName.length}/{CONTACT_PART_MAX}
-                  </span>
-                </div>
-                <Input
-                  type="text"
-                  value={firstName}
-                  onChange={handleFirstNameChange}
-                  aria-invalid={!!firstNameError}
-                  style={fieldStyle(firstNameError)}
-                  placeholder="e.g. Juan"
-                  className={fieldClass(firstNameError)}
-                />
-                {firstNameError ? (
-                  <p className="mt-1 type-caption font-medium text-status-red animate-in fade-in-50">
-                    {firstNameError}
-                  </p>
-                ) : firstNameWarning ? (
-                  <p className="mt-1 type-caption font-medium text-status-amber animate-in fade-in-50">
-                    {firstNameWarning}
-                  </p>
-                ) : null}
-              </div>
-
-              {/* Middle Name (Optional) */}
-              <div>
-                <label className="mb-1 flex items-center justify-between type-caption font-medium text-ink-muted">
-                  <span>Middle Name</span>
-                  <span className={`type-caption font-normal ${middleName.length >= CONTACT_PART_MAX ? "font-medium text-status-amber" : "text-ink-muted/70"}`}>
-                    {middleName ? `${middleName.length}/${CONTACT_PART_MAX}` : "Optional"}
-                  </span>
-                </label>
-                <Input
-                  type="text"
-                  value={middleName}
-                  onChange={handleMiddleNameChange}
-                  aria-invalid={!!middleNameError}
-                  style={fieldStyle(middleNameError)}
-                  placeholder="e.g. Santos"
-                  className={fieldClass(middleNameError)}
-                />
-                {middleNameError ? (
-                  <p className="mt-1 type-caption font-medium text-status-red animate-in fade-in-50">
-                    {middleNameError}
-                  </p>
-                ) : middleNameWarning ? (
-                  <p className="mt-1 type-caption font-medium text-status-amber animate-in fade-in-50">
-                    {middleNameWarning}
-                  </p>
-                ) : null}
-              </div>
-
-              {/* Last Name */}
-              <div>
-                <div className="mb-1 flex items-center justify-between">
-                  <label className="block type-caption font-medium text-ink">
-                    Last Name <span className="text-status-red">*</span>
-                  </label>
-                  <span className={`type-caption ${lastName.length >= CONTACT_PART_MAX ? "font-medium text-status-amber" : "text-ink-muted"}`}>
-                    {lastName.length}/{CONTACT_PART_MAX}
-                  </span>
-                </div>
-                <Input
-                  type="text"
-                  value={lastName}
-                  onChange={handleLastNameChange}
-                  aria-invalid={!!lastNameError}
-                  style={fieldStyle(lastNameError)}
-                  placeholder="e.g. Dela Cruz"
-                  className={fieldClass(lastNameError)}
-                />
-                {lastNameError ? (
-                  <p className="mt-1 type-caption font-medium text-status-red animate-in fade-in-50">
-                    {lastNameError}
-                  </p>
-                ) : lastNameWarning ? (
-                  <p className="mt-1 type-caption font-medium text-status-amber animate-in fade-in-50">
-                    {lastNameWarning}
-                  </p>
-                ) : null}
-              </div>
-            </div>
-            {/* Hidden input to maintain contract compatibility with test suite */}
-            <input
-              type="hidden"
-              id="supplier-contact"
-              name="contactPerson"
-              value={contactPersonDisplay}
-            />
-          </div>
-
-          {/* Email & Phone */}
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div>
-              <label htmlFor="supplier-email" className="mb-1.5 block type-label text-ink">
-                Email <span className="text-status-red">*</span>
-              </label>
-              <Input
-                type="email"
-                maxLength={50}
-                id="supplier-email"
-                value={email}
-                onChange={handleEmailChange}
-                aria-invalid={!!emailError}
-                style={fieldStyle(emailError)}
-                placeholder="e.g. contact@supplier.com"
-                className={fieldClass(emailError)}
-              />
-              {emailError && <p className="mt-1.5 type-caption font-medium text-status-red animate-in fade-in-50">{emailError}</p>}
-            </div>
-            <div>
-              <label htmlFor="supplier-phone" className="mb-1.5 block type-label text-ink">
-                Phone No. <span className="text-status-red">*</span>
-              </label>
-              <div
-                style={fieldStyle(phoneError)}
-                className={`flex rounded-control border ${phoneError ? "!border-status-red-border" : "border-border"} bg-surface overflow-hidden transition-colors`}
-              >
-                <div className="flex items-center justify-center bg-subtle px-3.5 border-r border-border type-caption font-semibold text-ink-muted select-none">
-                  +63
-                </div>
-                <Input
-                  type="tel"
-                  maxLength={10}
-                  id="supplier-phone"
-                  value={phone}
-                  onChange={handlePhoneChange}
-                  placeholder="917 123 4567"
-                  className="w-full rounded-none border-0 bg-transparent text-ink px-3.5 py-2.5 type-body shadow-none focus-visible:ring-0 focus-visible:ring-offset-0"
-                />
-              </div>
-              {phoneError && <p className="mt-1.5 type-caption font-medium text-status-red animate-in fade-in-50">{phoneError}</p>}
-            </div>
-          </div>
-
-          {/* Address with Philippines Dropdowns */}
-          <div>
-            <label htmlFor="supplier-address" className="mb-1.5 block type-label text-ink">
-              Address <span className="text-status-red">*</span>
-            </label>
-            <AddressSelector
-              streetNumber={streetNumber}
-              setStreetNumber={(val) => {
-                setStreetNumber(val);
-                validateAddress(val, barangay, city, province);
-              }}
-              barangay={barangay}
-              setBarangay={(val) => {
-                setBarangay(val);
-                validateAddress(streetNumber, val, city, province);
-              }}
-              city={city}
-              setCity={(val) => {
-                setCity(val);
-                validateAddress(streetNumber, barangay, val, province);
-              }}
-              province={province}
-              setProvince={(val) => {
-                setProvince(val);
-                validateAddress(streetNumber, barangay, city, val);
-              }}
-              addressError={addressError}
-            />
-            {/* Hidden input to maintain contract compatibility with test suite */}
-            <input
-              type="hidden"
-              id="supplier-address"
-              name="address"
-              value={fullAddress || editingSupplier?.address || ""}
-            />
-            {editingSupplier?.address && (
-              <span className="hidden sr-only" aria-hidden="true">
-                {editingSupplier.address}
-              </span>
-            )}
-            {addressError && (
-              <p className="mt-1.5 type-caption font-medium text-status-red animate-in fade-in-50">
-                {addressError}
-              </p>
-            )}
-          </div>
-
-          {/* Website */}
-          <div>
-            <label htmlFor="supplier-website" className="mb-1.5 block type-label text-ink">
-              Website (Optional)
-            </label>
-            <Input
-              type="text"
-              maxLength={50}
-              id="supplier-website"
-              value={website}
-              onChange={handleWebsiteChange}
-              aria-invalid={!!websiteError}
-              style={fieldStyle(websiteError)}
-              placeholder="e.g. www.acme.com"
-              className={fieldClass(websiteError)}
-            />
-            {websiteError && <p className="mt-1.5 type-caption font-medium text-status-red animate-in fade-in-50">{websiteError}</p>}
-          </div>
-
-          {/* Status (edit only) */}
-          {editingSupplier && (
-            <div>
-              <label htmlFor="supplier-status" className="mb-1.5 block type-label text-ink">
-                Status
-              </label>
-              <select
-                id="supplier-status"
-                value={supplierActive ? "true" : "false"}
-                onChange={(e) => setSupplierActive(e.target.value === "true")}
-                className="w-full rounded-control border border-border bg-surface text-ink px-3 py-2 type-body"
-              >
-                <option value="true">Active</option>
-                <option value="false">Inactive</option>
-              </select>
+      <form
+        onSubmit={(event) => { event.preventDefault(); handleRequestSave(); }}
+        className="flex min-h-0 flex-1 flex-col overflow-hidden"
+      >
+        <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-6 py-6 custom-scrollbar">
+          {saveError && (
+            <div
+              role="alert"
+              className="mb-5 rounded-control border border-notice-danger-border bg-notice-danger-bg px-3.5 py-2.5 type-body-secondary text-notice-danger-text"
+            >
+              {saveError}
             </div>
           )}
+          {saving && (
+            <p role="status" className="mb-4 type-body-secondary text-ink-muted">
+              Saving...
+            </p>
+          )}
+          <fieldset disabled={saving} className="space-y-5">
+            {/* Supplier Name */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <label htmlFor="supplier-name" className="block type-label-field text-ink">
+                  Supplier Name <span className="text-destructive">*</span>
+                </label>
+                <span
+                  className={`type-caption tabular-nums ${
+                    companyName.length >= SUPPLIER_NAME_MAX ? "font-medium text-warning" : "text-ink-muted"
+                  }`}
+                >
+                  {companyName.length}/{SUPPLIER_NAME_MAX}
+                </span>
+              </div>
+              <Input
+                type="text"
+                id="supplier-name"
+                value={companyName}
+                onChange={handleCompanyNameChange}
+                aria-invalid={!!companyNameError}
+                style={fieldStyle(companyNameError)}
+                placeholder="e.g. Acme Supplies Ltd."
+                className={fieldClass(companyNameError)}
+              />
+              {companyNameError ? (
+                <p className="type-caption font-medium text-destructive animate-in fade-in-50">{companyNameError}</p>
+              ) : companyNameWarning ? (
+                <p className="type-caption font-medium text-warning animate-in fade-in-50">{companyNameWarning}</p>
+              ) : null}
+            </div>
 
-          {/* Footer */}
-          <div className="flex justify-end gap-3 pt-5 pb-3 border-t border-divider mt-6 mb-2">
+            {/* Contact Person (First, Middle, Last) */}
+            <div className="space-y-2">
+              <label className="block type-label-field text-ink">
+                Contact Person <span className="text-destructive">*</span>
+              </label>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                {/* First Name */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-1">
+                    <label className="block type-caption font-medium text-ink-secondary">
+                      First Name <span className="text-destructive">*</span>
+                    </label>
+                    <span
+                      className={`type-caption tabular-nums ${
+                        firstName.length >= CONTACT_PART_MAX ? "font-medium text-warning" : "text-ink-muted"
+                      }`}
+                    >
+                      {firstName.length}/{CONTACT_PART_MAX}
+                    </span>
+                  </div>
+                  <Input
+                    type="text"
+                    value={firstName}
+                    onChange={handleFirstNameChange}
+                    aria-invalid={!!firstNameError}
+                    style={fieldStyle(firstNameError)}
+                    placeholder="e.g. Juan"
+                    className={fieldClass(firstNameError)}
+                  />
+                  {firstNameError ? (
+                    <p className="type-caption font-medium text-destructive animate-in fade-in-50">
+                      {firstNameError}
+                    </p>
+                  ) : firstNameWarning ? (
+                    <p className="type-caption font-medium text-warning animate-in fade-in-50">
+                      {firstNameWarning}
+                    </p>
+                  ) : null}
+                </div>
+
+                {/* Middle Name (Optional) */}
+                <div className="space-y-1.5">
+                  <label className="flex items-center justify-between gap-1 type-caption font-medium text-ink-secondary">
+                    <span>Middle Name</span>
+                    <span
+                      className={`type-caption font-normal tabular-nums ${
+                        middleName.length >= CONTACT_PART_MAX ? "font-medium text-warning" : "text-ink-muted"
+                      }`}
+                    >
+                      {middleName ? `${middleName.length}/${CONTACT_PART_MAX}` : "Optional"}
+                    </span>
+                  </label>
+                  <Input
+                    type="text"
+                    value={middleName}
+                    onChange={handleMiddleNameChange}
+                    aria-invalid={!!middleNameError}
+                    style={fieldStyle(middleNameError)}
+                    placeholder="e.g. Santos"
+                    className={fieldClass(middleNameError)}
+                  />
+                  {middleNameError ? (
+                    <p className="type-caption font-medium text-destructive animate-in fade-in-50">
+                      {middleNameError}
+                    </p>
+                  ) : middleNameWarning ? (
+                    <p className="type-caption font-medium text-warning animate-in fade-in-50">
+                      {middleNameWarning}
+                    </p>
+                  ) : null}
+                </div>
+
+                {/* Last Name */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-1">
+                    <label className="block type-caption font-medium text-ink-secondary">
+                      Last Name <span className="text-destructive">*</span>
+                    </label>
+                    <span
+                      className={`type-caption tabular-nums ${
+                        lastName.length >= CONTACT_PART_MAX ? "font-medium text-warning" : "text-ink-muted"
+                      }`}
+                    >
+                      {lastName.length}/{CONTACT_PART_MAX}
+                    </span>
+                  </div>
+                  <Input
+                    type="text"
+                    value={lastName}
+                    onChange={handleLastNameChange}
+                    aria-invalid={!!lastNameError}
+                    style={fieldStyle(lastNameError)}
+                    placeholder="e.g. Dela Cruz"
+                    className={fieldClass(lastNameError)}
+                  />
+                  {lastNameError ? (
+                    <p className="type-caption font-medium text-destructive animate-in fade-in-50">
+                      {lastNameError}
+                    </p>
+                  ) : lastNameWarning ? (
+                    <p className="type-caption font-medium text-warning animate-in fade-in-50">
+                      {lastNameWarning}
+                    </p>
+                  ) : null}
+                </div>
+              </div>
+              {/* Hidden input to maintain contract compatibility with test suite */}
+              <input
+                type="hidden"
+                id="supplier-contact"
+                name="contactPerson"
+                value={contactPersonDisplay}
+              />
+            </div>
+
+            {/* Email & Phone */}
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <label htmlFor="supplier-email" className="block type-label-field text-ink">
+                  Email <span className="text-destructive">*</span>
+                </label>
+                <div className="relative flex items-center">
+                  <Mail className="pointer-events-none absolute left-3 h-4 w-4 text-ink-muted" />
+                  <Input
+                    type="email"
+                    maxLength={50}
+                    id="supplier-email"
+                    value={email}
+                    onChange={handleEmailChange}
+                    aria-invalid={!!emailError}
+                    style={fieldStyle(emailError)}
+                    placeholder="e.g. contact@supplier.com"
+                    className={`${fieldClass(emailError)} pl-9`}
+                  />
+                </div>
+                {emailError && (
+                  <p className="type-caption font-medium text-destructive animate-in fade-in-50">{emailError}</p>
+                )}
+              </div>
+              <div className="space-y-1.5">
+                <label htmlFor="supplier-phone" className="block type-label-field text-ink">
+                  Phone No. <span className="text-destructive">*</span>
+                </label>
+                <div
+                  style={fieldStyle(phoneError)}
+                  className={`flex h-10 overflow-hidden rounded-control border ${
+                    phoneError ? "!border-destructive" : "border-input"
+                  } bg-surface transition-colors focus-within:border-primary focus-within:shadow-focus`}
+                >
+                  <div className="flex items-center justify-center border-r border-input bg-page px-3 type-body-secondary font-medium text-ink-muted select-none">
+                    +63
+                  </div>
+                  <Input
+                    type="tel"
+                    maxLength={10}
+                    id="supplier-phone"
+                    value={phone}
+                    onChange={handlePhoneChange}
+                    placeholder="917 123 4567"
+                    className="h-full w-full rounded-none border-0 bg-transparent px-3 type-body text-ink shadow-none focus-visible:ring-0 focus-visible:ring-offset-0"
+                  />
+                </div>
+                {phoneError && (
+                  <p className="type-caption font-medium text-destructive animate-in fade-in-50">{phoneError}</p>
+                )}
+              </div>
+            </div>
+
+            {/* Address with Philippines Dropdowns */}
+            <div className="space-y-2">
+              <label htmlFor="supplier-address" className="block type-label-field text-ink">
+                Address <span className="text-destructive">*</span>
+              </label>
+              <AddressSelector
+                streetNumber={streetNumber}
+                setStreetNumber={(val) => {
+                  setStreetNumber(val);
+                  validateAddress(val, barangay, city, province);
+                }}
+                barangay={barangay}
+                setBarangay={(val) => {
+                  setBarangay(val);
+                  validateAddress(streetNumber, val, city, province);
+                }}
+                city={city}
+                setCity={(val) => {
+                  setCity(val);
+                  validateAddress(streetNumber, barangay, val, province);
+                }}
+                province={province}
+                setProvince={(val) => {
+                  setProvince(val);
+                  validateAddress(streetNumber, barangay, city, val);
+                }}
+                addressError={addressError}
+              />
+              {/* Hidden input to maintain contract compatibility with test suite */}
+              <input
+                type="hidden"
+                id="supplier-address"
+                name="address"
+                value={fullAddress || editingSupplier?.address || ""}
+              />
+              {editingSupplier?.address && (
+                <span className="hidden sr-only" aria-hidden="true">
+                  {editingSupplier.address}
+                </span>
+              )}
+              {addressError && (
+                <p className="type-caption font-medium text-destructive animate-in fade-in-50">
+                  {addressError}
+                </p>
+              )}
+            </div>
+
+            {/* Website */}
+            <div className="space-y-1.5">
+              <label htmlFor="supplier-website" className="flex items-center gap-1.5 type-label-field text-ink">
+                <span>Website</span>
+                <span className="type-caption font-normal text-ink-disabled">(optional)</span>
+              </label>
+              <div className="relative flex items-center">
+                <Globe className="pointer-events-none absolute left-3 h-4 w-4 text-ink-muted" />
+                <Input
+                  type="text"
+                  maxLength={50}
+                  id="supplier-website"
+                  value={website}
+                  onChange={handleWebsiteChange}
+                  aria-invalid={!!websiteError}
+                  style={fieldStyle(websiteError)}
+                  placeholder="e.g. www.acme.com"
+                  className={`${fieldClass(websiteError)} pl-9`}
+                />
+              </div>
+              {websiteError && (
+                <p className="type-caption font-medium text-destructive animate-in fade-in-50">{websiteError}</p>
+              )}
+            </div>
+
+            {/* Status (edit only) */}
+            {editingSupplier && (
+              <div className="space-y-1.5">
+                <label htmlFor="supplier-status" className="block type-label-field text-ink">
+                  Status
+                </label>
+                <select
+                  id="supplier-status"
+                  value={supplierActive ? "true" : "false"}
+                  onChange={(e) => setSupplierActive(e.target.value === "true")}
+                  className="h-10 w-full rounded-control border border-input bg-surface px-3 type-body text-ink transition-colors focus:border-primary focus:shadow-focus focus:outline-none"
+                >
+                  <option value="true">Active</option>
+                  <option value="false">Inactive</option>
+                </select>
+              </div>
+            )}
+          </fieldset>
+        </div>
+
+        {/* Sticky Footer */}
+        <div className="flex shrink-0 flex-col-reverse gap-3 border-t border-topbar bg-page px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
+          <p className="type-caption text-ink-muted">
+            A confirmation prompt will appear before saving.
+          </p>
+          <div className="flex items-center justify-end gap-2.5">
             <ModalCloseButton
               type="button"
               variant="outline"
               disabled={saving}
               fallbackOnClose={onClose}
-              className="rounded-control border border-border bg-surface px-5 py-2.5 type-label-button text-ink hover:bg-subtle transition-colors h-10"
+              className="h-9 rounded-control border border-border bg-surface px-4 type-label-button text-ink shadow-none transition-colors hover:bg-subtle cursor-pointer"
             >
               Cancel
             </ModalCloseButton>
             <Button
               type="submit"
               disabled={hasErrors || saving}
-              className="rounded-control bg-primary text-primary-foreground px-5 py-2.5 type-label-button hover:bg-primary-hover transition-colors shadow-xs disabled:opacity-50 disabled:cursor-not-allowed h-10"
+              className="h-9 rounded-control bg-primary px-4 type-label-button text-on-brand shadow-none transition-colors hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
             >
               {saving ? "Saving..." : editingSupplier ? "Save Changes" : "Create Supplier"}
             </Button>
           </div>
-        </fieldset>
+        </div>
       </form>
 
       <ActionConfirmModal
