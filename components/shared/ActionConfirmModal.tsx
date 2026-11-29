@@ -17,6 +17,8 @@ export interface ActionConfirmModalProps {
   submitting?: boolean;
   loadingText?: string;
   confirmDisabled?: boolean;
+  /** Hide the cancel button (for acknowledgement-only notices). */
+  hideCancel?: boolean;
   errorMessage?: string | null;
   onConfirm: () => void | Promise<void>;
   onClose?: () => void;
@@ -37,6 +39,7 @@ export function ActionConfirmModal({
   submitting,
   loadingText = "Processing...",
   confirmDisabled = false,
+  hideCancel = false,
   errorMessage,
   onConfirm,
   onClose,
@@ -115,14 +118,16 @@ export function ActionConfirmModal({
 
             {/* Uniform Action Buttons */}
             <div className="flex justify-center gap-3 w-full">
-              <button
-                type="button"
-                onClick={handleClose}
-                disabled={isBusy}
-                className="flex-1 h-10 px-4 type-label-button text-ink border border-input bg-surface hover:bg-subtle rounded-control transition-colors cursor-pointer disabled:opacity-50"
-              >
-                {resolvedCancelText}
-              </button>
+              {!hideCancel && (
+                <button
+                  type="button"
+                  onClick={handleClose}
+                  disabled={isBusy}
+                  className="flex-1 h-10 px-4 type-label-button text-ink border border-input bg-surface hover:bg-subtle rounded-control transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  {resolvedCancelText}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={onConfirm}

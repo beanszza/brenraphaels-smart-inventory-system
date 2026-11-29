@@ -314,7 +314,7 @@ function CategoryModalForm({
               onClick={() => {
                 onDelete(editingCategory);
               }}
-              className="rounded-control border-status-danger/40 text-status-danger hover:bg-status-danger/10 hover:border-status-danger transition-colors h-9 px-3.5 mr-auto shadow-none type-label-button"
+              className="rounded-control border-destructive/40 text-destructive hover:bg-destructive/10 hover:border-destructive hover:text-destructive transition-colors h-9 px-3.5 mr-auto shadow-none type-label-button"
             >
               <Trash2 size={14} className="mr-1.5 shrink-0" /> Delete
             </Button>

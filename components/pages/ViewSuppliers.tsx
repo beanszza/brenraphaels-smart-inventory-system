@@ -111,6 +111,8 @@ export default function ResourcesSuppliersPage({ data }: { data: ResourcesData }
   const [editingCategory, setEditingCategory] = useState<CategoryItem | null>(null);
   const [deletingCategory, setDeletingCategory] = useState<CategoryItem | null>(null);
   const [deleteCategoryError, setDeleteCategoryError] = useState<string | null>(null);
+  // Shown after the user confirms deleting a category that still has linked supplies.
+  const [blockedDeleteCategory, setBlockedDeleteCategory] = useState<CategoryItem | null>(null);
   const [isDeletingCategory, setIsDeletingCategory] = useState(false);
 
   const [openSupplyModal, setOpenSupplyModal] = useState(false);
@@ -170,10 +172,11 @@ export default function ResourcesSuppliersPage({ data }: { data: ResourcesData }
 
   const handleConfirmDeleteCategory = async () => {
     if (!deletingCategory) return;
+    // Linked supplies block deletion: swap the confirmation for a "can't delete" notice.
     if ((deletingCategory.itemCount ?? 0) > 0) {
-      setDeleteCategoryError(
-        `Cannot delete category "${deletingCategory.categoryName}" because it currently has ${deletingCategory.itemCount} connected item(s). Reassign or remove all connected items before deleting this category.`
-      );
+      setBlockedDeleteCategory(deletingCategory);
+      setDeletingCategory(null);
+      setDeleteCategoryError(null);
       return;
     }
 
@@ -453,21 +456,13 @@ export default function ResourcesSuppliersPage({ data }: { data: ResourcesData }
         title="Delete Category"
         subtitle={deletingCategory ? `Category: ${deletingCategory.categoryName}` : undefined}
         description={
-          deletingCategory && (deletingCategory.itemCount ?? 0) > 0 ? (
-            <>
-              Cannot delete category <strong>{deletingCategory.categoryName}</strong> because it currently has{" "}
-              <strong>{deletingCategory.itemCount}</strong> connected item(s). Reassign or remove all connected items before deleting this category.
-            </>
-          ) : (
-            <>
-              Are you sure you want to delete category <strong>{deletingCategory?.categoryName}</strong>? This action cannot be undone.
-            </>
-          )
+          <>
+            Are you sure you want to delete category <strong>{deletingCategory?.categoryName}</strong>? This action cannot be undone.
+          </>
         }
         confirmText="Delete Category"
         loading={isDeletingCategory}
         loadingText="Deleting..."
-        confirmDisabled={Boolean(deletingCategory && (deletingCategory.itemCount ?? 0) > 0)}
         errorMessage={deleteCategoryError}
         onConfirm={handleConfirmDeleteCategory}
         onClose={() => {
@@ -476,6 +471,24 @@ export default function ResourcesSuppliersPage({ data }: { data: ResourcesData }
             setDeleteCategoryError(null);
           }
         }}
+      />
+
+      {/* Category Delete Blocked Notice (has linked supplies) */}
+      <ActionConfirmModal
+        open={Boolean(blockedDeleteCategory)}
+        title="Cannot Delete Category"
+        subtitle={blockedDeleteCategory ? `Category: ${blockedDeleteCategory.categoryName}` : undefined}
+        description={
+          <>
+            Category <strong>{blockedDeleteCategory?.categoryName}</strong> still has{" "}
+            <strong>{blockedDeleteCategory?.itemCount}</strong> linked supply item(s). Reassign or remove all linked
+            supplies before deleting this category.
+          </>
+        }
+        confirmText="Got it"
+        hideCancel
+        onConfirm={() => setBlockedDeleteCategory(null)}
+        onClose={() => setBlockedDeleteCategory(null)}
       />
     </div>
   );
