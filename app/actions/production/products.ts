@@ -158,13 +158,7 @@ export async function listFinishedProducts() {
       const effectiveImage = fp.ImageUrl || (nameKey ? sharedPhotoByProduct.get(nameKey) : undefined);
       const trimmedRef = effectiveImage?.trim() || "";
       const resolvedImageUrl =
-        trimmedRef && isFileId(trimmedRef)
-          ? resolvedUrlByFileId.get(trimmedRef)
-          : trimmedRef.startsWith("http://") ||
-              trimmedRef.startsWith("https://") ||
-              trimmedRef.startsWith("data:image/")
-            ? trimmedRef
-            : undefined;
+        trimmedRef && isFileId(trimmedRef) ? resolvedUrlByFileId.get(trimmedRef) : undefined;
 
       const invStock = (fp.Items?.Inventories ?? []).reduce(
         (sum: number, row: { CurrentStock?: unknown }) => sum + (Number(row.CurrentStock) || 0),

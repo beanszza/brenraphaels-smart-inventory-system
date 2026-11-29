@@ -38,9 +38,6 @@ export async function confirmImage(staff: Staff, target: FileTarget, id: number,
 export async function resolveImage(staff: Staff, target: FileTarget, id: number, variant?: ImageVariant) {
   await exists(target, id);
   const currentRef = await target.current(id);
-  if (currentRef && currentRef.startsWith("data:image/")) {
-    return { kind: "file" as const, url: currentRef, private: false as const };
-  }
   const first = await resolveFile(filesGateway, staff, currentRef, variant);
   if (first.kind === "file" || !currentRef?.trim()) return first;
   // Retry once on transient file-storage gateway failure/cold start

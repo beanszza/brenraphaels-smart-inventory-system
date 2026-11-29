@@ -76,7 +76,8 @@ function mapBatch(b: any) {
         currentStage: b.CurrentStage || b.Stage,
         qualityStatus: b.QualityStatus,
         rejectionReason: b.RejectionReason ?? "",
-        imageUrl: isFileId(b.ImageUrl) ? "" : (b.ImageUrl?.startsWith("data:") || b.ImageUrl?.startsWith("http") ? b.ImageUrl : ""),
+        // Images are file ids, resolved separately; nothing else is ever stored.
+        imageUrl: "",
         notes: b.Notes ?? "",
         purpose: b.Purpose,
         status: b.Status,
@@ -358,9 +359,7 @@ export async function getBatchLifecycleSummary(idInput: string | number) {
         let resolvedBatchImageUrl: string | null = null;
         if (batch.ImageUrl) {
             const raw = batch.ImageUrl.trim();
-            if (raw.startsWith("data:image/") || raw.startsWith("http://") || raw.startsWith("https://")) {
-                resolvedBatchImageUrl = raw;
-            } else if (isFileId(raw)) {
+            if (isFileId(raw)) {
                 try {
                     const resolved = await resolveFile(filesGateway, staff, raw, "large");
                     if (resolved && resolved.kind === "file" && resolved.url && resolved.url !== FILE_PLACEHOLDER && !resolved.url.includes("file-placeholder")) {

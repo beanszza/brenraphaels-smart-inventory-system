@@ -132,10 +132,6 @@ export async function resolveTransferAttachment(ref: string | null | undefined) 
   }
 
   const trimmed = ref.trim();
-  if (trimmed.startsWith("data:") || trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
-    return resourceResult({ success: true, data: { url: trimmed } });
-  }
-
   if (!isFileId(trimmed)) {
     return resourceResult({ success: true, data: { url: null } });
   }

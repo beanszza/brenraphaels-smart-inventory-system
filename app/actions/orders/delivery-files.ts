@@ -134,10 +134,6 @@ async function resolveSingleRef(
   }
 
   const trimmed = ref.trim();
-  if (trimmed.startsWith("data:") || trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
-    return { url: trimmed };
-  }
-
   if (!isFileId(trimmed)) {
     return { url: null };
   }

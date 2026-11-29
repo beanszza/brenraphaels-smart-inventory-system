@@ -1106,12 +1106,6 @@ export async function resolveWriteOffPhoto(photoIdInput: number) {
     if (!photo) {
       return resourceResult({ success: false, message: "Photo not found." });
     }
-    if (photo.FileId.startsWith("data:image/")) {
-      return resourceResult({
-        success: true,
-        data: { kind: "file" as const, url: photo.FileId, private: false as const },
-      });
-    }
     const resolved = await resolveFile(filesGateway, staff, photo.FileId);
     return resourceResult({ success: true, data: resolved });
   });
