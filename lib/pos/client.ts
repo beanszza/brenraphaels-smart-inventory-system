@@ -6,16 +6,24 @@ import {
 } from "./types";
 
 export function getPosApiBaseUrl(): string {
-  const url = process.env.POS_API_BASE_URL || "https://api-pos-sb5g.onrender.com";
+  const url = process.env.POS_API_BASE_URL?.trim();
+  if (!url) {
+    throw new Error("Missing POS_API_BASE_URL environment variable.");
+  }
   return url.replace(/\/+$/, "");
 }
 
 export function getScmsServiceKey(): string {
-  return (
+  const key = (
     process.env.POS_API_KEY ||
     process.env.SCMS_SERVICE_KEY ||
-    "a31ce48e7b36fdf1d5b7e2c8102ec27829af653baa1ebb0b865cb8be8e2e73a9"
-  );
+    process.env.SCMS_API_KEY ||
+    ""
+  ).trim();
+  if (!key) {
+    throw new Error("Missing POS_API_KEY / SCMS_SERVICE_KEY / SCMS_API_KEY environment variable.");
+  }
+  return key;
 }
 
 export function posRequestHeaders(additional?: Record<string, string>): HeadersInit {

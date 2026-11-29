@@ -22,8 +22,6 @@ export function isAuthorizedPosRequest(request: Request): boolean {
     process.env.SCMS_API_KEY,
     process.env.SCMS_SERVICE_KEY,
     process.env.POS_API_KEY,
-    "f2681b855fb524b79599138ef919d4136c72bc9fd7ac90eb9d7eaaa44366295d",
-    "a31ce48e7b36fdf1d5b7e2c8102ec27829af653baa1ebb0b865cb8be8e2e73a9",
   ].filter((k): k is string => Boolean(k && k.length >= 16));
 
   const sentBuf = Buffer.from(sent);

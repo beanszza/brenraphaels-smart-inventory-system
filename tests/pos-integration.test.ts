@@ -1,9 +1,15 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { proxy } from "@/proxy";
 import { isAuthorizedPosRequest } from "@/lib/pos/auth";
 
+const TEST_POS_KEY = "test-pos-service-key-00000000000000000000000000000000";
+
 describe("POS integration security & proxy exemptions", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   it("exempts inbound POS integration routes from browser session checks", () => {
     const endpoints = [
       "https://localhost:3003/api/pos/locations/sync",
@@ -24,11 +30,14 @@ describe("POS integration security & proxy exemptions", () => {
     }
   });
 
-  it("verifies timing-safe authorization for POS service keys", () => {
-    const validKey = "a31ce48e7b36fdf1d5b7e2c8102ec27829af653baa1ebb0b865cb8be8e2e73a9";
+  it("verifies timing-safe authorization for POS service keys from env only", () => {
+    vi.stubEnv("SCMS_API_KEY", TEST_POS_KEY);
+    vi.stubEnv("SCMS_SERVICE_KEY", "");
+    vi.stubEnv("POS_API_KEY", "");
+
     const authReq = new Request("https://br-sims.vercel.app/api/pos/locations/sync", {
       headers: {
-        Authorization: `Bearer ${validKey}`,
+        Authorization: `Bearer ${TEST_POS_KEY}`,
       },
     });
     expect(isAuthorizedPosRequest(authReq)).toBe(true);
@@ -46,6 +55,19 @@ describe("POS integration security & proxy exemptions", () => {
       },
     });
     expect(isAuthorizedPosRequest(missingReq)).toBe(false);
+  });
+
+  it("fails closed when no POS env keys are configured", () => {
+    vi.stubEnv("SCMS_API_KEY", "");
+    vi.stubEnv("SCMS_SERVICE_KEY", "");
+    vi.stubEnv("POS_API_KEY", "");
+
+    const req = new Request("https://br-sims.vercel.app/api/pos/locations/sync", {
+      headers: {
+        Authorization: `Bearer ${TEST_POS_KEY}`,
+      },
+    });
+    expect(isAuthorizedPosRequest(req)).toBe(false);
   });
 });
 

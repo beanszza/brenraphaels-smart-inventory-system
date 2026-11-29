@@ -1,6 +1,6 @@
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { computeBranchRequestAllocation } from "@/lib/stock-transfer/branch-request-math";
 import { BranchRequestsTab } from "@/components/stock-transfer/BranchRequestsTab";
@@ -141,7 +141,15 @@ vi.mock("@/lib/prisma", () => ({
 import { POST } from "@/app/api/pos/stock-requests/route";
 import { PUT as CANCEL_PUT } from "@/app/api/pos/stock-requests/[requestId]/cancel/route";
 
-const VALID_KEY = "a31ce48e7b36fdf1d5b7e2c8102ec27829af653baa1ebb0b865cb8be8e2e73a9";
+const VALID_KEY = "test-pos-api-key-00000000000000000000000000000000";
+
+beforeEach(() => {
+  vi.stubEnv("SCMS_API_KEY", VALID_KEY);
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 function makePosRequest(body: unknown, authHeader: string | null = `Bearer ${VALID_KEY}`) {
   const headers: Record<string, string> = { "Content-Type": "application/json" };
