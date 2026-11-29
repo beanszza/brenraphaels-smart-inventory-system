@@ -10,17 +10,18 @@ const render = async (page: () => Promise<React.ReactElement> | React.ReactEleme
   renderToStaticMarkup(await page());
 
 describe("sign-in screens", () => {
-  it("hands the sign-in on to the Portal, keeping where the Staff member was going", async () => {
+  it("hands the sign-in on to the Portal with no card, keeping where the Staff member was going", async () => {
     const { default: Page } = await import("@/app/signing-in/page");
     const html = await render(() => Page({ searchParams: Promise.resolve({ returnTo: "/inventory?lot=42" }) }));
-    expect(html).toContain("Signing you in");
-    expect(html).toContain('href="/api/portal/login?returnTo=%2Finventory%3Flot%3D42"');
+    expect(html).not.toContain("Signing you in");
+    expect(html).not.toContain("Continue to sign in");
+    expect(html).toContain("url=/api/portal/login?returnTo=%2Finventory%3Flot%3D42");
   });
 
   it("does not hand on to an unsafe return address", async () => {
     const { default: Page } = await import("@/app/signing-in/page");
     const html = await render(() => Page({ searchParams: Promise.resolve({ returnTo: "https://evil.example" }) }));
-    expect(html).toContain('href="/api/portal/login?returnTo=%2F"');
+    expect(html).toContain("url=/api/portal/login?returnTo=%2F\"");
   });
 
   it("tells Staff with no Module to ask an administrator, and offers sign-out", async () => {

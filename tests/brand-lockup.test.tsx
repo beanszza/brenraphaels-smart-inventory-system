@@ -5,7 +5,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { metadata } from "@/app/layout";
 import NoAccessPage from "@/app/no-access/page";
 import SignInErrorPage from "@/app/sign-in-error/page";
-import SigningInPage from "@/app/signing-in/page";
 import UnavailablePage from "@/app/unavailable/page";
 import { SidebarEnterpriseHeader } from "@/components/shared/SidebarEnterpriseHeader";
 
@@ -39,7 +38,6 @@ describe("the sidebar header", () => {
 
 describe("the auth and error pages", () => {
   it.each([
-    ["signing-in", SigningInPage],
     ["no-access", NoAccessPage],
     ["sign-in-error", SignInErrorPage],
     ["unavailable", UnavailablePage],
