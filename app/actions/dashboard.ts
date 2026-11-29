@@ -41,6 +41,13 @@ export async function getDashboardData(): Promise<DashboardSection[]> {
     const receipts = await prisma.goodsReceipts.count();
     return [{ label: "Goods receipts", value: receipts }];
   });
+  add("Inbound Processing", "/inbound-processing", async () => {
+    const [discrepancies, stockIns] = await Promise.all([
+      prisma.discrepancies.count(),
+      prisma.stockIns.count(),
+    ]);
+    return [{ label: "Discrepancies", value: discrepancies }, { label: "Stock-ins", value: stockIns }];
+  });
   add("Inventory", "/inventory", async () => {
     // Match the Inventory screen: low stock is evaluated per item/location balance.
     const [balances, lowStock] = await Promise.all([

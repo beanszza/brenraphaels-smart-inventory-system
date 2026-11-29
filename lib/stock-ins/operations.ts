@@ -10,7 +10,7 @@ import { mutate as inventoryMutate } from "@/lib/inventory/mutate";
 import { syncRequisitionLifecycleByPoId } from "@/lib/orders/requisition-lifecycle";
 import type { NotesInput, StockInInput } from "@/lib/receiving/inputs";
 
-export function stockInActions(module: "Inventory" | "Goods Receiving", staff: Staff) {
+export function stockInActions(module: "Inventory" | "Inbound Processing", staff: Staff) {
   const mutate = module === "Inventory" ? inventoryMutate : receivingMutate;
   const { notifyApprovalRequested, notifyRequester } = stockInNotifications(module);
 
@@ -172,7 +172,7 @@ export function stockInActions(module: "Inventory" | "Goods Receiving", staff: S
         update: { LastNumber: { increment: 1 } }, create: { DocType: "StockIn", Year: year, LastNumber: 1 } });
 
       // In Goods Receiving, creating a Stock-In is immediately permitted and committed to inventory (no admin approval)
-      const autoCommit = module === "Goods Receiving" || !body.submitForApproval;
+      const autoCommit = module === "Inbound Processing" || !body.submitForApproval;
       const now = new Date();
       const stockIn = await tx.stockIns.create({ data: {
         StockInNumber: `SI-${year}-${String(seq.LastNumber).padStart(4, "0")}`, GrnId: grnId,

@@ -55,7 +55,9 @@ export default function ViewTransactionalLogs({
       case "Inventory":
         return "Audit trail for Stock Adjustments, Cycle Counts, and Stock Write-Offs";
       case "Goods Receiving":
-        return "Audit trail for Goods Receipt Notes, Stock-Ins, Discrepancies, Returns, and Loss Reports";
+        return "Audit trail for Goods Receipt Notes and Quality Assurance inspections";
+      case "Inbound Processing":
+        return "Audit trail for Stock-Ins, Discrepancies, Supplier Returns, and Loss Reports";
       case "Stock Transfer":
         return "Audit trail for Transfer Requests, Scheduling, Dispatches, and Locations";
       case "Orders & Procurement":

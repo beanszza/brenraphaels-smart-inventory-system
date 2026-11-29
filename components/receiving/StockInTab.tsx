@@ -133,7 +133,7 @@ export default function StockInTab({ initialStockIns }: { initialStockIns: Stock
               size="sm"
               className="h-9 px-3.5 py-2 type-label-button rounded-control border border-border bg-surface hover:bg-subtle text-ink flex items-center gap-1.5 cursor-pointer shadow-none"
             >
-              <Link href="/goods-receiving/logs">
+              <Link href="/inbound-processing/logs">
                 <History className="w-4 h-4" />
                 Transaction History
               </Link>

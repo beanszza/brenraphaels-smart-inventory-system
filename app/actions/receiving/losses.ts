@@ -8,7 +8,7 @@ import { resourceResult } from "@/lib/resources/result";
 import { mutate, read, refuse, positiveId } from "@/lib/receiving/mutate";
 import { syncRequisitionLifecycleByGrnId, syncRequisitionLifecycleByPoId } from "@/lib/orders/requisition-lifecycle";
 
-const MODULE = "Goods Receiving";
+const MODULE = "Inbound Processing";
 
 export async function listLossReports(query = "") {
   await requireModule(MODULE);
@@ -115,5 +115,5 @@ export async function acknowledgeLoss(idInput: string | number) {
     const data = { ...updated, StockLedgerEntryId: updated.StockLedgerEntryId == null ? null : String(updated.StockLedgerEntryId) };
     return { result: resourceResult({ success: true, data, message: "Loss Report acknowledged successfully." }), audit: { module: MODULE, action: "record.updated", target: { type: "loss-report", id: updated.LossReportId, name: updated.LossReportNumber }, description: `${staff.name} acknowledged loss report ${updated.LossReportNumber}` } };
 
-  }, { module: "Goods Receiving", action: "record.updated", target: { type: "operation", id: String(idInput), name: "acknowledgeLoss" }, description: "Validation refused for acknowledgeLoss", version: auditVersion([idInput]) });
+  }, { module: "Inbound Processing", action: "record.updated", target: { type: "operation", id: String(idInput), name: "acknowledgeLoss" }, description: "Validation refused for acknowledgeLoss", version: auditVersion([idInput]) });
 }

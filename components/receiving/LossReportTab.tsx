@@ -146,7 +146,7 @@ export default function LossReportTab({ initialLossReports }: { initialLossRepor
               size="sm"
               className="h-9 rounded-control border border-border bg-surface px-3.5 py-2 type-label-button text-ink hover:bg-subtle cursor-pointer shadow-none"
             >
-              <Link href="/goods-receiving/logs">
+              <Link href="/inbound-processing/logs">
                 <History className="w-4 h-4 mr-1.5" />
                 Transaction History
               </Link>

@@ -47,6 +47,27 @@ export async function requireModule(module: Module): Promise<Staff> {
 }
 
 /**
+ * For reads shared by more than one Module (e.g. the GRN list both receiving tabs need):
+ * allowed when the Staff member holds any of them. Revocation or an outage still wins.
+ */
+export async function requireAnyModule(modules: readonly Module[]): Promise<Staff> {
+  const requestHeaders = await headers();
+  const requestUrl = requestHeaders.get("x-ims-request-url");
+  if (requestUrl && devBypassEnabled(requestUrl)) return DEV_STAFF;
+  const access = accessFor((await cookies()).get(SESSION_COOKIE)?.value);
+  const results = await Promise.all(modules.map((module) => access.check(module)));
+  const invalid = results.some((r) => r.decision === "invalid");
+  const unavailable = results.some((r) => r.decision === "unavailable");
+  const allowed = results.find((r) => r.decision === "allowed");
+  if (!invalid && !unavailable && allowed?.decision === "allowed") return allowed.staff;
+  const returnTo = encodeURIComponent(safeReturnTo(requestHeaders.get("x-return-to")));
+  if (invalid) redirect(`${SIGNING_IN_PATH}?returnTo=${returnTo}`);
+  if (unavailable) redirect(`/unavailable?returnTo=${returnTo}`);
+  await auditDenial(modules.join(" / "), (await cookies()).get(SESSION_COOKIE)?.value, requestHeaders);
+  redirect("/no-access");
+}
+
+/**
  * The page shell asks for every Module the Staff member holds, then sends them to the
  * no-access page when they hold none or do not hold the one that owns the requested page.
  */

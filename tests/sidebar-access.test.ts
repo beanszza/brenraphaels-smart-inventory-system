@@ -143,3 +143,17 @@ describe("Owning Module of a page address", () => {
     expect(moduleForPath("/settings")).toBeUndefined();
   });
 });
+
+describe("Goods Receiving and Inbound Processing are separate Modules", () => {
+  it("owns each page with its own Module", () => {
+    expect(moduleForPath("/goods-receiving")).toBe("Goods Receiving");
+    expect(moduleForPath("/goods-receiving/logs")).toBe("Goods Receiving");
+    expect(moduleForPath("/inbound-processing")).toBe("Inbound Processing");
+    expect(moduleForPath("/inbound-processing/logs")).toBe("Inbound Processing");
+  });
+  it("shows each sidebar tab only to Staff holding its Module", () => {
+    expect(names(visibleNavGroups(["Dashboard", "Goods Receiving"]))).toEqual(["Dashboard", "Goods Receiving"]);
+    expect(names(visibleNavGroups(["Dashboard", "Inbound Processing"]))).toEqual(["Dashboard", "Inbound Processing"]);
+    expect(names(visibleNavGroups(["Goods Receiving", "Inbound Processing"]))).toEqual(["Goods Receiving", "Inbound Processing"]);
+  });
+});

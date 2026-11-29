@@ -9,6 +9,7 @@ import {
   Users2,
   CreditCard,
   PackageCheck,
+  PackageOpen,
   GitBranch,
   ClipboardList,
   BarChart3,
@@ -74,6 +75,7 @@ export const navGroups: NavGroup[] = [
     label: "Operations",
     items: [
       { name: "Goods Receiving",      href: "/goods-receiving",     icon: PackageCheck, module: "Goods Receiving" },
+      { name: "Inbound Processing",   href: "/inbound-processing",  icon: PackageOpen, module: "Inbound Processing" },
       { name: "Production & Quality", href: "/production-quality",  icon: Building2, module: "Production & Quality" },
       { name: "Stock Transfer",       href: "/stock-transfer",      icon: Truck, module: "Stock Transfer" },
       { name: "Branch Requests",      href: "/branch-requests",     icon: ArrowLeftRight, module: "Stock Transfer" },

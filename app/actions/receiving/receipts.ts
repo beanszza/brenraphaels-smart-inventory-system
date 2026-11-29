@@ -3,7 +3,7 @@ import { auditVersion } from "@/lib/audit";
 
 
 import { prisma } from "@/lib/prisma";
-import { requireModule } from "@/lib/portal/staff";
+import { requireAnyModule, requireModule } from "@/lib/portal/staff";
 import { resourceResult } from "@/lib/resources/result";
 import { mutate, read, refuse, positiveId, validateInput } from "@/lib/receiving/mutate";
 import { notifyRequester } from "@/lib/receiving/notify";
@@ -11,6 +11,8 @@ import { syncRequisitionLifecycleByPoId } from "@/lib/orders/requisition-lifecyc
 import type { ReceiptInput } from "@/lib/receiving/inputs";
 
 const MODULE = "Goods Receiving";
+// Inbound Processing reads GRNs to create Stock-Ins; only Goods Receiving may change them.
+const GRN_READERS = ["Goods Receiving", "Inbound Processing"] as const;
 
 async function loadItemHasExpiryMap(
   tx: import("@prisma/client").Prisma.TransactionClient,
@@ -28,7 +30,7 @@ async function loadItemHasExpiryMap(
 }
 
 export async function listReceipts(query = "") {
-  await requireModule(MODULE);
+  await requireAnyModule(GRN_READERS);
   return read(async () => {
     const searchParams = new URLSearchParams(query);
     const poId = searchParams.get("poId");
@@ -341,7 +343,7 @@ export async function createReceipt(body: ReceiptInput) {
 }
 
 export async function getReceipt(idInput: string | number) {
-  await requireModule(MODULE);
+  await requireAnyModule(GRN_READERS);
   return read(async () => {
     const id = positiveId(idInput);
     const grn = await prisma.goodsReceipts.findUnique({
@@ -791,7 +793,7 @@ export async function rejectReceipt(idInput: string | number, body: ReceiptInput
     }
     await syncRequisitionLifecycleByPoId(tx, grn.PoId);
 
-    return { result: resourceResult({ success: true, message: "GRN rejected and discrepancy records logged.", data: updatedGrn }), audit: { module: MODULE, action: "delivery.discrepancy_logged", subjectUsername: grn.CreatedBy, target: { type: "goods-receipt", id: updatedGrn.GrnId, name: updatedGrn.GrnNumber }, description: `${staff.name} rejected goods receipt ${updatedGrn.GrnNumber}` }, after: () => notifyRequester(grn.CreatedBy, "rejected", updatedGrn.GrnNumber) };
+    return { result: resourceResult({ success: true, message: "GRN rejected and discrepancy records logged.", data: updatedGrn }), audit: { module: MODULE, action: "delivery.discrepancy_logged", subjectUsername: grn.CreatedBy, target: { type: "goods-receipt", id: updatedGrn.GrnId, name: updatedGrn.GrnNumber }, description: `${staff.name} rejected goods receipt ${updatedGrn.GrnNumber}` }, after: () => notifyRequester(grn.CreatedBy, "rejected", updatedGrn.GrnNumber, MODULE) };
 
   }, { module: "Goods Receiving", action: "record.updated", target: { type: "operation", id: String(idInput), name: "rejectReceipt" }, description: "Validation refused for rejectReceipt", version: auditVersion([idInput, body]) });
 }

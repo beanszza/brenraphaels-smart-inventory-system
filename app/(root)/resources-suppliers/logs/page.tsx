@@ -10,7 +10,7 @@ import { requireModule } from "@/lib/portal/staff";
 import { isAdminStaff } from "@/lib/auth-roles";
 
 const MODULES_BY_TYPE: Record<string, Module[]> = {
-  supply: ["Resources & Suppliers", "Orders & Procurement", "Goods Receiving"],
+  supply: ["Resources & Suppliers", "Orders & Procurement", "Goods Receiving", "Inbound Processing"],
   production: ["Production & Quality"],
   inventory: ["Inventory"],
   distribution: ["Stock Transfer"],

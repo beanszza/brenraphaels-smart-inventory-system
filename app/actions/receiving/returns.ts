@@ -10,7 +10,7 @@ import { notifyApprovalRequested, notifyRequester } from "@/lib/receiving/notify
 import { syncRequisitionLifecycleByPoId } from "@/lib/orders/requisition-lifecycle";
 import type { ReturnInput } from "@/lib/receiving/inputs";
 
-const MODULE = "Goods Receiving";
+const MODULE = "Inbound Processing";
 
 export async function requestReturnApproval(idInput: string | number, body: ReturnInput = {}) {
   const staff = await requireModule(MODULE);
@@ -23,8 +23,8 @@ export async function requestReturnApproval(idInput: string | number, body: Retu
     return { result: resourceResult({ success: true, data: updated, message: "Return submitted for approval." }),
       audit: { module: MODULE, action: "return_to_vendor.submitted", target: { type: "supplier-return", id: rtv.RtvId, name: rtv.RtvNumber },
         description: `${staff.name} submitted supplier return ${rtv.RtvNumber} for approval` },
-      after: () => notifyApprovalRequested(staff, rtv.RtvNumber) };
-  }, { module: "Goods Receiving", action: "return_to_vendor.submitted", target: { type: "operation", id: String(idInput), name: "requestReturnApproval" }, description: "Validation refused for requestReturnApproval", version: auditVersion([idInput, body]) });
+      after: () => notifyApprovalRequested(staff, rtv.RtvNumber, MODULE) };
+  }, { module: "Inbound Processing", action: "return_to_vendor.submitted", target: { type: "operation", id: String(idInput), name: "requestReturnApproval" }, description: "Validation refused for requestReturnApproval", version: auditVersion([idInput, body]) });
 }
 
 export async function listReturns(query = "") {
@@ -116,9 +116,9 @@ export async function approveReturn(idInput: string | number) {
     const linkedDiscs = await tx.discrepancies.findMany({ where: { RtvId: id }, select: { PoId: true } });
     for (const d of linkedDiscs) await syncRequisitionLifecycleByPoId(tx, d.PoId);
 
-    return { result: resourceResult({ success: true, data: updated, message: "RTV approved successfully." }), audit: { module: MODULE, action: "return_to_vendor.approved", subjectUsername: rtv.CreatedBy, target: { type: "supplier-return", id: updated.RtvId, name: updated.RtvNumber }, description: `${staff.name} approved supplier return ${updated.RtvNumber}` }, after: () => notifyRequester(rtv.CreatedBy, "approved", updated.RtvNumber) };
+    return { result: resourceResult({ success: true, data: updated, message: "RTV approved successfully." }), audit: { module: MODULE, action: "return_to_vendor.approved", subjectUsername: rtv.CreatedBy, target: { type: "supplier-return", id: updated.RtvId, name: updated.RtvNumber }, description: `${staff.name} approved supplier return ${updated.RtvNumber}` }, after: () => notifyRequester(rtv.CreatedBy, "approved", updated.RtvNumber, MODULE) };
 
-  }, { module: "Goods Receiving", action: "return_to_vendor.approved", target: { type: "operation", id: String(idInput), name: "approveReturn" }, description: "Validation refused for approveReturn", version: auditVersion([idInput]) });
+  }, { module: "Inbound Processing", action: "return_to_vendor.approved", target: { type: "operation", id: String(idInput), name: "approveReturn" }, description: "Validation refused for approveReturn", version: auditVersion([idInput]) });
 }
 
 export async function rejectReturn(idInput: string | number, body: ReturnInput = {}) {
@@ -151,9 +151,9 @@ export async function rejectReturn(idInput: string | number, body: ReturnInput =
     const linkedDiscs = await tx.discrepancies.findMany({ where: { RtvId: id }, select: { PoId: true } });
     for (const d of linkedDiscs) await syncRequisitionLifecycleByPoId(tx, d.PoId);
 
-    return { result: resourceResult({ success: true, data: updated, message: "RTV rejected successfully." }), audit: { module: MODULE, action: "return_to_vendor.rejected", subjectUsername: rtv.CreatedBy, target: { type: "supplier-return", id: updated.RtvId, name: updated.RtvNumber }, description: `${staff.name} rejected supplier return ${updated.RtvNumber}` }, after: () => notifyRequester(rtv.CreatedBy, "rejected", updated.RtvNumber) };
+    return { result: resourceResult({ success: true, data: updated, message: "RTV rejected successfully." }), audit: { module: MODULE, action: "return_to_vendor.rejected", subjectUsername: rtv.CreatedBy, target: { type: "supplier-return", id: updated.RtvId, name: updated.RtvNumber }, description: `${staff.name} rejected supplier return ${updated.RtvNumber}` }, after: () => notifyRequester(rtv.CreatedBy, "rejected", updated.RtvNumber, MODULE) };
 
-  }, { module: "Goods Receiving", action: "return_to_vendor.rejected", target: { type: "operation", id: String(idInput), name: "rejectReturn" }, description: "Validation refused for rejectReturn", version: auditVersion([idInput, body]) });
+  }, { module: "Inbound Processing", action: "return_to_vendor.rejected", target: { type: "operation", id: String(idInput), name: "rejectReturn" }, description: "Validation refused for rejectReturn", version: auditVersion([idInput, body]) });
 }
 
 export async function dispatchReturn(idInput: string | number, body: ReturnInput = {}) {
@@ -187,5 +187,5 @@ export async function dispatchReturn(idInput: string | number, body: ReturnInput
 
     return { result: resourceResult({ success: true, data: updated, message: "RTV dispatched successfully." }), audit: { module: MODULE, action: "record.updated", target: { type: "supplier-return", id: updated.RtvId, name: updated.RtvNumber }, description: `${staff.name} dispatched supplier return ${updated.RtvNumber}` } };
 
-  }, { module: "Goods Receiving", action: "record.updated", target: { type: "operation", id: String(idInput), name: "dispatchReturn" }, description: "Validation refused for dispatchReturn", version: auditVersion([idInput, body]) });
+  }, { module: "Inbound Processing", action: "record.updated", target: { type: "operation", id: String(idInput), name: "dispatchReturn" }, description: "Validation refused for dispatchReturn", version: auditVersion([idInput, body]) });
 }

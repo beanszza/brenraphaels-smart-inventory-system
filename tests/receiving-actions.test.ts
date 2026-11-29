@@ -11,6 +11,7 @@ import * as losses from "@/app/actions/receiving/losses";
 import * as lookups from "@/app/actions/receiving/lookups";
 import * as procurement from "@/app/actions/receiving/procurement-reads";
 import GoodsReceivingPage from "@/app/(root)/goods-receiving/page";
+import InboundProcessingPage from "@/app/(root)/inbound-processing/page";
 import type { ResourceResult } from "@/lib/resources/result";
 
 const fake = vi.hoisted(() => ({
@@ -20,6 +21,7 @@ const fake = vi.hoisted(() => ({
   committed: [] as { model: string; data: Record<string, unknown> }[],
   transactionOpen: false, commitFails: false, gatewayFails: false, missing: false, foreignLine: false, knownMissing: false,
   itemHasExpiry: undefined as boolean | undefined, existingItemExpiry: undefined as Date | undefined,
+  held: ["Goods Receiving", "Inbound Processing"] as string[], asked: [] as string[],
 }));
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
@@ -29,6 +31,7 @@ vi.mock("next/headers", () => ({
 }));
 vi.mock("next/navigation", () => ({ redirect: (url: string) => { throw new Error(`Redirect: ${url}`); } }));
 vi.mock("@/components/pages/ViewGoodsReceiving", () => ({ default: () => null }));
+vi.mock("@/components/pages/ViewInboundProcessing", () => ({ default: () => null, INBOUND_TABS: ["discrepancies", "stockin", "rtv", "loss"] }));
 vi.mock("@/lib/gateway/audit", () => ({
   WRITE_TIMEOUT_MS: 3000,
   gatewayPort: { writeAudit: async (event: AuditEventInput) => {
@@ -68,8 +71,9 @@ vi.mock("@/lib/prisma", () => {
     findFirst: async () => name === "knownStaff" ? fake.knownMissing ? null : { StaffId: "requester-id", Name: "Requester" } : name === "locations" ? row(name) : null,
     findMany: async ({ where }: { where?: { Modules?: { has: string } } } = {}) => name === "knownStaff"
       ? [
-          { StaffId: "actor-id", Name: "Ada", Username: "actor-username", Modules: ["Goods Receiving"] },
-          { StaffId: "approver-id", Name: "Ben", Username: "approver-username", Modules: ["Goods Receiving"] },
+          { StaffId: "actor-id", Name: "Ada", Username: "actor-username", Modules: ["Goods Receiving", "Inbound Processing"] },
+          { StaffId: "approver-id", Name: "Ben", Username: "approver-username", Modules: ["Inbound Processing"] },
+          { StaffId: "qa-id", Name: "Quinn", Username: "qa-username", Modules: ["Goods Receiving"] },
           { StaffId: "other-module", Name: "Cook", Username: "cook", Modules: ["Production & Quality"] },
         ].filter(staff => !where?.Modules?.has || staff.Modules.includes(where.Modules.has))
       : name === "items" && fake.itemHasExpiry !== undefined
@@ -130,17 +134,24 @@ const mutations: { name: string; run: () => Promise<ResourceResult>; status?: Re
   { name: "acknowledge loss", run: () => losses.acknowledgeLoss(1), change: "record.updated", type: "loss-report" },
 ];
 
+// GRNs and QA stay in Goods Receiving; everything after QA moved to Inbound Processing.
+const INBOUND_TYPES = ["stock-in", "discrepancy", "supplier-return", "loss-report"];
+const moduleFor = (type: string) => INBOUND_TYPES.includes(type) ? "Inbound Processing" : "Goods Receiving";
+
 beforeEach(() => {
   Object.assign(fake, { signed: true, decision: "allowed", status: {}, written: [], sent: [], pending: [], committed: [],
     transactionOpen: false, commitFails: false, gatewayFails: false, missing: false, foreignLine: false, knownMissing: false,
-    itemHasExpiry: undefined, existingItemExpiry: undefined });
+    itemHasExpiry: undefined, existingItemExpiry: undefined, held: ["Goods Receiving", "Inbound Processing"], asked: [] });
   fake.dataAccess.mockClear();
   vi.stubEnv("IMS_DEV_BYPASS", "false"); vi.stubEnv("PORTAL_URL", "https://portal.test");
   vi.stubEnv("PORTAL_SYSTEM_SECRET", "test-secret"); vi.stubEnv("IMS_APP_URL", "https://localhost:3003");
   vi.stubGlobal("fetch", async (_url: unknown, init?: RequestInit) => {
-    expect(JSON.parse(String(init?.body)).module).toBe("Goods Receiving");
+    const requested = JSON.parse(String(init?.body)).module;
+    expect(["Goods Receiving", "Inbound Processing"]).toContain(requested);
+    fake.asked.push(requested);
     if (fake.decision !== "allowed") return Response.json({ error: fake.decision === "invalid" ? "invalid_handle" : fake.decision }, { status: fake.decision === "invalid" ? 401 : fake.decision === "denied" ? 403 : 503 });
-    return Response.json({ active: true, user_id: "actor-id", system: "IMS", module: "Goods Receiving", staff: { name: "Ada", username: "actor-username", email: "ada@example.test" } });
+    if (!fake.held.includes(requested)) return Response.json({ error: "denied" }, { status: 403 });
+    return Response.json({ active: true, user_id: "actor-id", system: "IMS", module: requested, staff: { name: "Ada", username: "actor-username", email: "ada@example.test" } });
   });
 });
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
@@ -150,7 +161,7 @@ for (const test of mutations) {
     fake.status = test.status || {};
     expect(await test.run()).toMatchObject({ success: true });
     expect(fake.written).toHaveLength(1);
-    expect(fake.written[0]).toMatchObject({ source: "IMS", module: "Goods Receiving", action: test.change,
+    expect(fake.written[0]).toMatchObject({ source: "IMS", module: moduleFor(test.type), action: test.change,
       actor: { type: "user", id: "actor-id", display_name: "Ada" }, target: { type: test.type, id: "1" }, outcome: "success" });
     expect(fake.written[0].description).toContain("Ada");
     expect(fake.written[0].description).toContain(fake.written[0].target?.display_name);
@@ -178,7 +189,7 @@ for (const [name, action] of Object.entries(allActions).filter(([name]) => /^(li
     expect(JSON.parse(JSON.stringify(result))).toEqual(result);
   });
 }
-for (const [name, action] of [...Object.entries(allActions), ["Goods Receiving page", () => GoodsReceivingPage({ searchParams: Promise.resolve({}) })]] as [string, (...args: never[]) => Promise<unknown>][]) {
+for (const [name, action] of [...Object.entries(allActions), ["Goods Receiving page", () => GoodsReceivingPage({ searchParams: Promise.resolve({}) })], ["Inbound Processing page", () => InboundProcessingPage({ searchParams: Promise.resolve({}) })]] as [string, (...args: never[]) => Promise<unknown>][]) {
   describe(name, () => {
     it.each(["unsigned", "invalid", "denied", "unavailable"])("denies %s before any data access", async decision => {
       fake.signed = decision !== "unsigned"; fake.decision = decision;
@@ -204,9 +215,51 @@ it("derives stock-in starting stock from the database instead of the form", asyn
   expect(fake.committed.find(write => write.model === "stockIns")?.data.StockInLines).toMatchObject({ create: [{ CurrentStockBeforeCommit: 5 }] });
 });
 
-it.each([stock.submitStockIn, returns.requestReturnApproval])("sends approval requests only to Known Staff holding Goods Receiving", async action => {
+it.each([stock.submitStockIn, returns.requestReturnApproval])("sends approval requests only to Known Staff holding Inbound Processing", async action => {
   expect(await action(1)).toMatchObject({ success: true });
-  expect(fake.sent).toMatchObject([{ ids: ["approver-id"], input: { type: "approval-requested", link: "https://localhost:3003/goods-receiving" } }]);
+  expect(fake.sent).toMatchObject([{ ids: ["approver-id"], input: { type: "approval-requested", link: "https://localhost:3003/inbound-processing" } }]);
+});
+
+it("links a rejected GRN's requester back to Goods Receiving", async () => {
+  expect(await receipts.rejectReceipt(1, { reason: "Damaged" })).toMatchObject({ success: true });
+  expect(fake.sent).toMatchObject([{ ids: ["requester-id"], input: { type: "request-rejected", link: "https://localhost:3003/goods-receiving" } }]);
+});
+
+describe("separated receiving Modules", () => {
+  const inbound = mutations.filter(test => INBOUND_TYPES.includes(test.type));
+  const grn = mutations.filter(test => !INBOUND_TYPES.includes(test.type));
+
+  it.each(inbound.map(test => [test.name, test] as const))("Goods Receiving alone cannot %s", async (_name, test) => {
+    fake.held = ["Goods Receiving"]; fake.status = test.status || {};
+    await expect(test.run()).rejects.toThrow("Redirect: /no-access");
+    expect(fake.committed).toHaveLength(0);
+  });
+
+  it.each(grn.map(test => [test.name, test] as const))("Inbound Processing alone cannot %s", async (_name, test) => {
+    fake.held = ["Inbound Processing"]; fake.status = test.status || {};
+    await expect(test.run()).rejects.toThrow("Redirect: /no-access");
+    expect(fake.committed).toHaveLength(0);
+  });
+
+  it("lets Inbound Processing read the GRNs it creates Stock-Ins from", async () => {
+    fake.held = ["Inbound Processing"];
+    expect(await receipts.listReceipts()).toMatchObject({ success: true });
+    expect(await receipts.getReceipt(1)).toMatchObject({ success: true });
+    expect(await lookups.listStockBalances()).toMatchObject({ success: true });
+  });
+
+  it("lets Goods Receiving use the shared lookups", async () => {
+    fake.held = ["Goods Receiving"];
+    expect(await lookups.listItemChoices()).toMatchObject({ success: true });
+    expect(await lookups.listReceivingLocations()).toMatchObject({ success: true });
+  });
+
+  it("denies the shared reads to Staff holding neither Module", async () => {
+    fake.held = [];
+    await expect(receipts.listReceipts()).rejects.toThrow("Redirect: /no-access");
+    await expect(lookups.listStockBalances()).rejects.toThrow("Redirect: /no-access");
+    expect(fake.dataAccess).not.toHaveBeenCalled();
+  });
 });
 
 it.each([

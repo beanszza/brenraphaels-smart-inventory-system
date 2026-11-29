@@ -3,8 +3,8 @@ import { prisma } from "@/lib/prisma";
 import { appOrigin } from "@/lib/portal/config";
 import type { Staff } from "@/lib/portal/client";
 
-export function stockInNotifications(module: "Inventory" | "Goods Receiving") {
-  const link = () => `${appOrigin()}/${module === "Inventory" ? "inventory" : "goods-receiving"}`;
+export function stockInNotifications(module: "Inventory" | "Inbound Processing") {
+  const link = () => `${appOrigin()}/${module === "Inventory" ? "inventory" : "inbound-processing"}`;
   function notifyApprovalRequested(staff: Staff, record: string) {
     return notifyModule(module, {
       type: "approval-requested", title: "Approval needed", body: `${record} is waiting for approval.`, link: link(),

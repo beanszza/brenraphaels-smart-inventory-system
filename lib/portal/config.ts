@@ -9,6 +9,7 @@ export const MODULES = [
   "Resources & Suppliers",
   "Orders & Procurement",
   "Goods Receiving",
+  "Inbound Processing",
   "Inventory",
   "Production & Quality",
   "Stock Transfer",

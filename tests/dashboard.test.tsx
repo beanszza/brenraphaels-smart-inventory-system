@@ -27,7 +27,7 @@ vi.mock("@/lib/portal/client", () => ({ portalClient: {
 } }));
 const counts: Record<string, number> = {
   items: 11, suppliers: 12, purchaseRequisitions: 13, purchaseOrders: 14,
-  goodsReceipts: 15, inventories: 16, productionRequests: 17, productionBatches: 18,
+  goodsReceipts: 15, discrepancies: 21, stockIns: 22, inventories: 16, productionRequests: 17, productionBatches: 18,
   stockTransferRequests: 19, stockTransfers: 20,
 };
 vi.mock("@/lib/prisma", () => ({ prisma: new Proxy({}, { get: (_, model: string) => {
@@ -78,6 +78,7 @@ const ownership: [Module, string[]][] = [
   ["Resources & Suppliers", ["items", "suppliers"]],
   ["Orders & Procurement", ["purchaseRequisitions", "purchaseOrders"]],
   ["Goods Receiving", ["goodsReceipts"]],
+  ["Inbound Processing", ["discrepancies", "stockIns"]],
   ["Inventory", ["inventories", "$queryRaw"]],
   ["Production & Quality", ["productionRequests", "productionBatches"]],
   ["Stock Transfer", ["stockTransferRequests", "stockTransfers"]],
@@ -87,7 +88,7 @@ it.each(ownership)("queries only %s data for a Staff member with that Module", a
   const result = await getDashboardData();
   expect(result.map(section => section.module)).toEqual([module]);
   expect(fake.reads.mock.calls.map(call => call[0]).sort()).toEqual([...models].sort());
-  expect(fake.validate).toHaveBeenCalledTimes(6);
+  expect(fake.validate).toHaveBeenCalledTimes(MODULES.length - 1);
   // No Decimal or BigInt leaks through the server action result.
   expect(() => JSON.stringify(result)).not.toThrow();
   expect(result[0].figures.every(figure => typeof figure.value === "number")).toBe(true);
@@ -95,9 +96,9 @@ it.each(ownership)("queries only %s data for a Staff member with that Module", a
 it("returns persisted counts for all assigned Modules", async () => {
   fake.held = [...MODULES];
   const sections = await getDashboardData();
-  expect(sections).toHaveLength(6);
+  expect(sections).toHaveLength(7);
   expect(sections.flatMap(section => section.figures.map(figure => figure.value)))
-    .toEqual([11, 12, 13, 14, 15, 16, 3, 17, 18, 19, 20]);
+    .toEqual([11, 12, 13, 14, 15, 21, 22, 16, 3, 17, 18, 19, 20]);
 });
 it("rechecks grants and omits revoked data on the next read", async () => {
   fake.held = ["Inventory", "Stock Transfer"];

@@ -2,6 +2,7 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, expect, it, vi } from "vitest";
 import GoodsReceivingPage from "@/app/(root)/goods-receiving/page";
+import InboundProcessingPage from "@/app/(root)/inbound-processing/page";
 import type { ResourceResult } from "@/lib/resources/result";
 import { receivingData, receivingDeliveries } from "@/lib/receiving/screen-data";
 import { ReceivingSkeleton } from "@/components/receiving/ReceivingSkeleton";
@@ -23,7 +24,10 @@ vi.mock("@/app/actions/receiving/stock-ins", () => ({ listStockIns: fake.stock }
 vi.mock("@/app/actions/receiving/returns", () => ({ listReturns: fake.returns }));
 vi.mock("@/app/actions/receiving/losses", () => ({ listLossReports: fake.losses }));
 vi.mock("@/lib/receiving/client", () => ({ receiving: {} }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }) }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }),
+  redirect: (url: string) => { throw new Error(`Redirect: ${url}`); },
+}));
 vi.mock("@/context/StaffContext", () => ({ useStaff: () => ({ name: "Staff", username: "staff" }) }));
 
 beforeEach(() => {
@@ -35,11 +39,21 @@ beforeEach(() => {
   fake.deliveries.mockResolvedValue({ success: true, data: { items: [], totalCount: 0, pageSize: 100 } });
 });
 
-it.each(["grn", "discrepancies", "stockin", "rtv", "loss"])("server loads the %s tab before rendering", async tab => {
-  const page = await GoodsReceivingPage({ searchParams: Promise.resolve({ tab }) });
+const pageFor = {
+  grn: ["Goods Receiving", "goods-receiving"],
+  discrepancies: ["Inbound Processing", "inbound-processing"],
+  stockin: ["Inbound Processing", "inbound-processing"],
+  rtv: ["Inbound Processing", "inbound-processing"],
+  loss: ["Inbound Processing", "inbound-processing"],
+} as const;
+
+it.each(["grn", "discrepancies", "stockin", "rtv", "loss"] as const)("server loads the %s tab before rendering", async tab => {
+  const [module, path] = pageFor[tab];
+  const Page = module === "Goods Receiving" ? GoodsReceivingPage : InboundProcessingPage;
+  const page = await Page({ searchParams: Promise.resolve({ tab }) });
   const html = renderToStaticMarkup(page);
-  expect(fake.guard).toHaveBeenCalledWith("Goods Receiving");
-  expect(html).toMatch(new RegExp(`aria-current="page"[^>]*href="/goods-receiving\\?tab=${tab}"`));
+  expect(fake.guard).toHaveBeenCalledWith(module);
+  expect(html).toMatch(new RegExp(`aria-current="page"[^>]*href="/${path}\\?tab=${tab}"`));
   expect(html).not.toContain("Loading Goods Receiving");
   const expected = { grn: fake.receipts, discrepancies: fake.discrepancies, stockin: fake.stock, rtv: fake.returns, loss: fake.losses }[tab]!;
   expect(expected).toHaveBeenCalledOnce();
@@ -48,24 +62,40 @@ it.each(["grn", "discrepancies", "stockin", "rtv", "loss"])("server loads the %s
   }
 });
 
+it("shows only the receiving tab on Goods Receiving and only the four processing tabs on Inbound Processing", async () => {
+  const grn = renderToStaticMarkup(await GoodsReceivingPage({ searchParams: Promise.resolve({}) }));
+  expect(grn).toContain('href="/goods-receiving?tab=grn"');
+  expect(grn).not.toMatch(/tab=(discrepancies|stockin|rtv|loss)/);
+  const inbound = renderToStaticMarkup(await InboundProcessingPage({ searchParams: Promise.resolve({}) }));
+  for (const tab of ["discrepancies", "stockin", "rtv", "loss"]) expect(inbound).toContain(`href="/inbound-processing?tab=${tab}"`);
+  expect(inbound).not.toContain("tab=grn");
+});
+
+it.each(["discrepancies", "stockin", "rtv", "loss"])("redirects the old Goods Receiving %s link to Inbound Processing", async tab => {
+  await expect(GoodsReceivingPage({ searchParams: Promise.resolve({ tab }) })).rejects.toThrow(`Redirect: /inbound-processing?tab=${tab}`);
+});
+
 it.each(["denied", "invalid session", "Portal unavailable"])("does not load data when access is %s", async reason => {
   fake.guard.mockRejectedValue(new Error(reason));
   await expect(GoodsReceivingPage({ searchParams: Promise.resolve({}) })).rejects.toThrow(reason);
+  await expect(InboundProcessingPage({ searchParams: Promise.resolve({}) })).rejects.toThrow(reason);
   for (const read of [fake.counts, fake.receipts, fake.deliveries, fake.discrepancies, fake.stock, fake.returns, fake.losses]) {
     expect(read).not.toHaveBeenCalled();
   }
 });
 
-it("defaults unknown and repeated tab parameters to receiving", async () => {
+it("defaults unknown and repeated tab parameters to each page's first screen", async () => {
   for (const tab of ["unknown", ["rtv", "loss"]]) {
     const page = await GoodsReceivingPage({ searchParams: Promise.resolve({ tab }) });
     expect(renderToStaticMarkup(page)).toMatch(/aria-current="page"[^>]*href="\/goods-receiving\?tab=grn"/);
+    const inbound = await InboundProcessingPage({ searchParams: Promise.resolve({ tab }) });
+    expect(renderToStaticMarkup(inbound)).toMatch(/aria-current="page"[^>]*href="\/inbound-processing\?tab=stockin"/);
   }
 });
 
 it("fails visibly instead of rendering a failed read as an empty list", async () => {
   fake.returns.mockResolvedValue({ success: false, message: "private database detail" });
-  await expect(GoodsReceivingPage({ searchParams: Promise.resolve({ tab: "rtv" }) })).rejects.toThrow("Goods Receiving data could not be loaded");
+  await expect(InboundProcessingPage({ searchParams: Promise.resolve({ tab: "rtv" }) })).rejects.toThrow("Goods Receiving data could not be loaded");
   expect(() => receivingData({ success: false })).toThrow("could not be loaded");
 });
 
