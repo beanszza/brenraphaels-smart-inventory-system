@@ -1,10 +1,11 @@
 "use client";
+import { useTrackedTransition } from "@/hooks/use-loading-bar";
 import Link from "next/link";
 import { OrdersSkeleton } from "@/components/orders-procurement/OrdersSkeleton";
 
 import { procurement } from "@/lib/orders/client";
 
-import React, { useState, useEffect, useMemo, useTransition } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
@@ -68,7 +69,7 @@ export function PRTab({
     () => (isAdmin ? STATUS_TABS.filter((tab) => tab !== "Draft") : STATUS_TABS),
     [isAdmin]
   );
-  const [loading, startRefresh] = useTransition();
+  const [loading, startRefresh] = useTrackedTransition();
   const [activeTab, setActiveTab] = useState<string>("All");
   const [search, setSearch] = useState("");
   const [deptFilter, setDeptFilter] = useState("");

@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState, useMemo, useTransition } from "react";
+import { useTrackedTransition } from "@/hooks/use-loading-bar";
+import React, { useState, useMemo } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Plus, RefreshCw, Inbox, History } from "lucide-react";
@@ -52,7 +53,7 @@ export function StockWriteOffTab({
   const isAdmin = useIsAdmin();
   const isImsManager = useIsImsManager();
 
-  const [loading, startRefresh] = useTransition();
+  const [loading, startRefresh] = useTrackedTransition();
   const [activeTab, setActiveTab] = useState<string>(isAdmin ? "Requests" : "All");
   const [search, setSearch] = useState("");
   const [reasonFilter, setReasonFilter] = useState("");

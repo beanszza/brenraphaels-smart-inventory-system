@@ -1,4 +1,5 @@
 "use client";
+import { useTrackedTransition } from "@/hooks/use-loading-bar";
 import { actionResponse } from "@/lib/resources/action-response";
 import { listTransfers, getTransfer } from "@/app/actions/stock-transfer/transfers";
 import { cancelRequest } from "@/app/actions/stock-transfer/request-cancel";
@@ -9,7 +10,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
-import React, { useState, useTransition, useMemo } from "react";
+import React, { useState, useMemo } from "react";
 import { Plus, RefreshCw, History } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/shared/PageHeader";
@@ -56,7 +57,7 @@ export default function StockTransferModule({
   const isAdmin = useIsAdmin();
   const isImsManager = useIsImsManager();
   const canOperate = !isAdmin;
-  const [loading, startTransition] = useTransition();
+  const [loading, startTransition] = useTrackedTransition();
   const refreshAll = () => startTransition(() => router.refresh());
 
   // Status Filter within Transfers tab (can be "Requests" for Admin or standard statuses)

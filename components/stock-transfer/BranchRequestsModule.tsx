@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useMemo, useState, useTransition } from "react";
+import { useTrackedTransition } from "@/hooks/use-loading-bar";
+import React, { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { RefreshCw } from "lucide-react";
 import { toast } from "sonner";
@@ -27,7 +28,7 @@ export default function BranchRequestsModule({ branchRequests }: BranchRequestsS
   const isImsManager = useIsImsManager();
   const canOperate = !isAdmin;
   const canReview = isAdmin || isImsManager || canOperate;
-  const [loading, startTransition] = useTransition();
+  const [loading, startTransition] = useTrackedTransition();
   const refreshAll = () => startTransition(() => router.refresh());
 
   const [selectedBranchReq, setSelectedBranchReq] = useState<BranchStockRequest | null>(null);

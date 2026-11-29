@@ -1,11 +1,12 @@
 "use client";
+import { useTrackedTransition } from "@/hooks/use-loading-bar";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ReceivingSkeleton } from "./ReceivingSkeleton";
 
 import { receiving } from "@/lib/receiving/client";
 
-import React, { useState, useMemo, useTransition } from "react";
+import React, { useState, useMemo } from "react";
 import { MoreHorizontal, Eye, Check, History } from "lucide-react";
 import {
   Select,
@@ -35,7 +36,7 @@ export default function LossReportTab({ initialLossReports }: { initialLossRepor
   const staff = useStaff();
   const isAdmin = isAdminStaff(staff);
   const lossReports = initialLossReports;
-  const [loading, startRefresh] = useTransition();
+  const [loading, startRefresh] = useTrackedTransition();
   const [search, setSearch] = useState("");
   const [supplierFilter, setSupplierFilter] = useState("All");
   const [page, setPage] = useState(1);

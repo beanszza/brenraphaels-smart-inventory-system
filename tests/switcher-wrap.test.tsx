@@ -43,3 +43,15 @@ it("shows each System's full name and description without cutting them off", asy
   }
 });
 
+
+it("picking another System starts the top loading bar before the browser leaves", async () => {
+  const { getLoadingSnapshot, endAllLoading } = await import("@/lib/loading-bar/store");
+  const navigate = vi.fn();
+  render(<SidebarEnterpriseHeader isMobile={false} navigate={navigate} />);
+  await userEvent.click(screen.getAllByText("Bren Raphael's")[0]);
+  const menu = await screen.findByRole("menu");
+  await userEvent.click(within(menu).getByText("Human Resource Management System"));
+  expect(navigate).toHaveBeenCalled();
+  expect(getLoadingSnapshot()).toMatchObject({ pending: 1, immediate: true });
+  endAllLoading();
+});

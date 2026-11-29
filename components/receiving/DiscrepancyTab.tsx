@@ -1,4 +1,5 @@
 "use client";
+import { useTrackedTransition } from "@/hooks/use-loading-bar";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ReceivingSkeleton } from "./ReceivingSkeleton";
@@ -6,7 +7,7 @@ import { History } from "lucide-react";
 import { useStaff } from "@/context/StaffContext";
 import { isAdminStaff } from "@/lib/auth-roles";
 
-import React, { useState, useMemo, useTransition } from "react";
+import React, { useState, useMemo } from "react";
 import {
   Select,
   SelectContent,
@@ -28,7 +29,7 @@ export default function DiscrepancyTab({ initialDiscrepancies }: { initialDiscre
   const staff = useStaff();
   const isAdmin = isAdminStaff(staff);
   const discrepancies = initialDiscrepancies;
-  const [loading, startRefresh] = useTransition();
+  const [loading, startRefresh] = useTrackedTransition();
   const [search, setSearch] = useState("");
   const [supplierFilter, setSupplierFilter] = useState("All");
   const [activeSubTab, setActiveSubTab] = useState<DiscrepancySubTab>("short");

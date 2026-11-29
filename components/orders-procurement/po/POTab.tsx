@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState, useMemo, useTransition } from "react";
+import { useTrackedTransition } from "@/hooks/use-loading-bar";
+import React, { useState, useMemo } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -90,7 +91,7 @@ export function POTab({ initialOrders }: { initialOrders: PurchaseOrderPO[] }) {
   const staff = useStaff();
   const isAdmin = isAdminStaff(staff);
   const orders = initialOrders.map(mapPO);
-  const [loading, startRefresh] = useTransition();
+  const [loading, startRefresh] = useTrackedTransition();
   const [activeTab, setActiveTab] = useState<string>("All");
   const [search, setSearch] = useState("");
   const [supplierFilter, setSupplierFilter] = useState("");

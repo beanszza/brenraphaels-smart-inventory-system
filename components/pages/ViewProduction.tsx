@@ -1,7 +1,8 @@
 "use client";
+import { useTrackedTransition } from "@/hooks/use-loading-bar";
 import { createIssuance } from "@/app/actions/production/issuances";
 
-import React, { useTransition } from "react";
+import React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { History } from "lucide-react";
@@ -36,7 +37,7 @@ export default function ProductionPage({ activeTab, initialRows, initialItems, i
   initialBatchId: number | null; initialIssuanceId: number | null;
 }) {
   const router = useRouter();
-  const [pending, startTransition] = useTransition();
+  const [pending, startTransition] = useTrackedTransition();
   const navigate = (href: string) => startTransition(() => router.push(href));
   const staff = useStaff();
   const isAdmin = useIsAdmin();

@@ -1,4 +1,5 @@
 "use client";
+import { useTrackedTransition } from "@/hooks/use-loading-bar";
 import { cancelTransfer } from "@/app/actions/stock-transfer/transfer-cancel";
 import { dispatchTransfer } from "@/app/actions/stock-transfer/dispatch";
 
@@ -12,7 +13,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { TransferSkeleton } from "@/components/stock-transfer/TransferSkeleton";
 
-import React, { useState, useTransition } from "react";
+import React, { useState } from "react";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SearchInput } from "@/components/shared/SearchInput";
@@ -29,7 +30,7 @@ import { PageHeader } from "@/components/shared/PageHeader";
 
 export default function DistributionPage({ transfers: initialTransfers, locations: initialLocations, stats }: DistributionScreen) {
   const router = useRouter();
-  const [pending, startTransition] = useTransition();
+  const [pending, startTransition] = useTrackedTransition();
   const fetchData = () => startTransition(() => router.refresh());
   const [activeTab, setActiveTab] = useState<"Stock Transfer" | "Locations">("Stock Transfer");
   const transfers: TransferItem[] = initialTransfers.map(t => ({

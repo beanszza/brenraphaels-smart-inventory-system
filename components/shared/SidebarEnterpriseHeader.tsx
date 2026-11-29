@@ -12,6 +12,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { BrandLockup } from "@/components/brand/brand-lockup";
+import { leaveForSystem } from "@/lib/loading-bar/store";
 import { useVisibleSystems } from "./use-visible-systems";
 
 export function SidebarEnterpriseHeader({
@@ -52,7 +53,7 @@ export function SidebarEnterpriseHeader({
                   <DropdownMenuItem
                     key={sys.fullName}
                     onClick={() => {
-                      if (sys.url) navigate(sys.url);
+                      if (sys.url) leaveForSystem(sys.url, navigate);
                     }}
                     className={`cursor-pointer h-auto type-body-secondary flex items-center justify-between px-2.5 py-2 rounded-control transition-all font-medium gap-2.5 ${
                       sys.active
