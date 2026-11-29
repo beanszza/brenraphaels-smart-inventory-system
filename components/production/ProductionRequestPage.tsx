@@ -8,7 +8,6 @@ import { suggestRequestLots as productionSuggestRequestLots } from "@/app/action
 import { createProductionRequest as productionCreateProductionRequest } from "@/app/actions/production/requests";
 import { updateProductionRequest as productionUpdateProductionRequest } from "@/app/actions/production/request-detail";
 import { createIssuance } from "@/app/actions/production/issuances";
-import { createBatch as productionCreateBatch } from "@/app/actions/production/batches";
 import { listRecipes } from "@/app/actions/production/recipes";
 import { actionResponse } from "@/lib/resources/action-response";
 
@@ -28,7 +27,7 @@ import {
   formatTimeTo12Hour,
 } from "./ProductionRequestModal";
 import { ProductionRequestEntity, LotSuggestionsResponse } from "./types";
-import { useStaff, useIsAdmin } from "@/context/StaffContext";
+import { useIsAdmin } from "@/context/StaffContext";
 import { getFutureDateError, getMaxFutureDateString } from "@/lib/date-limits";
 import { resolveStaffName } from "@/lib/orders/dto";
 import { toast } from "sonner";
@@ -104,13 +103,12 @@ function PriorityPill({ priority }: { priority: string }) {
   const label = isHigh ? "High" : isLow ? "Low" : "Medium";
   return (
     <span
-      className={`inline-flex h-[22px] items-center rounded-pill px-2.5 py-[3px] type-badge ${
-        isHigh
+      className={`inline-flex h-[22px] items-center rounded-pill px-2.5 py-[3px] type-badge ${isHigh
           ? "bg-status-amber-bg text-status-amber-fg"
           : isLow
             ? "bg-status-gray-bg text-status-gray-fg"
             : "bg-status-blue-bg text-status-blue-fg"
-      }`}
+        }`}
     >
       {label}
     </span>
@@ -123,7 +121,6 @@ export default function ProductionRequestPage({
   prefillData = null,
 }: ProductionRequestPageProps) {
   const router = useRouter();
-  const staff = useStaff();
   const isAdmin = useIsAdmin();
   const isViewMode = mode === "view" && Boolean(initialRequest);
 
@@ -199,7 +196,6 @@ export default function ProductionRequestPage({
   const [actionModal, setActionModal] = useState<{ open: boolean; type: ProductionActionType } | null>(null);
   const [confirmSubmitOpen, setConfirmSubmitOpen] = useState<boolean>(false);
   const [confirmCreatePrOpen, setConfirmCreatePrOpen] = useState<boolean>(false);
-  const [confirmStartProdOpen, setConfirmStartProdOpen] = useState<boolean>(false);
   const [prSummaryData, setPrSummaryData] = useState<any | null>(null);
 
   // Data fetching state
@@ -619,38 +615,6 @@ export default function ProductionRequestPage({
     }
   };
 
-  // Start Production (Ready for Production / Materials Issued state)
-  const handleStartProduction = async () => {
-    if (!initialRequest) return;
-    setSubmitting(true);
-    try {
-      const res = await actionResponse(
-        productionCreateBatch({
-          prodReqId: initialRequest.prodReqId,
-          assignedCook: staff.username,
-          notes: `Started from Request ${initialRequest.reqNumber}`,
-        })
-      );
-      if (res.data?.success && res.data.data) {
-        toast.success(`Production batch ${res.data.data.batchNumber} started!`);
-        setConfirmStartProdOpen(false);
-        if (res.data.data.batchId) {
-          router.push(`/production-quality?tab=tracking&batch=${res.data.data.batchId}`);
-        } else {
-          router.push("/production-quality?tab=tracking");
-        }
-        router.refresh();
-      } else {
-        toast.error(res.data?.message || "Failed to start batch.");
-      }
-    } catch (err: any) {
-      console.error(err);
-      toast.error(err.message || "Failed to start batch.");
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
   // Computed BOM display flags
   const hasExpiryColumn = useMemo(() => {
     return (lotSuggestions?.ingredients || []).some((ing: any) => {
@@ -678,10 +642,6 @@ export default function ProductionRequestPage({
   const formattedSchedule = requiredDate
     ? `${formatDisplayDate(requiredDate)} · ${formatTimeTo12Hour(requiredTime)}`
     : "—";
-
-  const isReadyForProd =
-    initialRequest?.status === "Ready for Production" ||
-    initialRequest?.status === "Materials Issued";
 
   return (
     <div className="page-container px-4 sm:px-8 w-full min-h-full space-y-4 animate-page-in text-ink">
@@ -791,16 +751,6 @@ export default function ProductionRequestPage({
                   </Button>
                 )}
 
-                {isReadyForProd && (
-                  <Button
-                    type="button"
-                    onClick={() => setConfirmStartProdOpen(true)}
-                    disabled={submitting}
-                    className="rounded-control bg-primary text-primary-foreground px-4 py-2 type-label-button hover:bg-primary-hover transition-colors shadow-none h-10 cursor-pointer"
-                  >
-                    Start Production
-                  </Button>
-                )}
               </>
             )}
           </div>
@@ -1137,9 +1087,8 @@ export default function ProductionRequestPage({
                       <button
                         type="button"
                         aria-label="Required Time"
-                        className={`h-10 w-full rounded-control border ${
-                          timeError ? "border-destructive" : "border-input"
-                        } bg-surface px-3 flex items-center justify-between type-body text-ink hover:border-border-selected/60 focus:outline-none focus:ring-1 focus:ring-ring transition-colors cursor-pointer`}
+                        className={`h-10 w-full rounded-control border ${timeError ? "border-destructive" : "border-input"
+                          } bg-surface px-3 flex items-center justify-between type-body text-ink hover:border-border-selected/60 focus:outline-none focus:ring-1 focus:ring-ring transition-colors cursor-pointer`}
                       >
                         <span className="tabular-nums">
                           {timeHour}:{timeMinute} {timePeriod}
@@ -1290,11 +1239,10 @@ export default function ProductionRequestPage({
                 <div className="flex items-center justify-between">
                   <label className="type-label-field text-ink">Specify Other Reason</label>
                   <span
-                    className={`type-caption tabular-nums ${
-                      customReason.length >= CUSTOM_REASON_MAX
+                    className={`type-caption tabular-nums ${customReason.length >= CUSTOM_REASON_MAX
                         ? "font-medium text-status-amber-fg"
                         : "text-ink-muted"
-                    }`}
+                      }`}
                   >
                     {customReason.length}/{CUSTOM_REASON_MAX}
                   </span>
@@ -1602,17 +1550,17 @@ export default function ProductionRequestPage({
                 {(!lotSuggestions ||
                   lotSuggestions.ingredients.length === 0 ||
                   (!isViewMode && (!productId || !recipeId))) && (
-                  <tr>
-                    <td
-                      colSpan={hasExpiryColumn ? 8 : 7}
-                      className="py-10 text-center type-body-secondary text-ink-muted"
-                    >
-                      {loadingSuggestions
-                        ? "Calculating available lots..."
-                        : "Select a product and recipe to preview bill of materials and suggested lots."}
-                    </td>
-                  </tr>
-                )}
+                    <tr>
+                      <td
+                        colSpan={hasExpiryColumn ? 8 : 7}
+                        className="py-10 text-center type-body-secondary text-ink-muted"
+                      >
+                        {loadingSuggestions
+                          ? "Calculating available lots..."
+                          : "Select a product and recipe to preview bill of materials and suggested lots."}
+                      </td>
+                    </tr>
+                  )}
               </tbody>
             </table>
           </div>
@@ -1668,23 +1616,6 @@ export default function ProductionRequestPage({
           handleCreatePrDirect();
         }}
         onClose={() => setConfirmCreatePrOpen(false)}
-      />
-
-      {/* Start Production Confirmation Modal (View Mode) */}
-      <ActionConfirmModal
-        open={confirmStartProdOpen}
-        title="Confirm Start Production"
-        subtitle={initialRequest ? `Production Request No: ${initialRequest.reqNumber}` : undefined}
-        description={
-          initialRequest
-            ? `Are you sure you want to start a kitchen production batch for ${initialRequest.productName} (${initialRequest.variant || "Standard"}) with a target output of ${initialRequest.quantity} ${initialRequest.yieldUom}?`
-            : ""
-        }
-        confirmText="Start Production"
-        loading={submitting}
-        loadingText="Starting..."
-        onConfirm={handleStartProduction}
-        onClose={() => setConfirmStartProdOpen(false)}
       />
 
       {/* Linked PR Summary Modal */}

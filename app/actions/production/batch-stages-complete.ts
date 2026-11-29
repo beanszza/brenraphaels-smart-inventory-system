@@ -2,6 +2,7 @@
 import { auditVersion } from "@/lib/audit";
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- Preserve the existing production DTOs during the action migration. */
+import { NOT_STARTED } from "@/lib/production/production-batches";
 import { requireModule } from "@/lib/portal/staff";
 import { resourceResult } from "@/lib/resources/result";
 import { mutate, refuse, positiveId, validateInput } from "@/lib/production/mutate";
@@ -33,6 +34,9 @@ export async function completeBatchStage(idInput: string | number, body: any = {
         });
         if (!batch) {
             return refuse("Batch not found.");
+        }
+        if (batch.Status === NOT_STARTED) {
+            return refuse("Start production first. This batch has not been started yet.");
         }
         const recipeStages = decodeRecipeNotes((batch as any).Recipes?.Notes).stages;
         const activeStages: readonly string[] = recipeStages.length > 0 ? recipeStages : COOKING_STAGES;

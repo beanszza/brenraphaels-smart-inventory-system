@@ -15,18 +15,11 @@ export async function listProductionRequests(query = "") {
         const status = searchParams.get("status") || "All";
         const priority = searchParams.get("priority") || "All";
         const search = searchParams.get("search")?.trim().toLowerCase() || "";
-        const role = searchParams.get("role")?.toLowerCase() || "";
         const where: any = {};
-        // Role-based visibility
-        if (role === "head_cook") {
-            where.Status = { in: ["Materials Issued", "In Production", "Completed"] };
-        }
         if (status !== "All") {
-            if (status === "Ready for Production") {
-                where.Status = { in: ["Materials Issued", "Ready for Production"] };
-            }
-            else if (status === "In Progress") {
-                where.Status = { in: ["In Production", "In Progress"] };
+            if (status === "In Progress") {
+                // Materials issued = batch waiting in Production Tracking; shown as "Pending" until started.
+                where.Status = { in: ["Materials Issued", "In Production", "In Progress", "For QA"] };
             }
             else {
                 where.Status = status;

@@ -2,7 +2,7 @@
 import { auditVersion } from "@/lib/audit";
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- Preserve the existing production DTOs during the action migration. */
-import { BATCH_INCLUDE, mapBatch } from "@/lib/production/production-batches";
+import { BATCH_INCLUDE, mapBatch, NOT_STARTED } from "@/lib/production/production-batches";
 import { requireModule } from "@/lib/portal/staff";
 import { resourceResult } from "@/lib/resources/result";
 import { mutate, refuse, positiveId, validateInput } from "@/lib/production/mutate";
@@ -31,6 +31,9 @@ export async function advanceBatchStage(idInput: string | number, body: any = {}
         });
         if (!batch) {
             return refuse("Batch not found.");
+        }
+        if (batch.Status === NOT_STARTED) {
+            return refuse("Start production first. This batch has not been started yet.");
         }
         if (["Completed", "Rejected", "Cancelled", "Stocked In"].includes(batch.Status)) {
             return refuse("This batch has already been completed.");

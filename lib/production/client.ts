@@ -4,6 +4,7 @@ import * as batches from "@/app/actions/production/batches";
 import * as batch_detail from "@/app/actions/production/batch-detail";
 import * as batch_approve from "@/app/actions/production/batch-approve";
 import * as batch_cancel from "@/app/actions/production/batch-cancel";
+import * as batch_start from "@/app/actions/production/batch-start";
 import * as batch_complete from "@/app/actions/production/batch-complete";
 import * as batch_qa_notes from "@/app/actions/production/batch-qa-notes";
 import * as batch_qa_status from "@/app/actions/production/batch-qa-status";
@@ -32,6 +33,7 @@ export const production = {
   deleteBatch: (...args: Parameters<typeof batch_detail.deleteBatch>) => actionResponse(batch_detail.deleteBatch(...args)),
   approveBatch: (...args: Parameters<typeof batch_approve.approveBatch>) => actionResponse(batch_approve.approveBatch(...args)),
   cancelBatch: (...args: Parameters<typeof batch_cancel.cancelBatch>) => actionResponse(batch_cancel.cancelBatch(...args)),
+  startBatch: (...args: Parameters<typeof batch_start.startBatch>) => actionResponse(batch_start.startBatch(...args)),
   completeBatch: (...args: Parameters<typeof batch_complete.completeBatch>) => actionResponse(batch_complete.completeBatch(...args)),
   updateQaNotes: (...args: Parameters<typeof batch_qa_notes.updateQaNotes>) => actionResponse(batch_qa_notes.updateQaNotes(...args)),
   updateQaStatus: (...args: Parameters<typeof batch_qa_status.updateQaStatus>) => actionResponse(batch_qa_status.updateQaStatus(...args)),

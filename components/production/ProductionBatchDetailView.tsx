@@ -5,13 +5,15 @@ import { completeBatchStage as productionCompleteBatchStage } from "@/app/action
 import { advanceBatchStage as productionAdvanceBatchStage } from "@/app/actions/production/batch-stage";
 import { rejectBatch as productionRejectBatch } from "@/app/actions/production/batch-reject";
 import { packageBatch as productionPackageBatch } from "@/app/actions/production/batch-packaging";
+import { startBatch as productionStartBatch } from "@/app/actions/production/batch-start";
 import { actionResponse } from "@/lib/resources/action-response";
 
 import { StatusBadge } from "@/components/shared/StatusBadge";
+import ActionConfirmModal from "@/components/shared/ActionConfirmModal";
 
 import React, { useState, useEffect, useMemo } from "react";
 import { createPortal } from "react-dom";
-import { CheckCircle2, Package, AlertTriangle, ArrowLeft, Clock, Calendar } from "lucide-react";
+import { CheckCircle2, Package, AlertTriangle, ArrowLeft, Clock, Calendar, Play, Lock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -233,6 +235,33 @@ export default function ProductionBatchDetailView({
   }, [batchId]);
 
   const status = batch?.status || "In Production";
+
+  // A batch created at material issuance waits as "Not Started" until the Head Cook confirms the start.
+  // Until then the workflow stays blurred and locked, so we know when production really began.
+  const isNotStarted = batch?.status === "Not Started";
+  // The prompt opens by itself for a not-started batch; Cancel dismisses it for this batch only.
+  const [startPromptDismissedFor, setStartPromptDismissedFor] = useState<number | null>(null);
+  const startConfirmOpen = isNotStarted && startPromptDismissedFor !== batchId;
+  const [starting, setStarting] = useState<boolean>(false);
+
+  const handleStartBatch = async () => {
+    setStarting(true);
+    try {
+      const res = await actionResponse(productionStartBatch(batchId));
+      if (res.data?.success) {
+        toast.success(res.data.message || "Production started.");
+        await fetchBatchDetail(true);
+        onRefreshList?.();
+      } else {
+        toast.error(res.data?.message || "Failed to start production.");
+      }
+    } catch (err: unknown) {
+      console.error(err);
+      toast.error(err instanceof Error ? err.message : "Failed to start production.");
+    } finally {
+      setStarting(false);
+    }
+  };
 
   // Dynamic stages configured on the recipe (falls back to standard 6 stages)
   const cookingStages: readonly string[] = useMemo(() => {
@@ -580,7 +609,7 @@ export default function ProductionBatchDetailView({
             <span>Back to Active Batches</span>
           </Button>
           <div className="h-4 w-px bg-border hidden sm:block" />
-          <StatusBadge status={batch.status} />
+          <StatusBadge status={isNotStarted ? "Not Yet Started" : batch.status} />
           {batch.fgLotCode && (
             <span className="text-xs text-muted-foreground bg-muted px-2.5 py-0.5 rounded-md font-medium">
               Lot: {batch.fgLotCode.replace(/^FG-/i, "")}
@@ -589,6 +618,32 @@ export default function ProductionBatchDetailView({
         </div>
       </div>
 
+      {/* Locked (blurred) until the Head Cook starts production */}
+      <div className="relative">
+      {isNotStarted && (
+        <div className="absolute inset-0 z-10 flex items-start justify-center pt-24">
+          <div className="flex flex-col items-center gap-3 rounded-card border border-border bg-surface px-6 py-5 text-center shadow-card">
+            <Lock className="h-5 w-5 text-ink-muted" />
+            <div>
+              <p className="type-body-strong text-ink">Production has not started yet</p>
+              <p className="type-body-secondary text-ink-muted">Start production to record the start time and unlock the stages.</p>
+            </div>
+            <Button
+              type="button"
+              onClick={() => setStartPromptDismissedFor(null)}
+              className="flex items-center gap-1.5 rounded-control bg-primary px-3.5 h-9 type-label-button text-on-brand hover:bg-primary-hover cursor-pointer shadow-none"
+            >
+              <Play className="h-4 w-4" />
+              <span>Start Production</span>
+            </Button>
+          </div>
+        </div>
+      )}
+      <div
+        className={isNotStarted ? "space-y-5 blur-sm pointer-events-none select-none" : "space-y-5"}
+        aria-hidden={isNotStarted || undefined}
+        inert={isNotStarted || undefined}
+      >
       {/* 2-Step Sequential Kitchen Stepper */}
       <div className="p-3.5 px-4 rounded-xl border border-border bg-card">
         <div className="flex flex-wrap items-center gap-4">
@@ -1240,6 +1295,23 @@ export default function ProductionBatchDetailView({
           </div>
         </div>
       </div>
+
+      </div>
+      </div>
+
+      {/* ── Confirmation Modal: Start Production ── */}
+      <ActionConfirmModal
+        open={startConfirmOpen}
+        title="Start Production"
+        subtitle={`Batch No: ${batch.batchNumber}`}
+        description={`Start production for ${batch.productName || batch.recipeName} (${reqQty} ${batch.yieldUom || "units"})? The start time will be recorded now.`}
+        confirmText="Start"
+        cancelText="Cancel"
+        loading={starting}
+        loadingText="Starting..."
+        onConfirm={handleStartBatch}
+        onClose={() => setStartPromptDismissedFor(batchId)}
+      />
 
       {/* ── Confirmation Modal: Complete Stage ── */}
       {mounted && confirmStageModal && typeof document !== "undefined" && createPortal(

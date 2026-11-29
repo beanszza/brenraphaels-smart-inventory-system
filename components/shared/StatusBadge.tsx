@@ -79,6 +79,8 @@ const STATUS_GROUPS = {
   ],
   gray: [
     "Pending",
+    "Not Started",
+    "Not Yet Started",
     "Draft",
     "Closed",
     "Normal",

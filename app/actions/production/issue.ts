@@ -6,6 +6,7 @@ import { ISSUANCE_INCLUDE, mapMaterialIssuance } from "@/lib/production/material
 import { requireModule } from "@/lib/portal/staff";
 import { resourceResult } from "@/lib/resources/result";
 import { mutate, refuse, positiveId, validateInput } from "@/lib/production/mutate";
+import { BATCH_SOURCE_INCLUDE, createBatchForRequest } from "@/lib/production/production-batches";
 export async function issueMaterials(idInput: string | number, body: any = {}) {
     const staff = await requireModule("Production & Quality");
     return mutate(staff, async (tx) => {
@@ -123,13 +124,21 @@ export async function issueMaterials(idInput: string | number, body: any = {}) {
                 },
             });
             // 6. Update ProductionRequests status
-            await tx.productionRequests.update({
+            const prodReq = await tx.productionRequests.update({
                 where: { ProdReqId: issuance.ProdReqId },
                 data: {
                     Status: "Materials Issued",
                     UpdatedAt: now,
                 },
+                include: BATCH_SOURCE_INCLUDE,
             });
+            // 7. Put the batch in Production Tracking as "Not Started"; the Head Cook confirms the real start.
+            const existingBatch = await tx.productionBatches.findFirst({
+                where: { ProdReqId: issuance.ProdReqId, Status: { notIn: ["Cancelled", "Rejected"] } },
+            });
+            if (!existingBatch) {
+                await createBatchForRequest(tx, prodReq, { notes: `Created from Request ${issuance.ProductionRequests.ReqNumber}` });
+            }
         })();
         const fullUpdated = await tx.materialIssuances.findUnique({
             where: { IssuanceId: id },
@@ -137,7 +146,7 @@ export async function issueMaterials(idInput: string | number, body: any = {}) {
         });
         return { result: resourceResult({
                 success: true,
-                message: `Materials issued successfully for ${issuance.ProductionRequests.ReqNumber}. The Head Cook can now start production.`,
+                message: `Materials issued successfully for ${issuance.ProductionRequests.ReqNumber}. The batch is now in Production Tracking, waiting for the Head Cook to start it.`,
                 data: mapMaterialIssuance(fullUpdated),
             }), audit: { module: "Production & Quality", action: "material.issued", target: { type: "material-issuance", id: id, name: String(id) }, description: `${staff.name} issued production materials (${String(id)})` } };
     }, { module: "Production & Quality", action: "material.issued", target: { type: "operation", id: String(idInput), name: "issueMaterials" }, description: "Validation refused for issueMaterials", version: auditVersion([idInput, body]) });

@@ -10,9 +10,7 @@ export default async function ProductionPage({ searchParams }: { searchParams?: 
   if (isQaStaff(staff)) {
     tabParam = "qa";
   } else if (isHeadCook(staff)) {
-    if (!tabParam || !["requests", "tracking"].includes(tabParam)) {
-      tabParam = "tracking";
-    }
+    tabParam = "tracking";
   } else if (isImsManager(staff)) {
     if (!tabParam || ["tracking", "qa"].includes(tabParam)) {
       tabParam = "requests";

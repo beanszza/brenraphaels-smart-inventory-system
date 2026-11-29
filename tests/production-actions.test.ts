@@ -1,5 +1,5 @@
 /// <reference types="vite/client" />
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AuditEventInput } from "@/lib/gateway/audit";
 import type { NotificationInput } from "@/lib/gateway/notifications";
 import type { ResourceResult } from "@/lib/resources/result";
@@ -17,6 +17,9 @@ const fake = vi.hoisted(() => ({
   existing: false, knownMissing: false, lotsEmpty: false, filePrivate: true, fileAccess: vi.fn(),
   /** The Variant of the fake finished product, for the name + size duplicate rule. */
   productVariant: "",
+  /** No live batch exists yet for the request (material issuance then creates one). */
+  noBatch: false,
+  staffUsername: "actor-username",
 }));
 const FILE = "3f2b8c1e-5a4d-4c6e-9b7a-1d2e3f4a5b6c";
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
@@ -86,7 +89,7 @@ vi.mock("@/lib/prisma", () => {
   });
   const model = (name: string) => ({
     findUnique: async () => fake.missing ? null : row(name),
-    findFirst: async () => fake.missing ? null : name === "knownStaff" ? fake.knownMissing ? null : { StaffId: "requester-id", Name: "Requester" } : name === "materialIssuanceScans" ? null : row(name),
+    findFirst: async () => fake.missing || (fake.noBatch && name === "productionBatches") ? null : name === "knownStaff" ? fake.knownMissing ? null : { StaffId: "requester-id", Name: "Requester" } : name === "materialIssuanceScans" ? null : row(name),
     findMany: async ({ where }: { where?: { Modules?: { has: string } } } = {}) => {
       if (name === "knownStaff") return [
         { StaffId: "actor-id", Modules: ["Production & Quality"] }, { StaffId: "approver-id", Modules: ["Production & Quality"] }, { StaffId: "other-id", Modules: ["Inventory"] }, { StaffId: "procurement-id", Modules: ["Orders & Procurement"] },
@@ -128,14 +131,14 @@ vi.mock("@/lib/prisma", () => {
 beforeEach(() => {
   Object.assign(fake, { signed: true, decision: "allowed", open: false, commitFails: false, gatewayFails: false, missing: false,
     statuses: {}, pending: [], committed: [], written: [], sent: [], existing: false, knownMissing: false, lotsEmpty: false, filePrivate: true,
-    productVariant: "" });
+    productVariant: "", noBatch: false, staffUsername: "actor-username" });
   fake.dataAccess.mockClear(); fake.fileAccess.mockClear();
   vi.stubEnv("IMS_DEV_BYPASS", "false"); vi.stubEnv("PORTAL_URL", "https://portal.test");
   vi.stubEnv("PORTAL_SYSTEM_SECRET", "test-secret"); vi.stubEnv("IMS_APP_URL", "https://localhost:3003");
   vi.stubGlobal("fetch", async (_url: unknown, init?: RequestInit) => {
     expect(JSON.parse(String(init?.body)).module).toBe("Production & Quality");
     if (fake.decision !== "allowed") return Response.json({ error: fake.decision }, { status: fake.decision === "invalid" ? 401 : fake.decision === "denied" ? 403 : 503 });
-    return Response.json({ active: true, user_id: "actor-id", system: "IMS", module: "Production & Quality", staff: { name: "Ada", username: "actor-username", email: "ada@example.test" } });
+    return Response.json({ active: true, user_id: "actor-id", system: "IMS", module: "Production & Quality", staff: { name: "Ada", username: fake.staffUsername, email: "ada@example.test" } });
   });
 });
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
@@ -147,6 +150,7 @@ const mutations: Case[] = [
   { name: "edit batch", run: () => production.updateBatch(1, { notes: "Adjusted" }), target: "production-batch" },
   { name: "delete batch", run: () => production.deleteBatch(1), statuses: { productionBatches: "Draft" }, target: "production-batch", change: "deleted" },
   { name: "approve batch", run: () => production.approveBatch(1), statuses: { productionBatches: "Pending Approval" }, target: "production-batch" },
+  { name: "start batch", run: () => production.startBatch(1), statuses: { productionBatches: "Not Started" }, target: "production-batch" },
   { name: "cancel batch", run: () => production.cancelBatch(1), statuses: { productionBatches: "Approved" }, target: "production-batch" },
   { name: "complete batch", run: () => production.completeBatch(1, { finalQuantity: 10 }), target: "production-batch" },
   { name: "QA notes", run: () => production.updateQaNotes(1, { notes: "Reviewed" }), target: "production-batch" },
@@ -185,7 +189,7 @@ for (const c of mutations) {
     expect(await run()).toMatchObject({ success: true });
     expect(fake.committed.length).toBeGreaterThan(0);
     expect(fake.written).toHaveLength(1);
-    expect(fake.written[0]).toMatchObject({ source: "IMS", module: "Production & Quality", action: (({"approve batch": "production_batch.stage_changed", "complete batch": "production_batch.stage_changed", "QA status": "production_batch.qa_approved", "advance stage": "production_batch.stage_changed", "complete stage": "production_batch.stage_changed", "package batch": "production_batch.stage_changed", "reject batch": "production_batch.qa_rejected", "create request": "production_request.submitted", "submit_approval request": "production_request.submitted", "approve request": "production_request.approved", "reject request": "production_request.rejected", "issue materials": "material.issued", "review QA": "production_batch.qa_approved"} as Record<string, string>)[c.name] ?? `record.${c.change || "updated"}`),
+    expect(fake.written[0]).toMatchObject({ source: "IMS", module: "Production & Quality", action: (({"approve batch": "production_batch.stage_changed", "complete batch": "production_batch.stage_changed", "QA status": "production_batch.qa_approved", "advance stage": "production_batch.stage_changed", "start batch": "production_batch.stage_changed", "complete stage": "production_batch.stage_changed", "package batch": "production_batch.stage_changed", "reject batch": "production_batch.qa_rejected", "create request": "production_request.submitted", "submit_approval request": "production_request.submitted", "approve request": "production_request.approved", "reject request": "production_request.rejected", "issue materials": "material.issued", "review QA": "production_batch.qa_approved"} as Record<string, string>)[c.name] ?? `record.${c.change || "updated"}`),
       actor: { type: "user", id: "actor-id", display_name: "Ada" }, target: { type: c.target, id: "1" } });
   });
   it(`${c.name} emits no event or notification on rollback`, async () => {
@@ -369,4 +373,48 @@ it("refuses to delete a finished product that still has stock in inventory", asy
   // fake.lotsEmpty is false by default, so inventoryLots returns QuantityRemaining: 10
   await expect(production.deleteFinishedProduct(1)).rejects.toThrow(/in inventory/i);
   expect(fake.committed).toHaveLength(0);
+});
+
+describe("batch waits as Not Started after material issuance", () => {
+  it("issuing materials creates a Not Started batch with no start time", async () => {
+    fake.noBatch = true;
+    expect(await production.issueMaterials(1)).toMatchObject({ data: { success: true } });
+    const batch = fake.committed.find(w => w.model === "productionBatches" && "BatchNumber" in w.data);
+    expect(batch?.data).toMatchObject({ Status: "Not Started", StartedAt: null, AssignedCook: "", ProdReqId: 1 });
+    expect(fake.committed).toContainEqual({ model: "productionRequests", data: expect.objectContaining({ Status: "Materials Issued" }) });
+  });
+  it("issuing materials does not duplicate a batch that already exists", async () => {
+    await production.issueMaterials(1);
+    expect(fake.committed.some(w => w.model === "productionBatches" && "BatchNumber" in w.data)).toBe(false);
+  });
+  it("starting records the start time and moves the batch and request to In Production", async () => {
+    fake.statuses.productionBatches = "Not Started";
+    expect(await production.startBatch(1)).toMatchObject({ data: { success: true } });
+    expect(fake.committed).toContainEqual({ model: "productionBatches", data: expect.objectContaining({ Status: "In Production", StartedAt: expect.any(Date), AssignedCook: "actor-username" }) });
+    expect(fake.committed).toContainEqual({ model: "productionRequests", data: expect.objectContaining({ Status: "In Production" }) });
+  });
+  it("refuses to start a batch twice", async () => {
+    fake.statuses.productionBatches = "In Production";
+    await expect(production.startBatch(1)).rejects.toThrow(); expect(fake.committed).toHaveLength(0);
+  });
+  it.each([
+    ["advance stage", () => production.advanceBatchStage(1, { stage: "Cooking" })],
+    ["complete stage", () => production.completeBatchStage(1, { stage: "Cooking", endTime: "10:30" })],
+    ["package", () => production.packageBatch(1, { finalQuantity: 10, expiryDate: "2027-01-01", proofImageUrl: FILE })],
+    ["complete", () => production.completeBatch(1, { finalQuantity: 10 })],
+  ])("refuses to %s before production is started", async (_name, run) => {
+    fake.statuses.productionBatches = "Not Started";
+    await expect(run()).rejects.toThrow(); expect(fake.committed).toHaveLength(0);
+  });
+  it("starting from a request reuses the waiting batch instead of creating another", async () => {
+    fake.statuses = { productionRequests: "Materials Issued", productionBatches: "Not Started" };
+    expect(await production.createBatch({ prodReqId: 1 })).toMatchObject({ data: { success: true } });
+    expect(fake.committed.some(w => w.model === "productionBatches" && "BatchNumber" in w.data)).toBe(false);
+    expect(fake.committed).toContainEqual({ model: "productionBatches", data: expect.objectContaining({ Status: "In Production" }) });
+  });
+  it.each(["requests", "issuance", undefined])("sends the Head Cook to Production Tracking (asked for %s)", async tab => {
+    fake.staffUsername = "2026-HEADCOOK-1";
+    const page = await ProductionPage({ searchParams: Promise.resolve({ tab }) }) as { props: { activeTab: string } };
+    expect(page.props.activeTab).toBe("tracking");
+  });
 });

@@ -7,6 +7,7 @@ import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { SearchInput } from "@/components/shared/SearchInput";
+import { StatusBadge } from "@/components/shared/StatusBadge";
 import { ProductionBatchEntity } from "./types";
 import ProductionBatchDetailView from "./ProductionBatchDetailView";
 
@@ -166,9 +167,13 @@ export default function ProductionTrackingTab({
                       </div>
 
                       <div className="mt-2.5 pt-2 border-t border-divider flex items-center justify-between type-caption">
-                        <span className="font-medium text-text-primary bg-surface-secondary px-2 py-0.5 rounded-control border border-divider">
-                          {b.currentStage || b.stage || "Pre-Production"}
-                        </span>
+                        {b.status === "Not Started" ? (
+                          <StatusBadge status="Not Yet Started" />
+                        ) : (
+                          <span className="font-medium text-text-primary bg-surface-secondary px-2 py-0.5 rounded-control border border-divider">
+                            {b.currentStage || b.stage || "Pre-Production"}
+                          </span>
+                        )}
                         <span className="font-semibold text-text-primary">
                           {b.estimatedQuantity} {b.yieldUom || "jars"}
                         </span>

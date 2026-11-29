@@ -8,7 +8,7 @@ import ProductionStockInTab from "@/components/production/ProductionStockInTab";
 import ProductionTrackingTab from "@/components/production/ProductionTrackingTab";
 import ConfigurationTab from "@/components/production/ConfigurationTab";
 import LossTab from "@/components/production/LossTab";
-import type { ProductionRequestEntity, MaterialIssuanceDTO, FinishedProductItem } from "@/components/production/types";
+import type { ProductionRequestEntity, MaterialIssuanceDTO, FinishedProductItem, ProductionBatchEntity } from "@/components/production/types";
 
 const read = vi.hoisted(() => vi.fn());
 vi.mock("@/app/actions/production/requests", () => ({ listProductionRequests: read }));
@@ -100,4 +100,25 @@ it("hides photo and selling price columns in ConfigurationTab (managed in CREOMS
   expect(html).not.toContain(`src="${resolvedUrl}"`);
   expect(html).not.toContain("₱125.50");
   expect(html).not.toContain(">Price<");
+});
+
+it("shows an issued request under In Progress as Pending, with no Ready for Production sub-tab", () => {
+  const row = {
+    prodReqId: 3, reqNumber: "PRQ-2026-0003", productName: "Ube Jam", status: "Materials Issued", quantity: 10,
+    priority: "Medium", recipeName: "Jam Recipe",
+    batches: [{ batchId: 11, batchNumber: "BTH-UJ-20261129-0001", status: "Not Started", stage: "Pre-Production", currentStage: "Pre-Production", estimatedQuantity: 10, actualQuantity: 0, productionDate: null, startedAt: null, completedDate: null }],
+  } as ProductionRequestEntity;
+  const html = renderToStaticMarkup(<ProductionRequestsTab initialRows={[row]} currentUser="staff" />);
+  expect(html).not.toContain("Ready for Production");
+  expect(html).toContain("In Progress");
+  expect(html).toContain(">Pending<");
+  expect(html).toContain("BTH-UJ-20261129-0001");
+});
+
+it("lists a Not Started batch in Production Tracking as Not Yet Started", () => {
+  const batch = { batchId: 11, batchNumber: "BTH-UJ-20261129-0001", productName: "Ube Jam", recipeName: "Jam Recipe", status: "Not Started", stage: "Pre-Production", currentStage: "Pre-Production", estimatedQuantity: 10, yieldUom: "jars" } as unknown as ProductionBatchEntity;
+  const html = renderToStaticMarkup(<ProductionTrackingTab initialRows={[batch]} currentUser="staff" />);
+  expect(html).toContain("BTH-UJ-20261129-0001");
+  expect(html).toContain("Not Yet Started");
+  expect(html).not.toContain("Pre-Production");
 });

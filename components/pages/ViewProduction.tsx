@@ -53,7 +53,7 @@ export default function ProductionPage({ activeTab, initialRows, initialItems, i
       return TABS.filter((t) => t.key === "qa");
     }
     if (isCook) {
-      return TABS.filter((t) => ["requests", "tracking"].includes(t.key));
+      return TABS.filter((t) => t.key === "tracking");
     }
     if (isIms) {
       return TABS.filter((t) => ["requests", "issuance", "stockin", "configuration", "loss"].includes(t.key));

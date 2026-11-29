@@ -453,7 +453,7 @@ export default function MaterialIssuanceModal({
       }));
 
       if (res.data?.success) {
-        toast.success("Materials successfully issued! Ready for production.");
+        toast.success("Materials issued! The batch is now in Production Tracking, waiting for the Head Cook to start it.");
         onSuccess();
         onClose();
       } else {
@@ -960,7 +960,7 @@ export default function MaterialIssuanceModal({
         open={confirmIssueOpen}
         title="Confirm Material Issuance"
         subtitle={`Issuance No: ${issuance?.issuanceNumber || "—"} • Request No: ${issuance?.reqNumber || "—"}`}
-        description={`Are you sure you want to issue all ${totalLots} verified material lot(s) for ${issuance?.productName || "this request"}? This will deduct the reserved lots from stock and mark the request Ready for Production.`}
+        description={`Are you sure you want to issue all ${totalLots} verified material lot(s) for ${issuance?.productName || "this request"}? This will deduct the reserved lots from stock and send the batch to Production Tracking as Not Yet Started.`}
         confirmText="Confirm Issuance"
         loading={issuing}
         loadingText="Issuing..."

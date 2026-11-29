@@ -106,3 +106,94 @@ export const BATCH_INCLUDE = {
     },
   },
 };
+
+/** Prisma include a production request needs so a batch can be created from it. */
+export const BATCH_SOURCE_INCLUDE = {
+  FinishedProducts: { include: { Items: true } },
+  Recipes: { include: { RecipeIngredients: { include: { Items: true, Uom: true } } } },
+  ProductionReqLotReservations: { include: { InventoryLots: true } },
+};
+
+/** A batch created at material issuance waits here until the Head Cook starts it. */
+export const NOT_STARTED = "Not Started";
+
+/**
+ * Creates the production batch for a request (batch number, multiplier, consumptions).
+ * `startedBy` set: the batch starts now ("In Production"). Unset: it waits as "Not Started".
+ * `prodReq` must be loaded with BATCH_SOURCE_INCLUDE.
+ */
+export async function createBatchForRequest(
+  tx: any,
+  prodReq: any,
+  { startedBy, notes }: { startedBy?: string; notes?: string } = {},
+) {
+  const productCode = productInitialsCode(
+    prodReq.FinishedProducts?.Items?.ItemName || prodReq.FinishedProducts?.Items?.ItemCode
+  );
+  const now = new Date();
+  const year = now.getFullYear();
+  const dateStr = now.toISOString().slice(0, 10).replace(/-/g, ""); // YYYYMMDD
+  // Unique sequence per product code + year
+  const docType = `Batch_${productCode}`;
+  const seq = await tx.documentSequences.upsert({
+    where: { DocType_Year: { DocType: docType, Year: year } },
+    update: { LastNumber: { increment: 1 } },
+    create: { DocType: docType, Year: year, LastNumber: 1 },
+  });
+  // Format: BTH-PRODUCTCODE-YYYYMMDD-XXXX
+  const batchNumber = `BTH-${productCode}-${dateStr}-${String(seq.LastNumber).padStart(4, "0")}`;
+  const multiplier = Number(prodReq.Recipes.OutputQuantity) > 0
+    ? Number(prodReq.Quantity) / Number(prodReq.Recipes.OutputQuantity)
+    : 1;
+  // Build consumptions from reservations or recipe ingredients
+  const consumptionsData: any[] = [];
+  if (prodReq.ProductionReqLotReservations.length > 0) {
+    for (const res of prodReq.ProductionReqLotReservations) {
+      consumptionsData.push({
+        ItemId: res.ItemId,
+        RequiredQuantity: res.ReservedQuantity,
+        QuantityUsed: res.ReservedQuantity,
+        UomId: res.InventoryLots?.UomId ?? null,
+        LotId: res.LotId,
+        UnitCost: res.InventoryLots?.UnitCost ?? 0,
+      });
+    }
+  } else {
+    for (const ing of prodReq.Recipes.RecipeIngredients) {
+      consumptionsData.push({
+        ItemId: ing.ItemId,
+        RequiredQuantity: Number(ing.StandardQuantity) * multiplier,
+        QuantityUsed: Number(ing.StandardQuantity) * multiplier,
+        UomId: ing.UomId,
+        UnitCost: 0,
+      });
+    }
+  }
+  return tx.productionBatches.create({
+    data: {
+      ProdReqId: prodReq.ProdReqId,
+      RecipeId: prodReq.RecipeId,
+      ProductId: prodReq.ProductId,
+      BatchMultiplier: multiplier,
+      EstimatedQuantity: Number(prodReq.Quantity),
+      ActualQuantity: 0,
+      ProductionDate: now,
+      StartedAt: startedBy ? now : null,
+      Stage: "Pre-Production",
+      CurrentStage: "Pre-Production",
+      QualityStatus: "Pending",
+      RejectionReason: "",
+      ImageUrl: "",
+      Notes: notes || prodReq.Reason || "",
+      Purpose: "Production Request Fulfillment",
+      AssignedCook: startedBy ?? "",
+      Status: startedBy ? "In Production" : NOT_STARTED,
+      BatchNumber: batchNumber,
+      ScrapQuantity: 0,
+      BatchConsumptions: {
+        create: consumptionsData,
+      },
+    },
+    include: BATCH_INCLUDE,
+  });
+}

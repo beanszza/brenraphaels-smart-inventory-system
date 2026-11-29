@@ -3,7 +3,7 @@ import { auditVersion } from "@/lib/audit";
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- Preserve the existing production DTOs during the action migration. */
 import { prisma } from "@/lib/prisma";
-import { mapBatch, BATCH_INCLUDE, productInitialsCode } from "@/lib/production/production-batches";
+import { mapBatch, BATCH_INCLUDE, BATCH_SOURCE_INCLUDE, NOT_STARTED, createBatchForRequest } from "@/lib/production/production-batches";
 import { requireModule } from "@/lib/portal/staff";
 import { resourceResult } from "@/lib/resources/result";
 import { mutate, read, refuse, validateInput } from "@/lib/production/mutate";
@@ -48,23 +48,7 @@ export async function createBatch(body: any = {}) {
         }
         const prodReq = await tx.productionRequests.findUnique({
             where: { ProdReqId: prodReqId },
-            include: {
-                FinishedProducts: {
-                    include: { Items: true },
-                },
-                Recipes: {
-                    include: {
-                        RecipeIngredients: {
-                            include: { Items: true, Uom: true },
-                        },
-                    },
-                },
-                ProductionReqLotReservations: {
-                    include: {
-                        InventoryLots: true,
-                    },
-                },
-            },
+            include: BATCH_SOURCE_INCLUDE,
         });
         if (!prodReq) {
             return refuse("Production request not found.");
@@ -72,88 +56,25 @@ export async function createBatch(body: any = {}) {
         if (prodReq.Status !== "Materials Issued") {
             return refuse(`Only requests with 'Materials Issued' status can be started. Current status: ${prodReq.Status}`);
         }
-        // Determine product initials code for batch number (e.g. "Ube Jam Havanero" -> "UJH")
-        const productCode = productInitialsCode(
-            prodReq.FinishedProducts?.Items?.ItemName || prodReq.FinishedProducts?.Items?.ItemCode
-        );
         const now = new Date();
-        const year = now.getFullYear();
-        const dateStr = now.toISOString().slice(0, 10).replace(/-/g, ""); // YYYYMMDD
-        // Unique sequence per product code + year
-        const docType = `Batch_${productCode}`;
-        const seq = await tx.documentSequences.upsert({
-            where: { DocType_Year: { DocType: docType, Year: year } },
-            update: { LastNumber: { increment: 1 } },
-            create: { DocType: docType, Year: year, LastNumber: 1 },
+        // Since material issuance creates the batch, start that one instead of making a duplicate.
+        const waiting = await tx.productionBatches.findFirst({
+            where: { ProdReqId: prodReq.ProdReqId, Status: NOT_STARTED },
         });
-        // Format: BTH-PRODUCTCODE-YYYYMMDD-XXXX
-        const batchNumber = `BTH-${productCode}-${dateStr}-${String(seq.LastNumber).padStart(4, "0")}`;
-        const multiplier = Number(prodReq.Recipes.OutputQuantity) > 0
-            ? Number(prodReq.Quantity) / Number(prodReq.Recipes.OutputQuantity)
-            : 1;
-        // Build consumptions from reservations or recipe ingredients
-        const consumptionsData: any[] = [];
-        if (prodReq.ProductionReqLotReservations.length > 0) {
-            for (const res of prodReq.ProductionReqLotReservations) {
-                consumptionsData.push({
-                    ItemId: res.ItemId,
-                    RequiredQuantity: res.ReservedQuantity,
-                    QuantityUsed: res.ReservedQuantity,
-                    UomId: res.InventoryLots?.UomId ?? null,
-                    LotId: res.LotId,
-                    UnitCost: res.InventoryLots?.UnitCost ?? 0,
-                });
-            }
-        }
-        else {
-            for (const ing of prodReq.Recipes.RecipeIngredients) {
-                consumptionsData.push({
-                    ItemId: ing.ItemId,
-                    RequiredQuantity: Number(ing.StandardQuantity) * multiplier,
-                    QuantityUsed: Number(ing.StandardQuantity) * multiplier,
-                    UomId: ing.UomId,
-                    UnitCost: 0,
-                });
-            }
-        }
-        const createdBatch = await (async () => {
-            const batch = await tx.productionBatches.create({
-                data: {
-                    ProdReqId: prodReq.ProdReqId,
-                    RecipeId: prodReq.RecipeId,
-                    ProductId: prodReq.ProductId,
-                    BatchMultiplier: multiplier,
-                    EstimatedQuantity: Number(prodReq.Quantity),
-                    ActualQuantity: 0,
-                    ProductionDate: now,
-                    StartedAt: now,
-                    Stage: "Pre-Production",
-                    CurrentStage: "Pre-Production",
-                    QualityStatus: "Pending",
-                    RejectionReason: "",
-                    ImageUrl: "",
-                    Notes: body.notes || prodReq.Reason || "",
-                    Purpose: "Production Request Fulfillment",
-                    AssignedCook: staff.username,
-                    Status: "In Production",
-                    BatchNumber: batchNumber,
-                    ScrapQuantity: 0,
-                    BatchConsumptions: {
-                        create: consumptionsData,
-                    },
-                },
+        const createdBatch = waiting
+            ? await tx.productionBatches.update({
+                where: { BatchId: waiting.BatchId },
+                data: { Status: "In Production", StartedAt: now, ProductionDate: now, AssignedCook: staff.username },
                 include: BATCH_INCLUDE,
-            });
-            // Update ProductionRequests status
-            await tx.productionRequests.update({
-                where: { ProdReqId: prodReq.ProdReqId },
-                data: {
-                    Status: "In Production",
-                    UpdatedAt: now,
-                },
-            });
-            return batch;
-        })();
+            })
+            : await createBatchForRequest(tx, prodReq, { startedBy: staff.username, notes: body.notes });
+        await tx.productionRequests.update({
+            where: { ProdReqId: prodReq.ProdReqId },
+            data: {
+                Status: "In Production",
+                UpdatedAt: now,
+            },
+        });
         return { result: resourceResult({
                 success: true,
                 message: `Production Batch ${createdBatch.BatchNumber} created and started.`,

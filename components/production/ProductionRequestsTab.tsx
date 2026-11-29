@@ -1,12 +1,10 @@
 "use client";
 import { ProductionSkeleton } from "./ProductionSkeleton";
 import { listProductionRequests as productionListProductionRequests } from "@/app/actions/production/requests";
-import { createBatch as productionCreateBatch } from "@/app/actions/production/batches";
 import { updateProductionRequest as productionUpdateProductionRequest } from "@/app/actions/production/request-detail";
 import { actionResponse } from "@/lib/resources/action-response";
-import { useIsAdmin, useIsImsManager, useIsHeadCook } from "@/context/StaffContext";
+import { useIsAdmin, useIsImsManager } from "@/context/StaffContext";
 import { ProductionActionModal } from "./ProductionActionModal";
-import ActionConfirmModal from "@/components/shared/ActionConfirmModal";
 
 import React, { useState, useEffect, useCallback, useMemo } from "react";
 import Link from "next/link";
@@ -19,7 +17,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { StatusBadge } from "@/components/shared/StatusBadge";
-import { Plus, MoreHorizontal, FileText, Play, Eye, Layers, Activity, CheckCircle, XCircle } from "lucide-react";
+import { Plus, MoreHorizontal, FileText, Eye, Layers, Activity, CheckCircle, XCircle } from "lucide-react";
 import { SearchInput } from "@/components/shared/SearchInput";
 import Pagination from "@/components/Pagination";
 import { toast } from "sonner";
@@ -31,7 +29,6 @@ const STATUS_TABS = [
   "All",
   "Pending Approval",
   "Approved",
-  "Ready for Production",
   "In Progress",
   "Completed",
   "Rejected",
@@ -50,11 +47,9 @@ export default function ProductionRequestsTab({
   onNavigateToIssuance,
   onStartBatchAndTrack,
   onNavigateToRequest,
-  currentUser,
 }: ProductionRequestsTabProps) {
   const isAdmin = useIsAdmin();
   const isImsManager = useIsImsManager();
-  const isHeadCook = useIsHeadCook();
 
   const [requests, setRequests] = useState<ProductionRequestEntity[]>(initialRows);
   const [loading, setLoading] = useState<boolean>(false);
@@ -62,32 +57,17 @@ export default function ProductionRequestsTab({
   const [priorityFilter, setPriorityFilter] = useState<string>("All");
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [openDropdownId, setOpenDropdownId] = useState<number | null>(null);
-  const [startingId, setStartingId] = useState<number | null>(null);
 
   // Sub-tabs based on role
-  const statusTabs = useMemo(() => {
-    if (isAdmin) {
-      return ["Requests", ...STATUS_TABS];
-    }
-    if (isHeadCook) {
-      return ["Ready for Production", "In Progress", "Completed", "All"];
-    }
-    return STATUS_TABS;
-  }, [isAdmin, isHeadCook]);
+  const statusTabs = useMemo(() => (isAdmin ? ["Requests", ...STATUS_TABS] : STATUS_TABS), [isAdmin]);
 
-  const [activeTab, setActiveTab] = useState<string>(() => {
-    if (isAdmin) return "Requests";
-    if (isHeadCook) return "Ready for Production";
-    return "All";
-  });
+  const [activeTab, setActiveTab] = useState<string>(() => (isAdmin ? "Requests" : "All"));
 
   useEffect(() => {
     if (isAdmin && !["Requests", ...STATUS_TABS].includes(activeTab)) {
       setActiveTab("Requests");
-    } else if (isHeadCook && !["Ready for Production", "In Progress", "Completed", "All"].includes(activeTab)) {
-      setActiveTab("Ready for Production");
     }
-  }, [isAdmin, isHeadCook, activeTab]);
+  }, [isAdmin, activeTab]);
 
   // Modals state
   const [summaryBatchId, setSummaryBatchId] = useState<number | null>(null);
@@ -96,7 +76,6 @@ export default function ProductionRequestsTab({
     type: "approve" | "reject";
     request: ProductionRequestEntity;
   } | null>(null);
-  const [startProdConfirmReq, setStartProdConfirmReq] = useState<ProductionRequestEntity | null>(null);
 
   // Close dropdown on outside click
   useEffect(() => {
@@ -129,11 +108,14 @@ export default function ProductionRequestsTab({
   const matchesTab = (reqStatus: string, tabName: string) => {
     if (tabName === "Requests") return reqStatus === "Pending Approval";
     if (tabName === "All") return true;
-    if (tabName === "Ready for Production") {
-      return reqStatus === "Materials Issued" || reqStatus === "Ready for Production";
-    }
     if (tabName === "In Progress") {
-      return reqStatus === "In Production" || reqStatus === "In Progress" || reqStatus === "For QA";
+      return (
+        reqStatus === "Materials Issued" ||
+        reqStatus === "Ready for Production" ||
+        reqStatus === "In Production" ||
+        reqStatus === "In Progress" ||
+        reqStatus === "For QA"
+      );
     }
     if (tabName === "Completed") {
       return reqStatus === "Completed" || reqStatus === "For Stock-in" || reqStatus === "Stocked In";
@@ -200,43 +182,6 @@ export default function ProductionRequestsTab({
     }
   };
 
-  // Prompt confirmation before starting production
-  const handleStartProduction = (req: ProductionRequestEntity, e?: React.MouseEvent) => {
-    if (e) e.stopPropagation();
-    setStartProdConfirmReq(req);
-  };
-
-  // Start Production -> Creates batch and navigates straight to Production Tracking
-  const executeStartProduction = async () => {
-    if (!startProdConfirmReq) return;
-    const req = startProdConfirmReq;
-
-    setStartingId(req.prodReqId);
-    try {
-      const res = await actionResponse(productionCreateBatch({
-        prodReqId: req.prodReqId,
-        assignedCook: currentUser,
-        notes: `Started from Request ${req.reqNumber}`,
-      }));
-
-      if (res.data?.success && res.data.data) {
-        toast.success(`Production batch ${res.data.data.batchNumber} started!`);
-        setStartProdConfirmReq(null);
-        await fetchRequests();
-        if (onStartBatchAndTrack && res.data.data.batchId) {
-          onStartBatchAndTrack(res.data.data.batchId);
-        }
-      } else {
-        toast.error(res.data?.message || "Failed to start batch.");
-      }
-    } catch (err: any) {
-      console.error(err);
-      toast.error(err.message || "Failed to start batch.");
-    } finally {
-      setStartingId(null);
-    }
-  };
-
   // Pagination
   const pageSize = 10;
   const totalCount = filteredRequests.length;
@@ -250,7 +195,7 @@ export default function ProductionRequestsTab({
         <div>
           <h2 className="type-page-title text-ink">Production Requests</h2>
           <p className="mt-1 type-body text-ink-muted">
-            Plan production volumes, verify automated BOM lot reservations, review and approve requests, and start kitchen batches.
+            Plan production volumes, verify automated BOM lot reservations, review and approve requests, and issue materials to the kitchen.
           </p>
         </div>
         {isImsManager && (
@@ -382,11 +327,12 @@ export default function ProductionRequestsTab({
                   const isLow = req.priority === "Low";
                   const displayPriority = isHigh ? "High" : isLow ? "Low" : "Medium";
 
-                  const isReadyForProd = req.status === "Materials Issued" || req.status === "Ready for Production";
+                  // Materials issued: the batch waits in Production Tracking until the Head Cook starts it.
+                  const isNotStarted = req.status === "Materials Issued" || req.status === "Ready for Production";
                   const isInProd = req.status === "In Production" || req.status === "In Progress" || req.status === "For QA";
                   const isCompleted = req.status === "For Stock-in" || req.status === "Stocked In" || req.status === "Completed";
-                  const displayStatus = isReadyForProd
-                    ? "Ready for Production"
+                  const displayStatus = isNotStarted
+                    ? "Pending"
                     : isInProd
                       ? "In Progress"
                       : isCompleted
@@ -401,7 +347,7 @@ export default function ProductionRequestsTab({
                     >
                       {/* Request / Batch Number */}
                       <td className="sticky left-0 z-10 bg-surface group-hover:bg-page transition-colors py-3 pr-4 type-body font-medium text-primary whitespace-nowrap tabular-nums min-w-[160px]">
-                        {(isInProd || isCompleted) && req.batches?.[0]?.batchNumber
+                        {(isNotStarted || isInProd || isCompleted) && req.batches?.[0]?.batchNumber
                           ? req.batches[0].batchNumber
                           : req.reqNumber}
                       </td>
@@ -488,16 +434,6 @@ export default function ProductionRequestsTab({
                               </DropdownMenuItem>
                             )}
 
-                            {isHeadCook && isReadyForProd && (
-                              <DropdownMenuItem
-                                onClick={() => handleStartProduction(req)}
-                                className="cursor-pointer type-body-secondary font-medium"
-                              >
-                                <Play size={14} className="shrink-0" />
-                                <span>Start Production</span>
-                              </DropdownMenuItem>
-                            )}
-
                             {isAdmin && req.status === "Pending Approval" && (
                               <>
                                 <DropdownMenuItem
@@ -517,7 +453,7 @@ export default function ProductionRequestsTab({
                               </>
                             )}
 
-                            {isInProd && onStartBatchAndTrack && req.batches?.[0]?.batchId && (isHeadCook || isAdmin) && (
+                            {(isNotStarted || isInProd) && onStartBatchAndTrack && req.batches?.[0]?.batchId && isAdmin && (
                               <DropdownMenuItem
                                 onClick={() => onStartBatchAndTrack(req.batches[0].batchId)}
                                 className="cursor-pointer type-body-secondary"
@@ -564,22 +500,6 @@ export default function ProductionRequestsTab({
         />
       )}
 
-      {/* Head Cook Start Production Confirmation Modal */}
-      <ActionConfirmModal
-        open={Boolean(startProdConfirmReq)}
-        title="Confirm Start Production"
-        subtitle={startProdConfirmReq ? `Production Request No: ${startProdConfirmReq.reqNumber}` : undefined}
-        description={
-          startProdConfirmReq
-            ? `Are you sure you want to start a kitchen production batch for ${startProdConfirmReq.productName} (${startProdConfirmReq.variant || "Standard"}) with a target output of ${startProdConfirmReq.quantity} ${startProdConfirmReq.yieldUom}?`
-            : ""
-        }
-        confirmText="Start Production"
-        loading={Boolean(startingId)}
-        loadingText="Starting..."
-        onConfirm={executeStartProduction}
-        onClose={() => setStartProdConfirmReq(null)}
-      />
     </div>
   );
 }
