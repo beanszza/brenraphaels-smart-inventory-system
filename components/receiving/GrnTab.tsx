@@ -1,9 +1,10 @@
 "use client";
+import { useTrackedTransition } from "@/hooks/use-loading-bar";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 
-import React, { useState, useEffect, useMemo, useTransition } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import { RefreshCw, Plus, History } from "lucide-react";
 import {
   Select,
@@ -47,7 +48,7 @@ export default function GrnTab({ initialReceipts, initialDeliveries }: GrnTabPro
     }
   };
   const [activeSubTab, setActiveSubTab] = useState<SubTab>("pending");
-  const [loading, startRefresh] = useTransition();
+  const [loading, startRefresh] = useTrackedTransition();
   const [search, setSearch] = useState("");
   const [supplierFilter, setSupplierFilter] = useState("All");
   const [page, setPage] = useState(1);

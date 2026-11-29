@@ -3,6 +3,8 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
+  /* The top loading bar: a lighter ube purple than --primary. */
+  --loading-bar: #a77fd4;
   color-scheme: light;
   --radius: 0.625rem; /* 10px = radius-inner; radius-md: 8px (radius-control), radius-sm: 6px (radius-sm) */
   --background: var(--bg-surface);
@@ -416,4 +418,16 @@ nav::-webkit-scrollbar { display: none; }
 .text-destructive,
 .\!text-destructive {
   color: var(--destructive) !important;
+}
+
+/* The top loading bar before the page has hydrated (components/loading-bar/top-loading-bar.tsx). */
+@keyframes loading-bar-boot {
+  from {
+    opacity: 1;
+    transform: scaleX(0.08);
+  }
+  to {
+    opacity: 1;
+    transform: scaleX(0.85);
+  }
 }

@@ -1,10 +1,11 @@
 "use client";
+import { useTrackedTransition } from "@/hooks/use-loading-bar";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 import { ReceivingSkeleton } from "./ReceivingSkeleton";
 
-import React, { useState, useMemo, useTransition } from "react";
+import React, { useState, useMemo } from "react";
 import { MoreHorizontal, Eye, RefreshCw, Plus, History } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SearchInput } from "@/components/shared/SearchInput";
@@ -35,7 +36,7 @@ export default function StockInTab({ initialStockIns }: { initialStockIns: Stock
   const staff = useStaff();
   const isAdmin = isAdminStaff(staff);
   const stockIns = initialStockIns;
-  const [loading, startRefresh] = useTransition();
+  const [loading, startRefresh] = useTrackedTransition();
   const [search, setSearch] = useState("");
   const [supplierFilter, setSupplierFilter] = useState("All");
   const [page, setPage] = useState(1);

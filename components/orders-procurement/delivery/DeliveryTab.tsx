@@ -1,5 +1,6 @@
 "use client";
-import React, { useState, useMemo, useTransition } from "react";
+import { useTrackedTransition } from "@/hooks/use-loading-bar";
+import React, { useState, useMemo } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
 import { OrdersSkeleton } from "@/components/orders-procurement/OrdersSkeleton";
@@ -51,7 +52,7 @@ export function DeliveryTab({
   const isAdmin = isAdminStaff(staff);
 
   const deliveries = initialDeliveries;
-  const [loading, startRefresh] = useTransition();
+  const [loading, startRefresh] = useTrackedTransition();
   const [activeTab, setActiveTab] = useState<string>("All");
   const [search, setSearch] = useState("");
   const [supplierFilter, setSupplierFilter] = useState("");

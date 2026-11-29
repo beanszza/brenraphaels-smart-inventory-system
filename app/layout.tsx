@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Fraunces, Inter, Geist_Mono } from "next/font/google";
+import { TopLoadingBar } from "@/components/loading-bar/top-loading-bar";
 import "@/app/globals.css";
 import LayoutProvider from "@/providers/LayoutProvider";
 
@@ -20,6 +21,7 @@ const RootLayout = ({
   return (
     <html lang="en" className={`${inter.variable} ${fraunces.variable} ${geistMono.variable} h-full antialiased`} suppressHydrationWarning>
       <body className="min-h-screen bg-page text-ink font-sans">
+        <TopLoadingBar />
         <LayoutProvider>{children}</LayoutProvider>
       </body>
     </html>
