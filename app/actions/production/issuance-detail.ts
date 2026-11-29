@@ -1,11 +1,12 @@
 "use server";
 import { prisma } from "@/lib/prisma";
 import { ISSUANCE_INCLUDE, mapMaterialIssuance } from "@/lib/production/material-issuances";
-import { requireModule } from "@/lib/portal/staff";
+import { requireAnyModule } from "@/lib/portal/staff";
+import { PRODUCTION_MODULES } from "@/lib/production/modules";
 import { resourceResult } from "@/lib/resources/result";
 import { read, refuse, positiveId } from "@/lib/production/mutate";
 export async function getIssuance(idInput: string | number) {
-    await requireModule("Production & Quality");
+    await requireAnyModule(PRODUCTION_MODULES);
     return read(async () => {
         const id = positiveId(idInput);
         const issuance = await prisma.materialIssuances.findUnique({

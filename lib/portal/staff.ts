@@ -47,19 +47,23 @@ export async function requireModule(module: Module): Promise<Staff> {
 }
 
 /**
- * For reads shared by more than one Module (e.g. the GRN list both receiving tabs need):
- * allowed when the Staff member holds any of them. Revocation or an outage still wins.
+ * For work shared by more than one Module (e.g. the GRN list both receiving tabs need):
+ * allowed when the Staff member holds any of them. Modules are asked in order and the first
+ * allowed one wins, so list the most commonly held first. Revocation or an outage still wins.
  */
 export async function requireAnyModule(modules: readonly Module[]): Promise<Staff> {
   const requestHeaders = await headers();
   const requestUrl = requestHeaders.get("x-ims-request-url");
   if (requestUrl && devBypassEnabled(requestUrl)) return DEV_STAFF;
   const access = accessFor((await cookies()).get(SESSION_COOKIE)?.value);
-  const results = await Promise.all(modules.map((module) => access.check(module)));
-  const invalid = results.some((r) => r.decision === "invalid");
-  const unavailable = results.some((r) => r.decision === "unavailable");
-  const allowed = results.find((r) => r.decision === "allowed");
-  if (!invalid && !unavailable && allowed?.decision === "allowed") return allowed.staff;
+  let invalid = false;
+  let unavailable = false;
+  for (const candidate of modules) {
+    const result = await access.check(candidate);
+    if (result.decision === "allowed") return result.staff;
+    if (result.decision === "invalid") { invalid = true; break; }
+    if (result.decision === "unavailable") { unavailable = true; break; }
+  }
   const returnTo = encodeURIComponent(safeReturnTo(requestHeaders.get("x-return-to")));
   if (invalid) redirect(`${SIGNING_IN_PATH}?returnTo=${returnTo}`);
   if (unavailable) redirect(`/unavailable?returnTo=${returnTo}`);

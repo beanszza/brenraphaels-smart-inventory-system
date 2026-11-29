@@ -294,7 +294,7 @@ export default function ViewInventory({
       qs.set("quantity", String(neededQty));
       qs.set("priority", "High");
       qs.set("reason", "Regular Stock Replenishment");
-      router.push(`/production-quality/requests/new?${qs.toString()}`);
+      router.push(`/production-operations/requests/new?${qs.toString()}`);
       return;
     }
 

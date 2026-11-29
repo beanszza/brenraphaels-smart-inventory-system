@@ -35,6 +35,9 @@ function saved(message: string): Result {
   revalidatePath("/recipes");
   revalidatePath("/inventory");
   revalidatePath("/production-quality");
+  revalidatePath("/production-operations");
+  revalidatePath("/kitchen-operations");
+  revalidatePath("/quality-control");
   return { success: true, message };
 }
 const linkDefaults = { UnitPrice: 0, Currency: "PHP", PackSize: 1, LeadTimeDays: 3,

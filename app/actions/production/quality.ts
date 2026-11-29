@@ -3,13 +3,14 @@ import { auditVersion } from "@/lib/audit";
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- Preserve the existing production DTOs during the action migration. */
 import { prisma } from "@/lib/prisma";
-import { requireModule } from "@/lib/portal/staff";
+import { requireAnyModule } from "@/lib/portal/staff";
+import { PRODUCTION_MODULES } from "@/lib/production/modules";
 import { resourceResult } from "@/lib/resources/result";
 import { notifyBatchRequester } from "@/lib/production/notify";
 import { mutate, read, refuse, validateInput } from "@/lib/production/mutate";
 import { formatBatchNumber } from "@/lib/production/production-batches";
 export async function listProductionQa(query = "") {
-    await requireModule("Production & Quality");
+    await requireAnyModule(PRODUCTION_MODULES);
     return read(async () => {
         const searchParams = new URLSearchParams(query);
         const status = searchParams.get("status") || "pending"; // "pending" | "completed" | "all"
@@ -74,7 +75,7 @@ export async function listProductionQa(query = "") {
     });
 }
 export async function reviewProductionQa(body: any = {}) {
-    const staff = await requireModule("Production & Quality");
+    const staff = await requireAnyModule(PRODUCTION_MODULES);
     return mutate(staff, async (tx) => {
         validateInput(body);
         const batchId = parseInt(body.batchId, 10);

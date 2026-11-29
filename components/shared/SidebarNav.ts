@@ -10,6 +10,9 @@ import {
   CreditCard,
   PackageCheck,
   PackageOpen,
+  Factory,
+  ChefHat,
+  ClipboardCheck,
   GitBranch,
   ClipboardList,
   BarChart3,
@@ -76,7 +79,9 @@ export const navGroups: NavGroup[] = [
     items: [
       { name: "Goods Receiving",      href: "/goods-receiving",     icon: PackageCheck, module: "Goods Receiving" },
       { name: "Inbound Processing",   href: "/inbound-processing",  icon: PackageOpen, module: "Inbound Processing" },
-      { name: "Production & Quality", href: "/production-quality",  icon: Building2, module: "Production & Quality" },
+      { name: "Production Operations", href: "/production-operations", icon: Factory, module: "Production Operations" },
+      { name: "Kitchen Operations",   href: "/kitchen-operations",  icon: ChefHat, module: "Kitchen Operations" },
+      { name: "Quality Control",      href: "/quality-control",     icon: ClipboardCheck, module: "Quality Control" },
       { name: "Stock Transfer",       href: "/stock-transfer",      icon: Truck, module: "Stock Transfer" },
       { name: "Branch Requests",      href: "/branch-requests",     icon: ArrowLeftRight, module: "Stock Transfer" },
     ],
@@ -104,6 +109,9 @@ export function visibleNavGroups(
 
 /** Pages that are reachable but not in the sidebar still belong to one Module. */
 const unlistedRoutes: Record<string, Module> = {
+  // Split into Production Operations, Kitchen Operations and Quality Control; the old address
+  // redirects there, and Transaction History still lives under it.
+  "/production-quality": "Production & Quality",
   "/inventory": "Inventory",
   "/cycle-counts": "Inventory",
   "/traceability": "Inventory",

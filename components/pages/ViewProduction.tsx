@@ -9,7 +9,8 @@ import { toast } from "sonner";
 import type { ProductionTab } from "@/lib/production/screen-data";
 // The action boundary preserves the existing serializable production DTOs.
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { useStaff, useIsAdmin, useIsImsManager, useIsHeadCook, useIsQa } from "@/context/StaffContext";
+import { useStaff, useIsAdmin } from "@/context/StaffContext";
+import { PRODUCTION_AREAS, type ProductionArea } from "@/lib/production/areas";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { Button } from "@/components/ui/button";
 import ProductionRequestsTab from "@/components/production/ProductionRequestsTab";
@@ -21,18 +22,8 @@ import ConfigurationTab from "@/components/production/ConfigurationTab";
 import LossTab from "@/components/production/LossTab";
 import { ProductionSkeleton } from "@/components/production/ProductionSkeleton";
 
-const TABS = [
-  { key: "requests", label: "Production Requests" },
-  { key: "issuance", label: "Material Issuance" },
-  { key: "tracking", label: "Production Tracking" },
-  { key: "qa", label: "Quality Assurance" },
-  { key: "stockin", label: "Stock-In" },
-  { key: "configuration", label: "Configuration" },
-  { key: "loss", label: "Loss" },
-];
-
-export default function ProductionPage({ activeTab, initialRows, initialItems, initialBatchId, initialIssuanceId }: {
-  activeTab: ProductionTab; initialRows: any[]; initialItems: any[];
+export default function ProductionPage({ area, activeTab, initialRows, initialItems, initialBatchId, initialIssuanceId }: {
+  area: ProductionArea; activeTab: ProductionTab; initialRows: any[]; initialItems: any[];
   initialBatchId: number | null; initialIssuanceId: number | null;
 }) {
   const router = useRouter();
@@ -40,33 +31,8 @@ export default function ProductionPage({ activeTab, initialRows, initialItems, i
   const navigate = (href: string) => startTransition(() => router.push(href));
   const staff = useStaff();
   const isAdmin = useIsAdmin();
-  const isIms = useIsImsManager();
-  const isCook = useIsHeadCook();
-  const isQa = useIsQa();
-
-  // Role-based tab visibility
-  const allowedTabs = React.useMemo(() => {
-    if (isAdmin) {
-      return TABS; // Admin can view all tabs
-    }
-    if (isQa) {
-      return TABS.filter((t) => t.key === "qa");
-    }
-    if (isCook) {
-      return TABS.filter((t) => t.key === "tracking");
-    }
-    if (isIms) {
-      return TABS.filter((t) => ["requests", "issuance", "stockin", "configuration", "loss"].includes(t.key));
-    }
-    return TABS;
-  }, [isAdmin, isQa, isCook, isIms]);
-
-  // Gracefully redirect if current activeTab is not in user's allowed tabs
-  React.useEffect(() => {
-    if (allowedTabs.length > 0 && !allowedTabs.some((t) => t.key === activeTab)) {
-      navigate(`/production-quality?tab=${allowedTabs[0].key}`);
-    }
-  }, [allowedTabs, activeTab]);
+  // Each sidebar tab (Production Operations, Kitchen Operations, Quality Control) shows only its own tabs.
+  const { basePath, title, description, tabs: allowedTabs } = PRODUCTION_AREAS[area];
 
   // Navigate from Production Requests -> Material Issuance
   const handleNavigateToIssuance = async (prodReqId?: number) => {
@@ -74,7 +40,7 @@ export default function ProductionPage({ activeTab, initialRows, initialItems, i
       try {
         const data = await createIssuance({ prodReqId });
         if (data?.success && data?.data) {
-          navigate(`/production-quality?tab=issuance&issuance=${data.data.issuanceId}`);
+          navigate(`${PRODUCTION_AREAS.operations.basePath}?tab=issuance&issuance=${data.data.issuanceId}`);
           return;
         } else {
           toast.error(data?.message || "Failed to open material issuance.");
@@ -86,19 +52,19 @@ export default function ProductionPage({ activeTab, initialRows, initialItems, i
         return;
       }
     }
-    navigate("/production-quality?tab=issuance");
+    navigate(`${PRODUCTION_AREAS.operations.basePath}?tab=issuance`);
   };
 
   // Navigate from Production Requests (Start Batch) -> Production Tracking
   const handleStartBatchAndTrack = (batchId: number) => {
-    navigate(`/production-quality?tab=tracking&batch=${batchId}`);
+    navigate(`${PRODUCTION_AREAS.kitchen.basePath}?tab=tracking&batch=${batchId}`);
   };
 
   return (
     <div className="page-container px-4 sm:px-8 w-full min-h-full space-y-5 animate-page-in">
       <PageHeader
-        title="Production & Quality"
-        description="End-to-end production management, material lot reservations, sequential stage tracking, and quality assurance."
+        title={title}
+        description={description}
         actions={
           isAdmin ? (
             <Button
@@ -123,7 +89,7 @@ export default function ProductionPage({ activeTab, initialRows, initialItems, i
             return (
               <Link
                 key={tab.key}
-                href={`/production-quality?tab=${tab.key}`}
+                href={`${basePath}?tab=${tab.key}`}
                 prefetch={true}
                 aria-current={isActive ? "page" : undefined}
                 className={`flex items-center gap-2 px-4 py-2.5 type-label-tab font-semibold border-b-2 transition-all cursor-pointer whitespace-nowrap outline-none ${
@@ -144,7 +110,7 @@ export default function ProductionPage({ activeTab, initialRows, initialItems, i
         <ProductionRequestsTab initialRows={initialRows}
           onNavigateToIssuance={handleNavigateToIssuance}
           onStartBatchAndTrack={handleStartBatchAndTrack}
-          onNavigateToRequest={(prodReqId) => navigate(`/production-quality/requests/${prodReqId}`)}
+          onNavigateToRequest={(prodReqId) => navigate(`${PRODUCTION_AREAS.operations.basePath}/requests/${prodReqId}`)}
           currentUser={staff.username}
         />
       )}
@@ -156,7 +122,7 @@ export default function ProductionPage({ activeTab, initialRows, initialItems, i
       {activeTab === "tracking" && (
         <ProductionTrackingTab initialRows={initialRows}
           initialBatchId={initialBatchId}
-          onNavigateToBatches={() => router.push("/production-quality")}
+          onNavigateToBatches={() => router.push(basePath)}
           currentUser={staff.username}
         />
       )}

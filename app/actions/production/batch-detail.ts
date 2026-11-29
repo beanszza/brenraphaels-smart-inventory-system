@@ -6,7 +6,8 @@ import { unlinkFile, resolveFile, isFileId, FILE_PLACEHOLDER } from "@/lib/files
 import { filesGateway } from "@/lib/gateway/files";
 import { batchImage } from "@/lib/file-routes";
 import { prisma } from "@/lib/prisma";
-import { requireModule } from "@/lib/portal/staff";
+import { requireAnyModule } from "@/lib/portal/staff";
+import { PRODUCTION_MODULES } from "@/lib/production/modules";
 import { resourceResult } from "@/lib/resources/result";
 import { mutate, read, refuse, positiveId, validateInput } from "@/lib/production/mutate";
 import { formatBatchNumber } from "@/lib/production/production-batches";
@@ -111,7 +112,7 @@ function mapBatch(b: any) {
     };
 }
 export async function getBatch(idInput: string | number) {
-    await requireModule("Production & Quality");
+    await requireAnyModule(PRODUCTION_MODULES);
     return read(async () => {
         const id = positiveId(idInput);
         const batch = await prisma.productionBatches.findUnique({
@@ -125,7 +126,7 @@ export async function getBatch(idInput: string | number) {
     });
 }
 export async function updateBatch(idInput: string | number, body: any = {}) {
-    const staff = await requireModule("Production & Quality");
+    const staff = await requireAnyModule(PRODUCTION_MODULES);
     return mutate(staff, async (tx) => {
         const id = positiveId(idInput);
         validateInput(body);
@@ -142,7 +143,7 @@ export async function updateBatch(idInput: string | number, body: any = {}) {
     }, { module: "Production & Quality", action: "record.updated", target: { type: "operation", id: String(idInput), name: "updateBatch" }, description: "Validation refused for updateBatch", version: auditVersion([idInput, body]) });
 }
 export async function deleteBatch(idInput: string | number) {
-    const staff = await requireModule("Production & Quality");
+    const staff = await requireAnyModule(PRODUCTION_MODULES);
     return mutate(staff, async (tx) => {
         const id = positiveId(idInput);
         const batch = await tx.productionBatches.findUnique({ where: { BatchId: id } });
@@ -247,7 +248,7 @@ export interface BatchLifecycleSummaryData {
 }
 
 export async function getBatchLifecycleSummary(idInput: string | number) {
-    const staff = await requireModule("Production & Quality");
+    const staff = await requireAnyModule(PRODUCTION_MODULES);
     return read(async () => {
         const id = positiveId(idInput);
         const batch = await prisma.productionBatches.findUnique({

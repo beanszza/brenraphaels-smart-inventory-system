@@ -1,10 +1,11 @@
 "use server";
 import { prisma } from "@/lib/prisma";
-import { requireModule } from "@/lib/portal/staff";
+import { requireAnyModule } from "@/lib/portal/staff";
+import { PRODUCTION_MODULES } from "@/lib/production/modules";
 import { resourceResult } from "@/lib/resources/result";
 import { read } from "@/lib/production/mutate";
 export async function listItems() {
-    await requireModule("Production & Quality");
+    await requireAnyModule(PRODUCTION_MODULES);
     return read(async () => {
         const items = await prisma.items.findMany({ include: { Uom: true, Category: true, Inventories: true }, orderBy: { ItemId: "asc" } });
         return resourceResult({ success: true, data: { items: items.map(item => ({

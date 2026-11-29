@@ -2,13 +2,14 @@
 import { auditVersion } from "@/lib/audit";
 
 import { BATCH_INCLUDE, NOT_STARTED, mapBatch } from "@/lib/production/production-batches";
-import { requireModule } from "@/lib/portal/staff";
+import { requireAnyModule } from "@/lib/portal/staff";
+import { PRODUCTION_MODULES } from "@/lib/production/modules";
 import { resourceResult } from "@/lib/resources/result";
 import { mutate, refuse, positiveId } from "@/lib/production/mutate";
 
 /** Head Cook confirms the start of a batch that material issuance left "Not Started"; records the real start time. */
 export async function startBatch(idInput: string | number) {
-    const staff = await requireModule("Production & Quality");
+    const staff = await requireAnyModule(PRODUCTION_MODULES);
     return mutate(staff, async (tx) => {
         const id = positiveId(idInput);
         const batch = await tx.productionBatches.findUnique({ where: { BatchId: id } });

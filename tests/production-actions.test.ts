@@ -136,7 +136,8 @@ beforeEach(() => {
   vi.stubEnv("IMS_DEV_BYPASS", "false"); vi.stubEnv("PORTAL_URL", "https://portal.test");
   vi.stubEnv("PORTAL_SYSTEM_SECRET", "test-secret"); vi.stubEnv("IMS_APP_URL", "https://localhost:3003");
   vi.stubGlobal("fetch", async (_url: unknown, init?: RequestInit) => {
-    expect(JSON.parse(String(init?.body)).module).toBe("Production & Quality");
+    // The Portal grants only the legacy Production & Quality checkbox; it denies Modules it does not list.
+    if (JSON.parse(String(init?.body)).module !== "Production & Quality") return Response.json({ error: "denied" }, { status: 403 });
     if (fake.decision !== "allowed") return Response.json({ error: fake.decision }, { status: fake.decision === "invalid" ? 401 : fake.decision === "denied" ? 403 : 503 });
     return Response.json({ active: true, user_id: "actor-id", system: "IMS", module: "Production & Quality", staff: { name: "Ada", username: fake.staffUsername, email: "ada@example.test" } });
   });
@@ -412,9 +413,8 @@ describe("batch waits as Not Started after material issuance", () => {
     expect(fake.committed.some(w => w.model === "productionBatches" && "BatchNumber" in w.data)).toBe(false);
     expect(fake.committed).toContainEqual({ model: "productionBatches", data: expect.objectContaining({ Status: "In Production" }) });
   });
-  it.each(["requests", "issuance", undefined])("sends the Head Cook to Production Tracking (asked for %s)", async tab => {
+  it.each(["requests", "issuance", undefined])("sends the Head Cook to Kitchen Operations (asked for %s)", async tab => {
     fake.staffUsername = "2026-HEADCOOK-1";
-    const page = await ProductionPage({ searchParams: Promise.resolve({ tab }) }) as { props: { activeTab: string } };
-    expect(page.props.activeTab).toBe("tracking");
+    await expect(ProductionPage({ searchParams: Promise.resolve({ tab }) })).rejects.toThrow("Redirect: /kitchen-operations");
   });
 });

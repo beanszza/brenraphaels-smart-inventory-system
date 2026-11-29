@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import type { Module } from "@/lib/portal/config";
+import { PRODUCTION_MODULES } from "@/lib/production/modules";
 import {
   batchesTrend, batchesTrendForRange, distributionByBranch, inventoryByCategory, inventoryForecasts, isLowStock,
   procurementRecommendations, procurementTrend, procurementTrendForRange, productionQuality, supplierPerformance,
@@ -160,7 +161,7 @@ export async function loadDashboardAnalytics(
           select: { OrderDate: true, Status: true, TotalAmount: true },
         })
       : null,
-    has("Production & Quality")
+    PRODUCTION_MODULES.some(has)
       ? prisma.productionBatches.findMany({ select: { ProductionDate: true, Status: true, QualityStatus: true } })
       : null,
     has("Stock Transfer")

@@ -1,15 +1,20 @@
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, expect, it, vi } from "vitest";
-import ProductionPage from "@/app/(root)/production-quality/page";
+import ProductionOperationsPage from "@/app/(root)/production-operations/page";
+import KitchenOperationsPage from "@/app/(root)/kitchen-operations/page";
+import QualityControlPage from "@/app/(root)/quality-control/page";
+import ProductionQualityRedirect from "@/app/(root)/production-quality/page";
+import { PRODUCTION_AREAS, areaForTab } from "@/lib/production/areas";
 import { productionTabs, productionTab } from "@/lib/production/screen-data";
 import { ProductionSkeleton } from "@/components/production/ProductionSkeleton";
 import { lossReportsFromBatches } from "@/lib/production/loss-reports";
 import { filterProductionRequests } from "@/lib/production/filters";
 
-const fake = vi.hoisted(() => ({ guard: vi.fn(), requests: vi.fn(), issuances: vi.fn(), batches: vi.fn(),
+const fake = vi.hoisted(() => ({ guard: vi.fn(), shell: vi.fn(), requests: vi.fn(), issuances: vi.fn(), batches: vi.fn(),
   qa: vi.fn(), products: vi.fn(), items: vi.fn() }));
-vi.mock("@/lib/portal/staff", () => ({ requireModule: fake.guard }));
+vi.mock("@/lib/portal/staff", () => ({ requireModule: fake.guard, requireShell: fake.shell }));
+vi.mock("next/navigation", () => ({ redirect: (url: string) => { throw new Error(`Redirect: ${url}`); } }));
 vi.mock("@/app/actions/production/requests", () => ({ listProductionRequests: fake.requests }));
 vi.mock("@/app/actions/production/issuances", () => ({ listIssuances: fake.issuances }));
 vi.mock("@/app/actions/production/batches", () => ({ listBatches: fake.batches }));
@@ -20,6 +25,11 @@ vi.mock("@/components/pages/ViewProduction", () => ({ default: ({ activeTab, ini
   activeTab: string; initialRows: { name: string }[]; initialItems: { currentStock: number }[];
 }) => <div>{activeTab}: {initialRows.map(row => row.name).join(",")} stock: {initialItems[0]?.currentStock}</div> }));
 
+// Each tab now lives on the page of the role that works it.
+const pages = { operations: ProductionOperationsPage, kitchen: KitchenOperationsPage, quality: QualityControlPage };
+const pageFor = (tab: string) => pages[areaForTab(tab)!];
+const ProductionPage = ProductionOperationsPage;
+
 const readers = () => [fake.requests, fake.issuances, fake.batches, fake.qa, fake.products, fake.items];
 beforeEach(() => {
   vi.resetAllMocks();
@@ -29,14 +39,14 @@ beforeEach(() => {
 
 it.each(productionTabs)("guards %s before accessing any records", async tab => {
   fake.guard.mockRejectedValue(new Error("Portal unavailable"));
-  await expect(ProductionPage({ searchParams: Promise.resolve({ tab }) })).rejects.toThrow("Portal unavailable");
+  await expect(pageFor(tab)({ searchParams: Promise.resolve({ tab }) })).rejects.toThrow("Portal unavailable");
   for (const reader of readers()) expect(reader).not.toHaveBeenCalled();
 });
 
 it.each(productionTabs)("server loads %s and passes persisted rows to the screen", async tab => {
-  const html = renderToStaticMarkup(await ProductionPage({ searchParams: Promise.resolve({ tab }) }));
+  const html = renderToStaticMarkup(await pageFor(tab)({ searchParams: Promise.resolve({ tab }) }));
   expect(html).toContain(`${tab}: Persisted product`);
-  expect(fake.guard).toHaveBeenCalledWith("Production & Quality");
+  expect(fake.guard).toHaveBeenCalledWith(PRODUCTION_AREAS[areaForTab(tab)!].module);
   expect(readers().reduce((total, reader) => total + reader.mock.calls.length, 0)).toBe(tab === "stockin" ? 2 : 1);
   if (tab === "stockin") expect(html).toContain("stock: 23");
   if (tab === "qa") expect(fake.qa).toHaveBeenCalledWith("status=all");
@@ -44,12 +54,51 @@ it.each(productionTabs)("server loads %s and passes persisted rows to the screen
 
 it.each(productionTabs)("surfaces failed %s reads to the retry boundary", async tab => {
   for (const reader of readers()) reader.mockResolvedValue({ success: false, message: "Database offline" });
-  await expect(ProductionPage({ searchParams: Promise.resolve({ tab }) })).rejects.toThrow("could not be loaded");
+  await expect(pageFor(tab)({ searchParams: Promise.resolve({ tab }) })).rejects.toThrow("could not be loaded");
 });
 
 it("does not turn a failed stock lookup into invented or empty stock levels", async () => {
   fake.items.mockResolvedValue({ success: false });
   await expect(ProductionPage({ searchParams: Promise.resolve({ tab: "stockin" }) })).rejects.toThrow("Stock levels");
+});
+
+it("puts each tab on its role's page", () => {
+  expect(PRODUCTION_AREAS.operations.tabs.map(t => t.key)).toEqual(["requests", "issuance", "stockin", "configuration", "loss"]);
+  expect(PRODUCTION_AREAS.kitchen.tabs.map(t => t.key)).toEqual(["tracking"]);
+  expect(PRODUCTION_AREAS.quality.tabs.map(t => t.key)).toEqual(["qa"]);
+  expect(PRODUCTION_AREAS.operations.module).toBe("Production Operations");
+  expect(PRODUCTION_AREAS.kitchen.module).toBe("Kitchen Operations");
+  expect(PRODUCTION_AREAS.quality.module).toBe("Quality Control");
+});
+
+it("never loads another role's tab on a page", async () => {
+  renderToStaticMarkup(await KitchenOperationsPage({ searchParams: Promise.resolve({ tab: "requests" }) }));
+  expect(fake.requests).not.toHaveBeenCalled();
+  expect(fake.batches).toHaveBeenCalledOnce();
+  renderToStaticMarkup(await QualityControlPage({ searchParams: Promise.resolve({ tab: "tracking" }) }));
+  expect(fake.qa).toHaveBeenCalledOnce();
+});
+
+const everything = ["Dashboard", "Production & Quality", "Production Operations", "Kitchen Operations", "Quality Control"];
+it.each([
+  ["requests", "/production-operations?tab=requests"], ["issuance", "/production-operations?tab=issuance"],
+  ["stockin", "/production-operations?tab=stockin"], ["configuration", "/production-operations?tab=configuration"],
+  ["loss", "/production-operations?tab=loss"], ["tracking", "/kitchen-operations?tab=tracking"], ["qa", "/quality-control?tab=qa"],
+])("redirects the old Production & Quality %s link", async (tab, destination) => {
+  fake.shell.mockResolvedValue({ modules: everything });
+  await expect(ProductionQualityRedirect({ searchParams: Promise.resolve({ tab }) })).rejects.toThrow(`Redirect: ${destination}`);
+});
+
+it("keeps batch and issuance links and sends each role to its own page", async () => {
+  fake.shell.mockResolvedValue({ modules: everything });
+  await expect(ProductionQualityRedirect({ searchParams: Promise.resolve({ tab: "tracking", batch: "7" }) }))
+    .rejects.toThrow("Redirect: /kitchen-operations?tab=tracking&batch=7");
+  fake.shell.mockResolvedValue({ modules: ["Dashboard", "Production & Quality", "Kitchen Operations"] });
+  await expect(ProductionQualityRedirect({ searchParams: Promise.resolve({}) })).rejects.toThrow("Redirect: /kitchen-operations");
+  fake.shell.mockResolvedValue({ modules: ["Dashboard", "Production & Quality", "Quality Control"] });
+  await expect(ProductionQualityRedirect({ searchParams: Promise.resolve({ tab: "requests" }) })).rejects.toThrow("Redirect: /quality-control");
+  fake.shell.mockResolvedValue({ modules: ["Dashboard", "Inventory"] });
+  await expect(ProductionQualityRedirect({ searchParams: Promise.resolve({}) })).rejects.toThrow("Redirect: /no-access");
 });
 
 it("defaults unknown tabs to Requests", async () => {

@@ -1,7 +1,8 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
-import { requireModule } from "@/lib/portal/staff";
+import { requireAnyModule } from "@/lib/portal/staff";
+import { PRODUCTION_MODULES } from "@/lib/production/modules";
 import { resourceResult, errorMessage } from "@/lib/resources/result";
 import { syncProductToPos, fetchLocationsFromPos } from "@/lib/pos/client";
 import { SyncProductDto, PosVariationDto } from "@/lib/pos/types";
@@ -20,7 +21,7 @@ function parseVariantParts(variantStr?: string | null): { packagingType: string;
  * Syncs a single finished product (including all its variations) to the POS system.
  */
 export async function syncProductCatalogToPos(productName: string, options?: { isNewCreation?: boolean }) {
-  await requireModule("Production & Quality");
+  await requireAnyModule(PRODUCTION_MODULES);
 
   try {
     const trimmed = productName.trim();
@@ -101,7 +102,7 @@ export async function syncProductCatalogToPos(productName: string, options?: { i
  * Pushes all Finished Products in SCMS to POS, grouping variations by product name.
  */
 export async function syncAllFinishedProductsToPos() {
-  await requireModule("Production & Quality");
+  await requireAnyModule(PRODUCTION_MODULES);
 
   try {
     const allProducts = await prisma.finishedProducts.findMany({
@@ -201,7 +202,7 @@ export async function syncAllFinishedProductsToPos() {
  * Pulls branch locations from the POS and registers/updates them in SCMS Locations table.
  */
 export async function pullAndSyncLocationsFromPos() {
-  await requireModule("Production & Quality");
+  await requireAnyModule(PRODUCTION_MODULES);
 
   try {
     const posRes = await fetchLocationsFromPos();

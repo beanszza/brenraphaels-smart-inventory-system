@@ -3,12 +3,13 @@ import { auditVersion } from "@/lib/audit";
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- Preserve the existing production DTOs during the action migration. */
 import { ISSUANCE_INCLUDE, mapMaterialIssuance } from "@/lib/production/material-issuances";
-import { requireModule } from "@/lib/portal/staff";
+import { requireAnyModule } from "@/lib/portal/staff";
+import { PRODUCTION_MODULES } from "@/lib/production/modules";
 import { resourceResult } from "@/lib/resources/result";
 import { mutate, refuse, positiveId, validateInput } from "@/lib/production/mutate";
 import { BATCH_SOURCE_INCLUDE, createBatchForRequest } from "@/lib/production/production-batches";
 export async function issueMaterials(idInput: string | number, body: any = {}) {
-    const staff = await requireModule("Production & Quality");
+    const staff = await requireAnyModule(PRODUCTION_MODULES);
     return mutate(staff, async (tx) => {
         const id = positiveId(idInput);
         validateInput(body);

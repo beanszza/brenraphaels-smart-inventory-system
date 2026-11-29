@@ -3,7 +3,8 @@ import { auditVersion } from "@/lib/audit";
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- Preserve the existing production DTOs during the action migration. */
 import { prisma } from "@/lib/prisma";
-import { requireModule } from "@/lib/portal/staff";
+import { requireAnyModule } from "@/lib/portal/staff";
+import { PRODUCTION_MODULES } from "@/lib/production/modules";
 import { resourceResult } from "@/lib/resources/result";
 import { mutate, read, refuse, validateInput, positiveId } from "@/lib/production/mutate";
 import {
@@ -18,7 +19,7 @@ import { isFileId, resolveFile, FILE_PLACEHOLDER } from "@/lib/files";
 import { filesGateway } from "@/lib/gateway/files";
 
 export async function listProductFormLookups() {
-  await requireModule("Production & Quality");
+  await requireAnyModule(PRODUCTION_MODULES);
   return read(async () => {
     const standardUomDefs = [
       { name: "ML", fullName: "Millilitre", abbreviation: "ML", code: "mL", uomType: "Volume", factor: 0.001, isBase: false },
@@ -88,7 +89,7 @@ export async function listProductFormLookups() {
 }
 
 export async function listFinishedProducts() {
-  const staff = await requireModule("Production & Quality");
+  const staff = await requireAnyModule(PRODUCTION_MODULES);
   await ensureUbeJamHavaneroStock();
   return read(async () => {
     const products = await prisma.finishedProducts.findMany({
@@ -219,7 +220,7 @@ export interface CreateFullProductInput {
 }
 
 export async function createFinishedProductWithVariants(body: CreateFullProductInput) {
-  const staff = await requireModule("Production & Quality");
+  const staff = await requireAnyModule(PRODUCTION_MODULES);
   return mutate(staff, async (tx) => {
     validateInput(body);
     const trimmedName = body.productName?.trim() || "";
@@ -452,7 +453,7 @@ export async function createFinishedProductWithVariants(body: CreateFullProductI
 const NO_VARIANT_WARNING = "This product has no Variant, so it will be sold as one unlabelled default Size. Add a Variant if it comes in more than one Size.";
 
 export async function createFinishedProduct(body: any = {}) {
-  const staff = await requireModule("Production & Quality");
+  const staff = await requireAnyModule(PRODUCTION_MODULES);
   return mutate(staff, async (tx) => {
     validateInput(body);
     const trimmedName = body.productName?.trim() || "";

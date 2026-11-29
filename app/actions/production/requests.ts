@@ -4,12 +4,13 @@ import { auditVersion } from "@/lib/audit";
 /* eslint-disable @typescript-eslint/no-explicit-any -- Preserve the existing production DTOs during the action migration. */
 import { prisma } from "@/lib/prisma";
 import { mapProductionRequest, PROD_REQ_INCLUDE } from "@/lib/production/production-requests";
-import { requireModule } from "@/lib/portal/staff";
+import { requireAnyModule } from "@/lib/portal/staff";
+import { PRODUCTION_MODULES } from "@/lib/production/modules";
 import { resourceResult } from "@/lib/resources/result";
 import { mutate, read, refuse, validateInput } from "@/lib/production/mutate";
 import { notifyApprovalRequested } from "@/lib/production/notify";
 export async function listProductionRequests(query = "") {
-    await requireModule("Production & Quality");
+    await requireAnyModule(PRODUCTION_MODULES);
     return read(async () => {
         const searchParams = new URLSearchParams(query);
         const status = searchParams.get("status") || "All";
@@ -62,7 +63,7 @@ export async function listProductionRequests(query = "") {
     });
 }
 export async function createProductionRequest(body: any = {}) {
-    const staff = await requireModule("Production & Quality");
+    const staff = await requireAnyModule(PRODUCTION_MODULES);
     return mutate(staff, async (tx) => {
         validateInput(body);
         const productId = Number(body.productId);

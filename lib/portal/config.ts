@@ -12,6 +12,9 @@ export const MODULES = [
   "Inbound Processing",
   "Inventory",
   "Production & Quality",
+  "Production Operations",
+  "Kitchen Operations",
+  "Quality Control",
   "Stock Transfer",
 ] as const;
 export type Module = (typeof MODULES)[number];

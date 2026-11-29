@@ -5,7 +5,8 @@ import { auditVersion } from "@/lib/audit";
 import { unlinkFile } from "@/lib/files";
 import { filesGateway } from "@/lib/gateway/files";
 import { productImage, batchImage } from "@/lib/file-routes";
-import { requireModule } from "@/lib/portal/staff";
+import { requireAnyModule } from "@/lib/portal/staff";
+import { PRODUCTION_MODULES } from "@/lib/production/modules";
 import { resourceResult } from "@/lib/resources/result";
 import { mutate, refuse, positiveId, validateInput } from "@/lib/production/mutate";
 import {
@@ -17,7 +18,7 @@ import {
 } from "@/lib/production/sku";
 
 export async function updateFinishedProduct(idInput: string | number, body: any = {}) {
-  const staff = await requireModule("Production & Quality");
+  const staff = await requireAnyModule(PRODUCTION_MODULES);
   return mutate(staff, async (tx) => {
     const id = positiveId(idInput);
     validateInput(body);
@@ -231,7 +232,7 @@ export async function updateFinishedProduct(idInput: string | number, body: any 
 }
 
 export async function deleteFinishedProduct(idInput: string | number) {
-  const staff = await requireModule("Production & Quality");
+  const staff = await requireAnyModule(PRODUCTION_MODULES);
   return mutate(staff, async (tx) => {
     const id = positiveId(idInput);
     const product = await tx.finishedProducts.findUnique({

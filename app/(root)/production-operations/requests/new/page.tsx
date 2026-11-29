@@ -1,6 +1,4 @@
-import { redirect } from "next/navigation";
 import { requireModule } from "@/lib/portal/staff";
-import { isHeadCook } from "@/lib/auth-roles";
 import ProductionRequestPage, {
   type ProductionRequestPrefill,
 } from "@/components/production/ProductionRequestPage";
@@ -17,9 +15,8 @@ export default async function NewProductionRequestPage({
     reason?: string;
   }>;
 } = {}) {
-  const staff = await requireModule("Production & Quality");
-  // Production Requests belong to the IMS Manager; the Head Cook works only in Production Tracking.
-  if (isHeadCook(staff)) redirect("/production-quality?tab=tracking");
+  // Production Requests belong to the IMS Manager's Production Operations tab.
+  await requireModule("Production Operations");
   const params = await searchParams;
 
   const hasPrefill = Boolean(params?.productId || params?.productName);

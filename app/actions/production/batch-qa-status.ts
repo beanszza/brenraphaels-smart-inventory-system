@@ -2,12 +2,13 @@
 import { auditVersion } from "@/lib/audit";
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- Preserve the existing production DTOs during the action migration. */
-import { requireModule } from "@/lib/portal/staff";
+import { requireAnyModule } from "@/lib/portal/staff";
+import { PRODUCTION_MODULES } from "@/lib/production/modules";
 import { resourceResult } from "@/lib/resources/result";
 import { notifyBatchRequester } from "@/lib/production/notify";
 import { mutate, refuse, positiveId, validateInput } from "@/lib/production/mutate";
 export async function updateQaStatus(idInput: string | number, body: any = {}) {
-    const staff = await requireModule("Production & Quality");
+    const staff = await requireAnyModule(PRODUCTION_MODULES);
     return mutate(staff, async (tx) => {
         const id = positiveId(idInput);
         validateInput(body);

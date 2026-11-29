@@ -5,7 +5,13 @@ import { decodeRecipeNotes } from "@/lib/resources-suppliers/recipe-stages";
 
 import type { RecipeInput } from "@/lib/resources/inputs";
 import { prisma } from "@/lib/prisma";
-import { requireModule } from "@/lib/portal/staff";
+import { requireAnyModule, requireModule } from "@/lib/portal/staff";
+import { PRODUCTION_MODULES } from "@/lib/production/modules";
+
+/** Production recipe screens are open to every production tab, as one Production & Quality grant was. */
+function guard(module: Module) {
+  return module === "Production & Quality" ? requireAnyModule(PRODUCTION_MODULES) : requireModule(module);
+}
 import { auditVersion, recordAudit, type AuditAction } from "@/lib/audit";
 import { resourceResult, errorMessage } from "@/lib/resources/result";
 
@@ -30,7 +36,7 @@ function validateRecipe(body: Partial<RecipeInput>) {
 }
 
 export async function listRecipes(module: Module) {
-  await requireModule(module);
+  await guard(module);
 
   try {
     const recipes = await prisma.recipes.findMany({
@@ -86,7 +92,7 @@ export async function listRecipes(module: Module) {
 }
 
 export async function createRecipe(module: Module, body: RecipeInput) {
-  const staff = await requireModule(module);
+  const staff = await guard(module);
 
   try {
     validateRecipe(body);
@@ -215,7 +221,7 @@ export async function createRecipe(module: Module, body: RecipeInput) {
 }
 
 export async function getRecipe(module: Module, idInput: string | number) {
-  await requireModule(module);
+  await guard(module);
 
   const rawId = String(idInput);
   const id = Number(rawId);
@@ -264,7 +270,7 @@ export async function getRecipe(module: Module, idInput: string | number) {
 }
 
 export async function updateRecipe(module: Module, idInput: string | number, body: Partial<RecipeInput>) {
-  const staff = await requireModule(module);
+  const staff = await guard(module);
 
   try {
     validateRecipe(body);
@@ -386,7 +392,7 @@ export async function updateRecipe(module: Module, idInput: string | number, bod
 }
 
 export async function deleteRecipe(module: Module, idInput: string | number) {
-  const staff = await requireModule(module);
+  const staff = await guard(module);
 
   try {
     const saved = await prisma.$transaction(async (tx) => {
@@ -418,7 +424,7 @@ export async function deleteRecipe(module: Module, idInput: string | number) {
 }
 
 export async function nextRecipeCode(module: Module) {
-  await requireModule(module);
+  await guard(module);
 
   try {
     const year = new Date().getFullYear();

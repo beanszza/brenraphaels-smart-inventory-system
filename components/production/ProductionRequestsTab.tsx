@@ -142,7 +142,7 @@ export default function ProductionRequestsTab({
     if (onNavigateToRequest) {
       onNavigateToRequest(prodReqId);
     } else if (typeof window !== "undefined") {
-      window.location.href = `/production-quality/requests/${prodReqId}`;
+      window.location.href = `/production-operations/requests/${prodReqId}`;
     }
   };
 
@@ -203,7 +203,7 @@ export default function ProductionRequestsTab({
             asChild
             className="flex items-center justify-center gap-1.5 rounded-control bg-primary px-3.5 py-2 type-label-button text-on-brand hover:bg-primary-hover transition-colors h-9 shadow-none cursor-pointer shrink-0"
           >
-            <Link href="/production-quality/requests/new">
+            <Link href="/production-operations/requests/new">
               <Plus className="w-4 h-4" />
               <span>New Production Request</span>
             </Link>

@@ -147,7 +147,6 @@ beforeEach(() => {
   vi.stubEnv("PORTAL_SYSTEM_SECRET", "test-secret"); vi.stubEnv("IMS_APP_URL", "https://localhost:3003");
   vi.stubGlobal("fetch", async (_url: unknown, init?: RequestInit) => {
     const requested = JSON.parse(String(init?.body)).module;
-    expect(["Goods Receiving", "Inbound Processing"]).toContain(requested);
     fake.asked.push(requested);
     if (fake.decision !== "allowed") return Response.json({ error: fake.decision === "invalid" ? "invalid_handle" : fake.decision }, { status: fake.decision === "invalid" ? 401 : fake.decision === "denied" ? 403 : 503 });
     if (!fake.held.includes(requested)) return Response.json({ error: "denied" }, { status: 403 });

@@ -513,7 +513,7 @@ export default function ProductionRequestPage({
         }
 
         toast.success(`Production Request ${createdReq.reqNumber} submitted for approval!`);
-        router.push("/production-quality?tab=requests");
+        router.push("/production-operations?tab=requests");
         router.refresh();
       } else {
         toast.error(res.data?.message || "Failed to create production request.");
@@ -555,7 +555,7 @@ export default function ProductionRequestPage({
                 ? "Production request cancelled."
                 : "Production request submitted for approval!"
         );
-        router.push("/production-quality?tab=requests");
+        router.push("/production-operations?tab=requests");
         router.refresh();
       } else {
         toast.error(res.data?.message || "Action failed.");
@@ -603,7 +603,7 @@ export default function ProductionRequestPage({
     try {
       const data = await createIssuance({ prodReqId: initialRequest.prodReqId });
       if (data?.success && data?.data) {
-        router.push(`/production-quality?tab=issuance&issuance=${data.data.issuanceId}`);
+        router.push(`/production-operations?tab=issuance&issuance=${data.data.issuanceId}`);
         return;
       }
       toast.error(data?.message || "Failed to open material issuance.");
@@ -648,7 +648,7 @@ export default function ProductionRequestPage({
       {/* Page Header: Back Breadcrumb + Title + Top-Right Action Buttons */}
       <div className="space-y-1.5">
         <Link
-          href="/production-quality?tab=requests"
+          href="/production-operations?tab=requests"
           className="inline-flex items-center gap-1 type-breadcrumb text-ink-muted hover:text-ink transition-colors"
         >
           <ChevronLeft className="w-4 h-4" />
@@ -677,7 +677,7 @@ export default function ProductionRequestPage({
                 <Button
                   type="button"
                   variant="outline"
-                  onClick={() => router.push("/production-quality?tab=requests")}
+                  onClick={() => router.push("/production-operations?tab=requests")}
                   disabled={submitting}
                   className="rounded-control border border-border bg-surface px-4 py-2 type-label-button text-ink hover:bg-subtle transition-colors h-10 cursor-pointer shadow-none"
                 >

@@ -1,23 +1,26 @@
-import ViewProduction from "@/components/pages/ViewProduction";
-import { requireModule } from "@/lib/portal/staff";
-import { loadProductionScreen, productionTab } from "@/lib/production/screen-data";
-import { isQaStaff, isHeadCook, isImsManager } from "@/lib/auth-roles";
+import { redirect } from "next/navigation";
+import { requireShell } from "@/lib/portal/staff";
+import { PRODUCTION_AREAS, areaForTab, type ProductionArea } from "@/lib/production/areas";
 
-export default async function ProductionPage({ searchParams }: { searchParams?: Promise<{ tab?: string; batch?: string; issuance?: string }> } = {}) {
-  const staff = await requireModule("Production & Quality");
-  const params = await searchParams;
-  let tabParam = params?.tab;
-  if (isQaStaff(staff)) {
-    tabParam = "qa";
-  } else if (isHeadCook(staff)) {
-    tabParam = "tracking";
-  } else if (isImsManager(staff)) {
-    if (!tabParam || ["tracking", "qa"].includes(tabParam)) {
-      tabParam = "requests";
-    }
-  }
-  const tab = productionTab(tabParam);
-  const data = await loadProductionScreen(tab);
-  return <ViewProduction key={`${tab}:${params?.batch ?? ""}:${params?.issuance ?? ""}`} activeTab={tab} initialRows={data.rows} initialItems={data.items}
-    initialBatchId={Number(params?.batch) || null} initialIssuanceId={Number(params?.issuance) || null} />;
+/**
+ * Production & Quality was split into Production Operations, Kitchen Operations and Quality Control.
+ * Old links and notifications land here and go to the page that now owns the requested tab, or to
+ * the first production page this Staff member holds.
+ */
+export default async function ProductionQualityRedirect({ searchParams }: {
+  searchParams?: Promise<{ tab?: string; batch?: string; issuance?: string }>;
+} = {}) {
+  const params = (await searchParams) ?? {};
+  const { modules } = await requireShell("/production-quality");
+  const held = (Object.keys(PRODUCTION_AREAS) as ProductionArea[])
+    .filter((area) => modules.includes(PRODUCTION_AREAS[area].module));
+  const requested = areaForTab(params.tab);
+  const area = requested && held.includes(requested) ? requested : held[0];
+  if (!area) redirect("/no-access");
+  const query = new URLSearchParams();
+  if (requested === area && params.tab) query.set("tab", params.tab);
+  if (params.batch) query.set("batch", params.batch);
+  if (params.issuance) query.set("issuance", params.issuance);
+  const qs = query.toString();
+  redirect(`${PRODUCTION_AREAS[area].basePath}${qs ? `?${qs}` : ""}`);
 }

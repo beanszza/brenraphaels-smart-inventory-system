@@ -1,32 +1,33 @@
 "use server";
-import { requireModule } from "@/lib/portal/staff";
+import { requireAnyModule } from "@/lib/portal/staff";
+import { PRODUCTION_MODULES } from "@/lib/production/modules";
 import { productImage, batchImage } from "@/lib/file-routes";
 import { fileResult, requestImage, confirmImage, resolveImage, type UploadMetadata } from "@/lib/production/files";
 import { FileError, removeFile } from "@/lib/files";
 import { filesGateway, type ImageVariant } from "@/lib/gateway/files";
 
 export async function requestProductImageUpload(id: number, meta: UploadMetadata) {
-    const staff = await requireModule("Production & Quality");
+    const staff = await requireAnyModule(PRODUCTION_MODULES);
     return fileResult(() => requestImage(staff, productImage, id, meta));
 }
 export async function confirmProductImageUpload(id: number, fileId: string) {
-    const staff = await requireModule("Production & Quality");
+    const staff = await requireAnyModule(PRODUCTION_MODULES);
     return fileResult(() => confirmImage(staff, productImage, id, fileId));
 }
 export async function resolveProductImage(id: number, variant?: ImageVariant) {
-    const staff = await requireModule("Production & Quality");
+    const staff = await requireAnyModule(PRODUCTION_MODULES);
     return fileResult(() => resolveImage(staff, productImage, id, variant));
 }
 export async function requestBatchImageUpload(id: number, meta: UploadMetadata) {
-    const staff = await requireModule("Production & Quality");
+    const staff = await requireAnyModule(PRODUCTION_MODULES);
     return fileResult(() => requestImage(staff, batchImage, id, meta));
 }
 export async function confirmBatchImageUpload(id: number, fileId: string) {
-    const staff = await requireModule("Production & Quality");
+    const staff = await requireAnyModule(PRODUCTION_MODULES);
     return fileResult(() => confirmImage(staff, batchImage, id, fileId));
 }
 export async function resolveBatchImage(id: number, variant?: ImageVariant) {
-    const staff = await requireModule("Production & Quality");
+    const staff = await requireAnyModule(PRODUCTION_MODULES);
     return fileResult(() => resolveImage(staff, batchImage, id, variant));
 }
 
@@ -36,7 +37,7 @@ export async function resolveBatchImage(id: number, variant?: ImageVariant) {
  * Includes automatic retries for storage PUT and gateway confirmation to handle eventual consistency.
  */
 export async function uploadBatchImageDirect(id: number, formData: FormData) {
-    const staff = await requireModule("Production & Quality");
+    const staff = await requireAnyModule(PRODUCTION_MODULES);
     const file = formData.get("file");
     if (!file || !(file instanceof File)) {
         return { success: false, message: "No image file provided." };
@@ -133,7 +134,7 @@ export async function uploadBatchImageDirect(id: number, formData: FormData) {
  * Includes automatic retries for storage PUT and gateway confirmation to handle eventual consistency.
  */
 export async function uploadProductImageDirect(id: number, formData: FormData) {
-    const staff = await requireModule("Production & Quality");
+    const staff = await requireAnyModule(PRODUCTION_MODULES);
     const file = formData.get("file");
     if (!file || !(file instanceof File)) {
         return { success: false, message: "No image file provided." };
@@ -225,10 +226,10 @@ export async function uploadProductImageDirect(id: number, formData: FormData) {
 }
 
 export async function removeProductImage(id: number) {
-    const staff = await requireModule("Production & Quality");
+    const staff = await requireAnyModule(PRODUCTION_MODULES);
     return fileResult(() => removeFile(filesGateway, staff, productImage, id));
 }
 export async function removeBatchImage(id: number) {
-    const staff = await requireModule("Production & Quality");
+    const staff = await requireAnyModule(PRODUCTION_MODULES);
     return fileResult(() => removeFile(filesGateway, staff, batchImage, id));
 }

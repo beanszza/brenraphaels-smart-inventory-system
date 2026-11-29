@@ -1,12 +1,13 @@
 "use server";
 import { auditVersion } from "@/lib/audit";
 
-import { requireModule } from "@/lib/portal/staff";
+import { requireAnyModule } from "@/lib/portal/staff";
+import { PRODUCTION_MODULES } from "@/lib/production/modules";
 import { resourceResult } from "@/lib/resources/result";
 import { notifyApprovalRequested } from "@/lib/orders/notify";
 import { mutate, refuse, positiveId } from "@/lib/production/mutate";
 export async function createShortfallRequisition(idInput: string | number) {
-    const staff = await requireModule("Production & Quality");
+    const staff = await requireAnyModule(PRODUCTION_MODULES);
     return mutate(staff, async (tx) => {
         const id = positiveId(idInput);
         const prodReq = await tx.productionRequests.findUnique({

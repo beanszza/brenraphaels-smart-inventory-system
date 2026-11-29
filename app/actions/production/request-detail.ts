@@ -4,12 +4,13 @@ import { auditVersion } from "@/lib/audit";
 /* eslint-disable @typescript-eslint/no-explicit-any -- Preserve the existing production DTOs during the action migration. */
 import { prisma } from "@/lib/prisma";
 import { PROD_REQ_INCLUDE, mapProductionRequest } from "@/lib/production/production-requests";
-import { requireModule } from "@/lib/portal/staff";
+import { requireAnyModule } from "@/lib/portal/staff";
+import { PRODUCTION_MODULES } from "@/lib/production/modules";
 import { resourceResult } from "@/lib/resources/result";
 import { mutate, read, refuse, positiveId, validateInput } from "@/lib/production/mutate";
 import { notifyApprovalRequested, notifyRequester } from "@/lib/production/notify";
 export async function getProductionRequest(idInput: string | number) {
-    await requireModule("Production & Quality");
+    await requireAnyModule(PRODUCTION_MODULES);
     return read(async () => {
         const id = positiveId(idInput);
         const prodReq = await prisma.productionRequests.findUnique({
@@ -23,7 +24,7 @@ export async function getProductionRequest(idInput: string | number) {
     });
 }
 export async function updateProductionRequest(idInput: string | number, body: any = {}) {
-    const staff = await requireModule("Production & Quality");
+    const staff = await requireAnyModule(PRODUCTION_MODULES);
     return mutate(staff, async (tx) => {
         const id = positiveId(idInput);
         validateInput(body);
@@ -301,7 +302,7 @@ export async function updateProductionRequest(idInput: string | number, body: an
     }, { module: "Production & Quality", action: "record.updated", target: { type: "operation", id: String(idInput), name: "updateProductionRequest" }, description: "Validation refused for updateProductionRequest", version: auditVersion([idInput, body]) });
 }
 export async function deleteProductionRequest(idInput: string | number) {
-    const staff = await requireModule("Production & Quality");
+    const staff = await requireAnyModule(PRODUCTION_MODULES);
     return mutate(staff, async (tx) => {
         const id = positiveId(idInput);
         const existing = await tx.productionRequests.findUnique({

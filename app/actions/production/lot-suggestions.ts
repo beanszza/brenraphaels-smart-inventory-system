@@ -1,11 +1,12 @@
 "use server";
 /* eslint-disable @typescript-eslint/no-explicit-any -- Preserve the existing production DTOs during the action migration. */
 import { prisma } from "@/lib/prisma";
-import { requireModule } from "@/lib/portal/staff";
+import { requireAnyModule } from "@/lib/portal/staff";
+import { PRODUCTION_MODULES } from "@/lib/production/modules";
 import { resourceResult } from "@/lib/resources/result";
 import { read, refuse, positiveId } from "@/lib/production/mutate";
 export async function suggestRequestLots(idInput: string | number, query = "") {
-    await requireModule("Production & Quality");
+    await requireAnyModule(PRODUCTION_MODULES);
     return read(async () => {
         const paramId = String(idInput);
         const searchParams = new URLSearchParams(query);

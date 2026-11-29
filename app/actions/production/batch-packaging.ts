@@ -3,7 +3,8 @@ import { auditVersion } from "@/lib/audit";
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- Preserve the existing production DTOs during the action migration. */
 import { NOT_STARTED } from "@/lib/production/production-batches";
-import { requireModule } from "@/lib/portal/staff";
+import { requireAnyModule } from "@/lib/portal/staff";
+import { PRODUCTION_MODULES } from "@/lib/production/modules";
 import { resourceResult } from "@/lib/resources/result";
 import { isFileId } from "@/lib/files";
 import { notifyApprovalRequested } from "@/lib/production/notify";
@@ -11,7 +12,7 @@ import { mutate, refuse, positiveId, validateInput } from "@/lib/production/muta
 import { getLotItemAbbreviation } from "@/lib/inventory/lot-code";
 import { resolveFinishedGoodsLocation } from "@/lib/production/fg-location";
 export async function packageBatch(idInput: string | number, body: any = {}) {
-    const staff = await requireModule("Production & Quality");
+    const staff = await requireAnyModule(PRODUCTION_MODULES);
     return mutate(staff, async (tx) => {
         const id = positiveId(idInput);
         validateInput(body);
