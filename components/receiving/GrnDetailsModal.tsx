@@ -457,9 +457,6 @@ function GrnDetailsBody({
                       <th className="pb-2.5 pt-1 px-2 text-center type-table-header text-ink-muted font-medium whitespace-nowrap">
                         Variance
                       </th>
-                      <th className="pb-2.5 pt-1 px-2 type-table-header text-ink-muted font-medium whitespace-nowrap">
-                        Lot #
-                      </th>
                       {hasAnyExpiry && (
                         <th className="pb-2.5 pt-1 pl-2 text-right type-table-header text-ink-muted font-medium whitespace-nowrap">
                           Expiry Date
@@ -525,17 +522,6 @@ function GrnDetailsBody({
                                 </span>
                               )}
                             </td>
-                            <td className="py-3 px-2 whitespace-nowrap tabular-nums">
-                              {item.lotCode || item.supplierLotCode ? (
-                                <span className="font-medium text-ink">
-                                  {item.lotCode || item.supplierLotCode}
-                                </span>
-                              ) : grn.status === "QaCompleted" || grn.status === "PartiallyPutAway" ? (
-                                <span className="type-caption text-ink-muted">Pending Stock-In</span>
-                              ) : (
-                                <span className="text-ink-muted">—</span>
-                              )}
-                            </td>
                             {hasAnyExpiry && (
                               <td className="py-3 pl-2 text-right text-ink-secondary whitespace-nowrap">
                                 {item.expiryDate
@@ -549,7 +535,7 @@ function GrnDetailsBody({
                     ) : (
                       <tr>
                         <td
-                          colSpan={hasAnyExpiry ? 7 : 6}
+                          colSpan={hasAnyExpiry ? 6 : 5}
                           className="py-8 text-center type-body-secondary text-ink-muted"
                         >
                           No line items recorded on this Goods Receipt Note.
