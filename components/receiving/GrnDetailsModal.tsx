@@ -149,7 +149,7 @@ function GrnDetailsBody({
           deliveredQuantity: item.deliveredQuantity,
           acceptedQuantity: item.deliveredQuantity,
           rejectedQuantity: 0,
-          supplierLotCode: item.supplierLotCode,
+          supplierLotCode: item.lotCode || item.supplierLotCode,
           expiryDate: item.expiryDate,
           notes: item.notes,
         })),
@@ -165,17 +165,6 @@ function GrnDetailsBody({
         ? "space-y-6 pb-12 animate-page-in"
         : "page-container px-4 sm:px-8 w-full space-y-6 pb-12 animate-page-in"
       : "space-y-5";
-
-  const statusHelperText =
-    grn.status === "FullyPutAway"
-      ? "Status: Quality Assurance Completed · All accepted items stocked into inventory."
-      : grn.status === "QaCompleted" || grn.status === "PartiallyPutAway"
-      ? "Status: Quality Assurance Completed · Accepted items are ready for Stock-In."
-      : grn.status === "Received" || grn.status === "QaPending"
-      ? "Status: Awaiting Quality Assurance review."
-      : grn.status === "Rejected"
-      ? "Status: Goods Receipt Note rejected."
-      : `Status: ${grn.status}`;
 
   return (
     <>
@@ -229,7 +218,7 @@ function GrnDetailsBody({
                   <span>Export Goods Receipt Note</span>
                 </Button>
 
-                {isDraft && (
+                {isDraft ? (
                   <Button
                     type="button"
                     onClick={() => setPostModalOpen(true)}
@@ -237,6 +226,15 @@ function GrnDetailsBody({
                     className="rounded-control bg-primary text-on-brand px-4 h-9 type-label-button hover:bg-primary-hover shadow-none cursor-pointer"
                   >
                     {loading ? "Posting…" : "Post Goods Receipt Note"}
+                  </Button>
+                ) : (
+                  <Button
+                    type="button"
+                    onClick={onClose}
+                    disabled={loading}
+                    className="rounded-control bg-primary text-on-brand px-5 h-9 type-label-button hover:bg-primary-hover shadow-none cursor-pointer"
+                  >
+                    Close
                   </Button>
                 )}
               </div>
@@ -527,8 +525,16 @@ function GrnDetailsBody({
                                 </span>
                               )}
                             </td>
-                            <td className="py-3 px-2 text-ink-secondary whitespace-nowrap tabular-nums">
-                              {item.supplierLotCode || "—"}
+                            <td className="py-3 px-2 whitespace-nowrap tabular-nums">
+                              {item.lotCode || item.supplierLotCode ? (
+                                <span className="font-medium text-ink">
+                                  {item.lotCode || item.supplierLotCode}
+                                </span>
+                              ) : grn.status === "QaCompleted" || grn.status === "PartiallyPutAway" ? (
+                                <span className="type-caption text-ink-muted">Pending Stock-In</span>
+                              ) : (
+                                <span className="text-ink-muted">—</span>
+                              )}
                             </td>
                             {hasAnyExpiry && (
                               <td className="py-3 pl-2 text-right text-ink-secondary whitespace-nowrap">
@@ -643,43 +649,33 @@ function GrnDetailsBody({
           )}
         </div>
 
-        {/* Bottom Action Bar */}
-        <div
-          className={
-            variant === "page"
-              ? "flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-t border-divider pt-4"
-              : "flex flex-wrap items-center justify-end gap-3 pt-4 border-t border-divider"
-          }
-        >
-          {variant === "page" && (
-            <p className="type-caption text-ink-muted">{statusHelperText}</p>
-          )}
+        {/* Bottom Action Bar (Modal mode only — Page mode displays Export & Close in the top-right header) */}
+        {variant === "modal" && (
+          <div className="flex flex-wrap items-center justify-end gap-3 pt-4 border-t border-divider">
+            <div className="flex flex-wrap items-center gap-2.5 ml-auto">
+              {isDraft && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setCancelModalOpen(true)}
+                  disabled={loading}
+                  className="rounded-control border border-border bg-surface px-4 h-9 type-label-button text-destructive hover:bg-notice-danger-bg shadow-none cursor-pointer"
+                >
+                  Cancel Draft
+                </Button>
+              )}
 
-          <div className="flex flex-wrap items-center gap-2.5 ml-auto">
-            {variant === "modal" && isDraft && (
               <Button
                 type="button"
                 variant="outline"
-                onClick={() => setCancelModalOpen(true)}
+                onClick={handleExport}
                 disabled={loading}
-                className="rounded-control border border-border bg-surface px-4 h-9 type-label-button text-destructive hover:bg-notice-danger-bg shadow-none cursor-pointer"
+                className="rounded-control border border-border bg-surface px-4 h-9 type-label-button-sm text-ink hover:bg-subtle shadow-none cursor-pointer inline-flex items-center gap-1.5"
               >
-                Cancel Draft
+                <Download className="w-4 h-4 text-primary" />
+                <span>Export Goods Receipt Note</span>
               </Button>
-            )}
 
-            <Button
-              type="button"
-              variant="outline"
-              onClick={handleExport}
-              disabled={loading}
-              className="rounded-control border border-border bg-surface px-4 h-9 type-label-button-sm text-ink hover:bg-subtle shadow-none cursor-pointer inline-flex items-center gap-1.5"
-            >
-              <Download className="w-4 h-4 text-primary" />
-              <span>Export Goods Receipt Note</span>
-            </Button>
-
-            {variant === "modal" ? (
               <ModalNativeCloseButton
                 fallbackOnClose={onClose}
                 disabled={loading}
@@ -687,29 +683,20 @@ function GrnDetailsBody({
               >
                 Close
               </ModalNativeCloseButton>
-            ) : (
-              <Button
-                type="button"
-                onClick={onClose}
-                disabled={loading}
-                className="rounded-control bg-primary text-on-brand px-5 h-9 type-label-button hover:bg-primary-hover shadow-none cursor-pointer"
-              >
-                Close
-              </Button>
-            )}
 
-            {variant === "modal" && isDraft && (
-              <Button
-                type="button"
-                onClick={() => setPostModalOpen(true)}
-                disabled={loading}
-                className="rounded-control bg-primary text-on-brand px-5 h-9 type-label-button hover:bg-primary-hover shadow-none cursor-pointer"
-              >
-                {loading ? "Posting…" : "Post Goods Receipt Note"}
-              </Button>
-            )}
+              {isDraft && (
+                <Button
+                  type="button"
+                  onClick={() => setPostModalOpen(true)}
+                  disabled={loading}
+                  className="rounded-control bg-primary text-on-brand px-5 h-9 type-label-button hover:bg-primary-hover shadow-none cursor-pointer"
+                >
+                  {loading ? "Posting…" : "Post Goods Receipt Note"}
+                </Button>
+              )}
+            </div>
           </div>
-        </div>
+        )}
       </div>
 
       {/* Confirmation Modal: Post Draft GRN (Preserved) */}

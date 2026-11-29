@@ -14,6 +14,53 @@ const MODULE = "Goods Receiving";
 // Inbound Processing reads GRNs to create Stock-Ins; only Goods Receiving may change them.
 const GRN_READERS = ["Goods Receiving", "Inbound Processing"] as const;
 
+type GrnLotSourceItem = {
+  GrnItemId: number;
+  ItemId: number;
+  SupplierLotCode?: string | null;
+  InventoryLots?: { LotCode?: string | null } | null;
+  StockInLines?: Array<{
+    LotCode?: string | null;
+    InventoryLots?: { LotCode?: string | null } | null;
+  }> | null;
+};
+
+type GrnStockInSource = Array<{
+  StockInLines?: Array<{
+    GrnItemId?: number | null;
+    ItemId?: number | null;
+    LotCode?: string | null;
+  }> | null;
+}> | null | undefined;
+
+function resolveGrnItemLotCode(
+  item: GrnLotSourceItem,
+  stockIns?: GrnStockInSource
+): string | undefined {
+  const directLot = item.InventoryLots?.LotCode?.trim();
+  if (directLot) return directLot;
+
+  const lineLot =
+    item.StockInLines?.[0]?.InventoryLots?.LotCode?.trim() ||
+    item.StockInLines?.[0]?.LotCode?.trim();
+  if (lineLot) return lineLot;
+
+  if (stockIns && stockIns.length > 0) {
+    const allLines = stockIns.flatMap((s) => s.StockInLines ?? []);
+    const byGrnItem = allLines.find(
+      (l) => l.GrnItemId === item.GrnItemId && l.LotCode?.trim()
+    );
+    if (byGrnItem?.LotCode?.trim()) return byGrnItem.LotCode.trim();
+
+    const byItem = allLines.find(
+      (l) => l.ItemId === item.ItemId && l.LotCode?.trim()
+    );
+    if (byItem?.LotCode?.trim()) return byItem.LotCode.trim();
+  }
+
+  return item.SupplierLotCode?.trim() || undefined;
+}
+
 async function loadItemHasExpiryMap(
   tx: import("@prisma/client").Prisma.TransactionClient,
   itemIds: number[]
@@ -53,8 +100,25 @@ export async function listReceipts(query = "") {
       orderBy: { CreatedAt: "desc" },
       include: {
         Deliveries: { include: { PurchaseOrders: { include: { Suppliers: true } } } },
+        StockIns: {
+          select: {
+            StockInLines: {
+              select: { GrnItemId: true, ItemId: true, LotCode: true },
+              orderBy: { StockInLineId: "desc" },
+            },
+          },
+        },
         GoodsReceiptItems: {
-          include: { Items: { include: { UnitOfMeasures_Items_StockUomIdToUnitOfMeasures: true } }, UnitOfMeasures: true }
+          include: {
+            Items: { include: { UnitOfMeasures_Items_StockUomIdToUnitOfMeasures: true } },
+            UnitOfMeasures: true,
+            InventoryLots: { select: { LotCode: true } },
+            StockInLines: {
+              select: { LotCode: true, InventoryLots: { select: { LotCode: true } } },
+              orderBy: { StockInLineId: "desc" },
+              take: 1,
+            },
+          }
         }
       }
     });
@@ -87,6 +151,7 @@ export async function listReceipts(query = "") {
         deliveryItemId: i.DeliveryItemId,
         purchaseUomId: i.PurchaseUomId,
         purchaseUomName: i.UnitOfMeasures?.Abbreviation || i.Items?.UnitOfMeasures_Items_StockUomIdToUnitOfMeasures?.Abbreviation || "Unit",
+        lotCode: resolveGrnItemLotCode(i, g.StockIns),
         supplierLotCode: i.SupplierLotCode || undefined,
         manufactureDate: i.ManufactureDate ? i.ManufactureDate.toISOString() : undefined,
         expiryDate: i.ExpiryDate ? i.ExpiryDate.toISOString() : undefined,
@@ -350,8 +415,25 @@ export async function getReceipt(idInput: string | number) {
       where: { GrnId: id },
       include: {
         Deliveries: { include: { PurchaseOrders: { include: { Suppliers: true } } } },
+        StockIns: {
+          select: {
+            StockInLines: {
+              select: { GrnItemId: true, ItemId: true, LotCode: true },
+              orderBy: { StockInLineId: "desc" },
+            },
+          },
+        },
         GoodsReceiptItems: {
-          include: { Items: { include: { UnitOfMeasures_Items_StockUomIdToUnitOfMeasures: true } }, UnitOfMeasures: true }
+          include: {
+            Items: { include: { UnitOfMeasures_Items_StockUomIdToUnitOfMeasures: true } },
+            UnitOfMeasures: true,
+            InventoryLots: { select: { LotCode: true } },
+            StockInLines: {
+              select: { LotCode: true, InventoryLots: { select: { LotCode: true } } },
+              orderBy: { StockInLineId: "desc" },
+              take: 1,
+            },
+          }
         }
       }
     });
@@ -388,6 +470,7 @@ export async function getReceipt(idInput: string | number) {
         deliveryItemId: i.DeliveryItemId,
         purchaseUomId: i.PurchaseUomId,
         purchaseUomName: i.UnitOfMeasures?.Abbreviation || i.Items?.UnitOfMeasures_Items_StockUomIdToUnitOfMeasures?.Abbreviation || "Unit",
+        lotCode: resolveGrnItemLotCode(i, grn.StockIns),
         supplierLotCode: i.SupplierLotCode || undefined,
         manufactureDate: i.ManufactureDate ? i.ManufactureDate.toISOString() : undefined,
         expiryDate: i.ExpiryDate ? i.ExpiryDate.toISOString() : undefined,
