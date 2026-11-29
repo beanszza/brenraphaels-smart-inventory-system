@@ -81,40 +81,40 @@ describe("Modules held by Staff", () => {
 });
 
 describe("Sidebar items", () => {
-  it("shows Head Cook-style access as Dashboard, Raw Materials, Tools, Finished Products, and Kitchen Operations", () => {
+  it("shows Head Cook-style access as Dashboard, Kitchen Operations, Raw Materials, Finished Products, and Tools", () => {
     expect(
       names(visibleNavGroups(["Dashboard", "Inventory", "Production & Quality", "Kitchen Operations"])),
     ).toEqual([
       "Dashboard",
-      "Raw Materials",
-      "Tools",
-      "Finished Products",
       "Kitchen Operations",
+      "Raw Materials",
+      "Finished Products",
+      "Tools",
     ]);
   });
   it("shows Stock Write-Off only to staff authorized for stock write-off (Admin / IMS Manager)", () => {
     expect(
       names(visibleNavGroups(["Inventory"], false, false)),
-    ).toEqual(["Raw Materials", "Tools", "Finished Products"]);
+    ).toEqual(["Raw Materials", "Finished Products", "Tools"]);
 
     expect(
       names(visibleNavGroups(["Inventory"], false, true)),
-    ).toEqual(["Raw Materials", "Tools", "Finished Products", "Stock Write-Off"]);
+    ).toEqual(["Raw Materials", "Finished Products", "Tools", "Stock Write-Off"]);
   });
   it("drops groups left empty", () => {
     const groups = visibleNavGroups(["Dashboard"]);
-    expect(groups.map((g) => g.label)).toEqual(["Core"]);
+    expect(groups.map((g) => g.label)).toEqual(["Overview"]);
   });
   it("shows nothing when no Module is held", () => {
     expect(visibleNavGroups([])).toEqual([]);
   });
-  it("shows Recipe sidebar tab only to Admin holding Resources & Suppliers", () => {
+  it("shows Recipes sidebar tab only to Admin holding Resources & Suppliers", () => {
     expect(names(visibleNavGroups(["Resources & Suppliers"], false))).toEqual([
       "Resources & Suppliers",
     ]);
     expect(names(visibleNavGroups(["Resources & Suppliers"], true))).toEqual([
       "Resources & Suppliers",
-      "Recipe",
+      "Recipes",
     ]);
     expect(moduleForPath("/recipes")).toBe("Resources & Suppliers");
   });

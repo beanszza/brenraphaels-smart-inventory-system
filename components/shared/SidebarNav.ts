@@ -57,33 +57,43 @@ export interface SystemItem {
 
 export const navGroups: NavGroup[] = [
   {
-    label: "Core",
+    label: "Overview",
     items: [
-      { name: "Dashboard",            href: "/",                    icon: LayoutDashboard, module: "Dashboard" },
-      { name: "Resources & Suppliers", href: "/resources-suppliers", icon: Warehouse, module: "Resources & Suppliers" },
-      { name: "Recipe",               href: "/recipes",             icon: ClipboardList, module: "Resources & Suppliers", adminOnly: true },
-      { name: "Orders & Procurement", href: "/orders-procurement",  icon: ShoppingCart, module: "Orders & Procurement" },
+      { name: "Dashboard", href: "/", icon: LayoutDashboard, module: "Dashboard" },
+    ],
+  },
+  {
+    label: "Procurement",
+    items: [
+      { name: "Resources & Suppliers", href: "/resources-suppliers", icon: Warehouse,    module: "Resources & Suppliers" },
+      { name: "Orders & Procurement",  href: "/orders-procurement",  icon: ShoppingCart, module: "Orders & Procurement" },
+      { name: "Goods Receiving",       href: "/goods-receiving",     icon: PackageCheck, module: "Goods Receiving" },
+      { name: "Inbound Processing",    href: "/inbound-processing",  icon: PackageOpen,  module: "Inbound Processing" },
+    ],
+  },
+  {
+    label: "Production",
+    items: [
+      { name: "Recipes",               href: "/recipes",               icon: ClipboardList,  module: "Resources & Suppliers", adminOnly: true },
+      { name: "Production Operations", href: "/production-operations", icon: Factory,        module: "Production Operations" },
+      { name: "Kitchen Operations",    href: "/kitchen-operations",    icon: ChefHat,        module: "Kitchen Operations" },
+      { name: "Quality Control",       href: "/quality-control",       icon: ClipboardCheck, module: "Quality Control" },
     ],
   },
   {
     label: "Inventory",
     items: [
       { name: "Raw Materials",     href: "/inventory/raw-materials",     icon: Package,           module: "Inventory" },
-      { name: "Tools",             href: "/inventory/tools",             icon: Wrench,            module: "Inventory" },
       { name: "Finished Products", href: "/inventory/finished-products", icon: PackageCheck,      module: "Inventory" },
+      { name: "Tools",             href: "/inventory/tools",             icon: Wrench,            module: "Inventory" },
       { name: "Stock Write-Off",   href: "/inventory/write-off",         icon: SlidersHorizontal, module: "Inventory", writeOffOnly: true },
     ],
   },
   {
-    label: "Operations",
+    label: "Distribution",
     items: [
-      { name: "Goods Receiving",      href: "/goods-receiving",     icon: PackageCheck, module: "Goods Receiving" },
-      { name: "Inbound Processing",   href: "/inbound-processing",  icon: PackageOpen, module: "Inbound Processing" },
-      { name: "Production Operations", href: "/production-operations", icon: Factory, module: "Production Operations" },
-      { name: "Kitchen Operations",   href: "/kitchen-operations",  icon: ChefHat, module: "Kitchen Operations" },
-      { name: "Quality Control",      href: "/quality-control",     icon: ClipboardCheck, module: "Quality Control" },
-      { name: "Stock Transfer",       href: "/stock-transfer",      icon: Truck, module: "Stock Transfer" },
-      { name: "Branch Requests",      href: "/branch-requests",     icon: ArrowLeftRight, module: "Stock Transfer" },
+      { name: "Branch Requests", href: "/branch-requests", icon: ArrowLeftRight, module: "Stock Transfer" },
+      { name: "Stock Transfer",  href: "/stock-transfer",  icon: Truck,          module: "Stock Transfer" },
     ],
   },
 ];
