@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { modulesFor } from "@/lib/portal/access";
+import { accessFor, modulesFor } from "@/lib/portal/access";
 import type { PortalPort, Validation } from "@/lib/portal/client";
 import { moduleForPath, visibleNavGroups } from "@/components/shared/SidebarNav";
 
@@ -155,5 +155,39 @@ describe("Goods Receiving and Inbound Processing are separate Modules", () => {
     expect(names(visibleNavGroups(["Dashboard", "Goods Receiving"]))).toEqual(["Dashboard", "Goods Receiving"]);
     expect(names(visibleNavGroups(["Dashboard", "Inbound Processing"]))).toEqual(["Dashboard", "Inbound Processing"]);
     expect(names(visibleNavGroups(["Goods Receiving", "Inbound Processing"]))).toEqual(["Goods Receiving", "Inbound Processing"]);
+  });
+});
+
+describe("interim Inbound Processing grant until the Portal has the checkbox", () => {
+  const imsManager = { id: "vm", name: "Vince Neil Madeja", username: "2026-VM-007", email: "ims@example.test" };
+  const qa = { id: "qa", name: "Quality Assurance", username: "2026-JP-008", email: "qa@example.test" };
+  const as = (who: typeof staff, held: string[]): PortalPort => ({
+    exchange: async () => ({ ok: false, reason: "rejected" }),
+    validate: async (_handle, module): Promise<Validation> =>
+      held.includes(module) ? { decision: "allowed", staff: who } : { decision: "denied" },
+  });
+
+  it("gives the IMS Manager Inbound Processing even though the Portal does not list it", async () => {
+    const result = await modulesFor("handle", { portal: as(imsManager, ["Inventory", "Stock Transfer"]) });
+    expect(result.decision === "allowed" && result.modules).toContain("Inbound Processing");
+    expect((await accessFor("handle", { portal: as(imsManager, ["Inventory"]) }).check("Inbound Processing")).decision).toBe("allowed");
+  });
+
+  it("does not give it to QA or other Staff", async () => {
+    const result = await modulesFor("handle", { portal: as(qa, ["Goods Receiving"]) });
+    expect(result.decision === "allowed" && result.modules).not.toContain("Inbound Processing");
+    expect((await accessFor("handle", { portal: as(qa, ["Goods Receiving"]) }).check("Inbound Processing")).decision).toBe("denied");
+    expect((await accessFor("handle", { portal: as(staff, ["Inventory"]) }).check("Inbound Processing")).decision).toBe("denied");
+  });
+
+  it("never revives a revoked session or an IMS Manager with no Module at all", async () => {
+    expect((await accessFor("handle", { portal: as(imsManager, []) }).check("Inbound Processing")).decision).toBe("denied");
+    const expired: PortalPort = { ...as(imsManager, []), validate: async () => ({ decision: "invalid" }) };
+    expect((await accessFor("handle", { portal: expired }).check("Inbound Processing")).decision).toBe("invalid");
+  });
+
+  it("does not hand out Goods Receiving to the IMS Manager", async () => {
+    const result = await modulesFor("handle", { portal: as(imsManager, ["Inventory"]) });
+    expect(result.decision === "allowed" && result.modules).not.toContain("Goods Receiving");
   });
 });

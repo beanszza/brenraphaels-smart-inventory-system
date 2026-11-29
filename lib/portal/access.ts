@@ -5,6 +5,16 @@ import {
   type Validation,
 } from "./client";
 import { MODULES, type Module } from "./config";
+import { isAdminStaff, isImsManager } from "@/lib/auth-roles";
+
+/**
+ * Interim grants for Modules the Portal cannot assign yet. The Portal's IMS checkbox list does not
+ * have "Inbound Processing" so far; until it does, the IMS Manager and Admin hold it by role.
+ * Once the Portal allows the Module itself, its answer is used and this only adds, never removes.
+ */
+const INTERIM_GRANTS: Partial<Record<Module, (staff: Staff) => boolean>> = {
+  "Inbound Processing": (staff) => isImsManager(staff) || isAdminStaff(staff),
+};
 
 /** A new checker per request; no session or grant is cached between requests. */
 export function accessFor(
@@ -14,7 +24,14 @@ export function accessFor(
   async function check(module: Module): Promise<Validation> {
     if (!handle) return { decision: "invalid" };
     try {
-      if (module !== "Dashboard") return await portal.validate(handle, module);
+      if (module !== "Dashboard") {
+        const result = await portal.validate(handle, module);
+        const interim = INTERIM_GRANTS[module];
+        if (result.decision !== "denied" || !interim) return result;
+        // Identity comes only from the Portal confirming another Module this Staff member holds.
+        const any = await check("Dashboard");
+        return any.decision === "allowed" && interim(any.staff) ? any : result;
+      }
       const results = await Promise.all(
         MODULES.map((name) => portal.validate(handle, name)),
       );
@@ -54,8 +71,9 @@ export async function modulesFor(
   // Revocation or an outage always denies, even if a concurrent answer allowed a Module.
   if (results.some((r) => r.decision === "invalid")) return { decision: "invalid" };
   if (results.some((r) => r.decision === "unavailable")) return { decision: "unavailable" };
-  const held = owned.filter((_, i) => results[i].decision === "allowed");
   const first = results.find((r) => r.decision === "allowed");
   if (!first || first.decision !== "allowed") return { decision: "denied" };
+  const held = owned.filter((name, i) =>
+    results[i].decision === "allowed" || (INTERIM_GRANTS[name]?.(first.staff) ?? false));
   return { decision: "allowed", staff: first.staff, modules: ["Dashboard", ...held] };
 }
