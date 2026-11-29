@@ -4,17 +4,17 @@ import type { ReactNode } from "react";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { ReceivingFullPageProvider } from "@/components/receiving/ReceivingFullPageContext";
 
-export type InboundTab = "discrepancies" | "stockin" | "rtv" | "loss";
-export const INBOUND_TABS = ["discrepancies", "stockin", "rtv", "loss"] as const satisfies readonly InboundTab[];
+export type InboundTab = "stockin" | "discrepancies" | "rtv" | "loss";
+export const INBOUND_TABS = ["stockin", "discrepancies", "rtv", "loss"] as const satisfies readonly InboundTab[];
 
 const tabs = [
-  ["discrepancies", "Discrepancies"],
   ["stockin", "Stock in"],
+  ["discrepancies", "Discrepancies"],
   ["rtv", "Supplier returns"],
   ["loss", "Loss / Disposal"],
 ] as const;
 
-/** Inbound Processing: everything after a GRN passes QA — discrepancies, stock-in, supplier returns and losses. */
+/** Inbound Processing: everything after a GRN passes QA — stock-in, discrepancies, supplier returns and losses. */
 export default function ViewInboundProcessing({
   activeTab,
   isAdmin = false,

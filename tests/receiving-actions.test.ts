@@ -31,7 +31,7 @@ vi.mock("next/headers", () => ({
 }));
 vi.mock("next/navigation", () => ({ redirect: (url: string) => { throw new Error(`Redirect: ${url}`); } }));
 vi.mock("@/components/pages/ViewGoodsReceiving", () => ({ default: () => null }));
-vi.mock("@/components/pages/ViewInboundProcessing", () => ({ default: () => null, INBOUND_TABS: ["discrepancies", "stockin", "rtv", "loss"] }));
+vi.mock("@/components/pages/ViewInboundProcessing", () => ({ default: () => null, INBOUND_TABS: ["stockin", "discrepancies", "rtv", "loss"] }));
 vi.mock("@/lib/gateway/audit", () => ({
   WRITE_TIMEOUT_MS: 3000,
   gatewayPort: { writeAudit: async (event: AuditEventInput) => {
