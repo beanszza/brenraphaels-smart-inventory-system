@@ -452,7 +452,7 @@ describe("Stock Write-Off Lifecycle & Role Enforcement", () => {
     });
   });
 
-  it("renders STOCK WRITE-OFF tab for IMS Manager and Admin, and hides it for Head Cook", () => {
+  it("does not render the STOCK WRITE-OFF button in ViewInventory for any role", () => {
     const renderFor = (staff: Staff) =>
       renderToStaticMarkup(
         <StaffProvider staff={staff}>
@@ -467,8 +467,8 @@ describe("Stock Write-Off Lifecycle & Role Enforcement", () => {
         </StaffProvider>
       );
 
-    expect(renderFor(imsManagerStaff)).toContain("STOCK WRITE-OFF");
-    expect(renderFor(adminStaff)).toContain("STOCK WRITE-OFF");
+    expect(renderFor(imsManagerStaff)).not.toContain("STOCK WRITE-OFF");
+    expect(renderFor(adminStaff)).not.toContain("STOCK WRITE-OFF");
     expect(renderFor(headCookStaff)).not.toContain("STOCK WRITE-OFF");
   });
 });

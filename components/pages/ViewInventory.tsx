@@ -2,7 +2,7 @@
 
 import React, { useState, useMemo, useEffect } from "react";
 import Link from "next/link";
-import { History, SlidersHorizontal } from "lucide-react";
+import { History } from "lucide-react";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
 import Pagination from "@/components/Pagination";
@@ -22,7 +22,7 @@ import {
 } from "@/components/ui/select";
 import { CreatePRModal } from "@/components/orders-procurement/pr/CreatePRForm";
 import { PurchaseRequisition } from "@/components/orders-procurement/types";
-import { useIsAdmin, useIsHeadCook, useIsImsManager } from "@/context/StaffContext";
+import { useIsAdmin, useIsHeadCook } from "@/context/StaffContext";
 import { StockWriteOffTab } from "@/components/inventory/write-off/StockWriteOffTab";
 import type { StockWriteOffDto } from "@/components/inventory/write-off/types";
 import LiveStock from "@/components/inventory/LiveStock";
@@ -98,16 +98,9 @@ export default function ViewInventory({
   const router = useRouter();
   const isAdmin = useIsAdmin();
   const isHeadCook = useIsHeadCook();
-  const isImsManager = useIsImsManager();
   const canPerformActions = !isAdmin && !isHeadCook;
-  const canAccessWriteOff = isAdmin || isImsManager;
   const allInventories = initialInventories;
   const lots = initialLots;
-
-  const pendingRequestsCount = useMemo(
-    () => (initialWriteOffs || []).filter((s) => s.status === "Pending Approval").length,
-    [initialWriteOffs]
-  );
 
   // Filter items scoped to this section
   const sectionInventories = useMemo(() => {
@@ -482,31 +475,12 @@ export default function ViewInventory({
           }}
         />
 
-        {canAccessWriteOff && (
-          <Button
-            asChild
-            variant="outline"
-            size="sm"
-            className="sm:ml-auto h-9 rounded-control border border-border bg-surface px-3.5 py-2 type-label-button text-ink hover:bg-subtle shadow-none cursor-pointer"
-          >
-            <Link href="/inventory/write-off">
-              <SlidersHorizontal className="w-4 h-4 mr-1.5" />
-              STOCK WRITE-OFF
-              {pendingRequestsCount > 0 && (
-                <span className="ml-1.5 px-1.5 py-0.5 rounded-pill type-caption font-semibold bg-status-purple-bg text-primary tabular-nums">
-                  {pendingRequestsCount}
-                </span>
-              )}
-            </Link>
-          </Button>
-        )}
-
         {isAdmin && (
           <Button
             asChild
             variant="outline"
             size="sm"
-            className={`${canAccessWriteOff ? "" : "sm:ml-auto"} h-9 rounded-control border border-border bg-surface px-3.5 py-2 type-label-button text-ink hover:bg-subtle shadow-none cursor-pointer`}
+            className="sm:ml-auto h-9 rounded-control border border-border bg-surface px-3.5 py-2 type-label-button text-ink hover:bg-subtle shadow-none cursor-pointer"
           >
             <Link href="/inventory/logs">
               <History className="w-4 h-4 mr-1.5" />
