@@ -292,24 +292,6 @@ function GrnDetailsBody({
               </div>
             )}
 
-            {(grn.status === "QaCompleted" ||
-              grn.status === "PartiallyPutAway" ||
-              grn.status === "FullyPutAway") && (
-              <div className="rounded-inner border border-border bg-surface px-4 py-3.5 flex items-center gap-3">
-                <span className="w-2 h-2 rounded-pill bg-success shrink-0" />
-                <div>
-                  <div className="type-body-secondary font-semibold text-ink">
-                    Quality Assurance Completed
-                  </div>
-                  <div className="type-caption text-ink-muted mt-0.5">
-                    {grn.status === "FullyPutAway"
-                      ? "All accepted items from this Goods Receipt Note have been stocked into inventory."
-                      : "Accepted items from this Goods Receipt Note are ready for Stock-In."}
-                  </div>
-                </div>
-              </div>
-            )}
-
             {grn.status === "Rejected" && (
               <div className="rounded-inner border border-notice-danger-border bg-notice-danger-bg px-4 py-3.5 flex items-center gap-3 text-notice-danger-text">
                 <span className="w-2 h-2 rounded-pill bg-destructive shrink-0" />
