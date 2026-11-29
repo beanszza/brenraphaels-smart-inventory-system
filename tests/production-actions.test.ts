@@ -264,8 +264,9 @@ it("refuses a second inventory commit", async () => {
 it.each([NaN, Infinity, -1])("rejects invalid quantities %s before writing", async quantity => {
   await expect(production.createProductionRequest({ productId: 1, recipeId: 1, quantity })).rejects.toThrow(); expect(fake.committed).toHaveLength(0);
 });
-it("does not store an unconfirmed proof or local upload path", async () => {
-  await expect(production.packageBatch(1, { finalQuantity: 10, expiryDate: "2027-01-01", proofImageUrl: "/uploads/proof.jpg" })).rejects.toThrow();
+it.each(["/uploads/proof.jpg", "data:image/png;base64,iVBORw0KGgo=", "https://example.com/proof.jpg"])("does not store %s as a packaging or rejection proof", async (proofImageUrl) => {
+  await expect(production.packageBatch(1, { finalQuantity: 10, expiryDate: "2027-01-01", proofImageUrl })).rejects.toThrow();
+  await expect(production.rejectBatch(1, { reason: "Burnt", proofImageUrl })).rejects.toThrow();
   expect(fake.committed).toHaveLength(0);
 });
 for (const kind of ["batch", "product"] as const) {

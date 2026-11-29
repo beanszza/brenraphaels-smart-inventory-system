@@ -34,7 +34,8 @@ export async function rejectBatch(idInput: string | number, body: any = {}) {
         if (!batch) {
             return refuse("Batch not found.");
         }
-        const isValidImageRef = !proofImageUrl || isFileId(proofImageUrl) || proofImageUrl.startsWith("data:image/") || proofImageUrl.startsWith("http://") || proofImageUrl.startsWith("https://");
+        // Photos live in file storage only, so a given photo must be this batch's confirmed file id.
+        const isValidImageRef = !proofImageUrl || isFileId(proofImageUrl);
         if (!isValidImageRef || (proofImageUrl && proofImageUrl !== batch.ImageUrl))
             refuse("Upload and confirm a rejection photo for this batch first.");
         if (["Completed", "Stocked In", "Cancelled"].includes(batch.Status))

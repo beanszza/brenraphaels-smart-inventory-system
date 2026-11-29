@@ -507,8 +507,7 @@ function CreateDeliveryBody({
           ? new Date(`${plannedDispatchDate}T12:00:00Z`).toISOString()
           : new Date().toISOString(),
         expectedArrivalDate: null,
-        scheduledAttachmentBase64: uploadedFileId,
-        attachmentUrl: uploadedFileId,
+        scheduledAttachmentFileId: uploadedFileId,
         carrier: null,
         driverName: null,
         vehiclePlateNumber: null,

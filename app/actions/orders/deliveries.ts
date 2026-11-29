@@ -11,9 +11,20 @@ import type { DeliveryInput, DeliveryUpdateInput } from "@/lib/orders/inputs";
 import { fail, mutate, read } from "@/lib/orders/mutate";
 import { queryDeliveries, queryDelivery } from "@/lib/orders/queries";
 import { isDeliveryInFlight, syncRequisitionLifecycleByPoId } from "@/lib/orders/requisition-lifecycle";
+import { DELIVERY_ARRIVAL_PROOF, DELIVERY_SCHEDULED_PROOF, FileError, linkSavedFile, requireFileRef } from "@/lib/files";
+import { filesGateway } from "@/lib/gateway/files";
 
 const MODULE = "Orders & Procurement";
 const IN_FLIGHT = ["Scheduled", "Arrived"];
+
+/** The proof's file id, or the refusal when the browser sent anything else (such as base64). */
+function proofRef(value: unknown): { id: string | null } | { refused: string } {
+  try {
+    return { id: requireFileRef(value) };
+  } catch (error) {
+    return { refused: error instanceof FileError ? error.message : "Invalid attachment." };
+  }
+}
 
 const target = (d: { DeliveryId: number; DeliveryNumber: string }) => ({ type: "delivery", id: d.DeliveryId, name: d.DeliveryNumber });
 const change = (staff: { name: string }, d: { DeliveryNumber: string }, what: string): Pick<AuditAction, "description"> => ({
@@ -102,6 +113,9 @@ export async function createDelivery(body: DeliveryInput) {
   const staff = await requireModule(MODULE);
   return mutate(staff, async (tx) => {
     if (!body.items || body.items.length === 0) return fail("A delivery must contain at least one item.");
+    const proof = proofRef(body.scheduledAttachmentFileId);
+    if ("refused" in proof) return fail(proof.refused);
+    const scheduledProof = proof.id;
 
     const po = await tx.purchaseOrders.findUnique({
       where: { PoId: body.poId ?? 0 },
@@ -164,7 +178,6 @@ export async function createDelivery(body: DeliveryInput) {
       create: { DocType: "Delivery", Year: year, LastNumber: 1 },
     });
 
-    const scheduledProof = body.scheduledAttachmentBase64?.trim() || body.attachmentUrl?.trim();
     const delivery = await tx.deliveries.create({
       data: {
         DeliveryNumber: `DLV-${year}-${String(seq.LastNumber).padStart(4, "0")}`,
@@ -209,6 +222,7 @@ export async function createDelivery(body: DeliveryInput) {
         },
       }),
       audit: { module: MODULE, action: "record.created", target: target(delivery), ...change(staff, delivery, "scheduled") },
+      after: () => linkSavedFile(filesGateway, staff, DELIVERY_SCHEDULED_PROOF, delivery.DeliveryId, scheduledProof),
     };
   }, { module: "Orders & Procurement", action: "record.updated", target: { type: "operation", id: "createDelivery", name: "createDelivery" }, description: "Validation refused for createDelivery", version: auditVersion([body]) });
 }
@@ -249,7 +263,9 @@ export async function arriveDelivery(idInput: string | number, body: DeliveryUpd
       return fail(`Only Scheduled deliveries can be marked as arrived. Current status: ${delivery.Status}.`);
     }
 
-    const arrivalProof = body.arrivalAttachmentBase64?.trim() || body.attachmentUrl?.trim();
+    const proof = proofRef(body.arrivalAttachmentFileId);
+    if ("refused" in proof) return fail(proof.refused);
+    const arrivalProof = proof.id;
     const updated = await tx.deliveries.update({
       where: { DeliveryId: id },
       data: {
@@ -264,6 +280,7 @@ export async function arriveDelivery(idInput: string | number, body: DeliveryUpd
     return {
       result: resourceResult({ success: true, message: "Delivery marked as arrived.", data: updated }),
       audit: { module: MODULE, action: "delivery.received", target: target(updated), ...change(staff, updated, "marked as arrived") },
+      after: () => linkSavedFile(filesGateway, staff, DELIVERY_ARRIVAL_PROOF, updated.DeliveryId, arrivalProof),
     };
   }, { module: "Orders & Procurement", action: "delivery.received", target: { type: "operation", id: String(idInput), name: "arriveDelivery" }, description: "Validation refused for arriveDelivery", version: auditVersion([idInput, body]) });
 }

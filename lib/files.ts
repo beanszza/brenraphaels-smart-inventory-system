@@ -27,6 +27,42 @@ const RETENTION = "permanent";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isFileId = (ref: string) => UUID.test(ref);
 
+/**
+ * The only value a record may store for a file: a file-storage id, or nothing.
+ * Refuses inline data (base64), URLs and paths, so file bytes never land in the IMS database.
+ */
+export function requireFileRef(ref: unknown): string | null {
+  if (ref === null || ref === undefined) return null;
+  const value = typeof ref === "string" ? ref.trim() : "";
+  if (typeof ref === "string" && !value) return null;
+  if (!isFileId(value)) throw new FileError("Upload the file to file storage first; only its file id can be saved.", 400);
+  return value;
+}
+
+/** Record links for files that are uploaded before their record exists. */
+export const DELIVERY_SCHEDULED_PROOF = { entityType: "delivery", role: "scheduled proof" } as const;
+export const DELIVERY_ARRIVAL_PROOF = { entityType: "delivery", role: "arrival proof" } as const;
+export const TRANSFER_BOOKING_PROOF = { entityType: "stock-transfer", role: "booking proof" } as const;
+
+/**
+ * Labels an already-confirmed file with the record that now holds it. Best effort: the record is
+ * saved either way, and a missing link only affects file storage's per-record listing.
+ */
+export async function linkSavedFile(
+  port: FilesPort,
+  staff: Staff,
+  target: Pick<FileTarget, "entityType" | "role">,
+  recordId: number,
+  fileId: string | null,
+): Promise<void> {
+  if (!fileId) return;
+  try {
+    await port.addLink(fileId, recordLink(target, recordId), staff.id);
+  } catch (error) {
+    console.error("File could not be linked to its record", error);
+  }
+}
+
 export type UploadInput = { kind: FileKind; filename: string; contentType: string; size: number };
 
 /** Visibility and retention come from the kind; the client only describes the bytes. */

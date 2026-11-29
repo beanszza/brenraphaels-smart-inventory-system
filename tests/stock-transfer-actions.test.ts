@@ -167,6 +167,20 @@ for (const test of mutations) {
     expect(fake.committed).toHaveLength(0); expect(fake.written).toHaveLength(0); expect(fake.sent).toHaveLength(0);
   });
 }
+const PROOF = "3f2b8c1e-5a4d-4c6e-9b7a-1d2e3f4a5b6c";
+it("schedule saves the booking proof as its file-storage id", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  expect(await transfers.scheduleTransfer({ ...scheduleInput, notes: JSON.stringify({ attachmentFileId: PROOF, attachmentData: PROOF }), proofOfReceipt: PROOF })).toMatchObject({ success: true });
+  expect(fake.committed).toContainEqual(expect.objectContaining({ model: "stockTransfers", data: expect.objectContaining({ ProofOfReceipt: PROOF }) }));
+});
+it.each([
+  ["proofOfReceipt", { proofOfReceipt: "data:image/png;base64,iVBORw0KGgo=" }],
+  ["notes attachmentData", { notes: JSON.stringify({ attachmentData: "data:image/png;base64,iVBORw0KGgo=" }) }],
+  ["a URL", { proofOfReceipt: "https://example.com/proof.jpg" }],
+])("schedule refuses %s that is not a file id, saving nothing", async (_, extra) => {
+  expect(await transfers.scheduleTransfer({ ...scheduleInput, ...extra })).toMatchObject({ success: false });
+  expect(fake.committed).toHaveLength(0);
+});
 const actions = import.meta.glob("../app/actions/stock-transfer/*.ts");
 for (const [path, load] of Object.entries(actions)) {
   const exports = await load() as Record<string, (...args: unknown[]) => Promise<unknown>>;

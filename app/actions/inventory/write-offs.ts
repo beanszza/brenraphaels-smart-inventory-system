@@ -978,8 +978,8 @@ export async function removeWriteOffFromInventory(idInput: string | number) {
 
 /**
  * Uploads an optional supporting evidence photo for a StockWriteOffItems record.
- * Uses the central files gateway when reachable; if the gateway is not yet available in local/dev,
- * falls back to storing a compact data URL so the photo can still be previewed.
+ * The bytes go only to file storage; the row keeps the file id. If file storage cannot be reached,
+ * nothing is saved and the user is asked to retry.
  */
 export async function uploadWriteOffPhotoDirect(writeOffItemIdInput: number, formData: FormData) {
   const staff = await requireModule(MODULE);
@@ -1082,19 +1082,7 @@ export async function uploadWriteOffPhotoDirect(writeOffItemIdInput: number, for
       data: { photoId: createdPhoto.PhotoId, fileId: address.id, fileName: filename },
     });
   } catch (error) {
-    // If the external file storage microservice is not yet online, store data URL when <= 2MB so user evidence isn't lost
-    if (file.size <= 2 * 1024 * 1024) {
-      const dataUrl = `data:${contentType};base64,${buffer.toString("base64")}`;
-      await prisma.stockWriteOffPhotos.update({
-        where: { PhotoId: createdPhoto.PhotoId },
-        data: { FileId: dataUrl },
-      });
-      return resourceResult({
-        success: true,
-        data: { photoId: createdPhoto.PhotoId, fileId: dataUrl, fileName: filename },
-      });
-    }
-
+    // Photos live only in file storage: on failure drop the placeholder row so the user can retry.
     await prisma.stockWriteOffPhotos.delete({ where: { PhotoId: createdPhoto.PhotoId } }).catch(() => {});
     console.warn("Write-off photo upload failed:", error);
     return resourceResult({

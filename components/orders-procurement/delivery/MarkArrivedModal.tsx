@@ -135,8 +135,7 @@ function MarkArrivedBody({
       const payload = {
         actualArrivalDate: combinedDateTime,
         receivedBy: receiverAccountName,
-        arrivalAttachmentBase64: uploadedFileId,
-        attachmentUrl: uploadedFileId,
+        arrivalAttachmentFileId: uploadedFileId,
       };
 
       const res = await procurement.arriveDelivery(delivery.deliveryId, payload);

@@ -9,6 +9,23 @@ import { read, mutate, refuse, positiveId, validateInput, saved, safeIsoDate } f
 import { ensureUbeJamHavaneroStock } from "@/lib/inventory/seed-stock";
 import { resolveStaffName } from "@/lib/orders/dto";
 import { isAdminStaff } from "@/lib/auth-roles";
+import { FileError, linkSavedFile, requireFileRef, TRANSFER_BOOKING_PROOF } from "@/lib/files";
+import { filesGateway } from "@/lib/gateway/files";
+
+/** A transfer's proof is a file-storage id; base64, URLs and paths are refused. */
+function proofFileId(...candidates: unknown[]): string | null {
+  let found: string | null = null;
+  for (const value of candidates) {
+    let id: string | null;
+    try {
+      id = requireFileRef(value);
+    } catch (error) {
+      refuse(error instanceof FileError ? error.message : "Invalid attachment.");
+    }
+    found ??= id;
+  }
+  return found;
+}
 
 const TRANSFER_INCLUDE = {
   FinishedProducts: { include: { Items: true } },
@@ -191,6 +208,9 @@ export async function scheduleTransfer(body: any = {}) {
       }
     }
 
+    // Every copy of the proof must be a file id, including the one kept in the notes JSON.
+    const proofId = proofFileId(proofOfReceipt, parsedNotes?.attachmentFileId, parsedNotes?.attachmentData);
+
     const str = await tx.stockTransferRequests.findUnique({
       where: { RequestId: Number(requestId) },
       include: {
@@ -259,7 +279,7 @@ export async function scheduleTransfer(body: any = {}) {
         DriverName: driverName || null,
         VehiclePlate: vehiclePlate || null,
         CourierName: courierName || null,
-        ProofOfReceipt: proofOfReceipt || parsedNotes?.attachmentData || null,
+        ProofOfReceipt: proofId,
         Priority: str.Priority,
         Notes: notes || null,
         CreatedBy: staff.username,
@@ -283,7 +303,8 @@ export async function scheduleTransfer(body: any = {}) {
         success: true,
         message: "Stock transfer scheduled successfully.",
         data: mapTransfer(transfer),
-      })
+      }),
+      () => linkSavedFile(filesGateway, staff, TRANSFER_BOOKING_PROOF, transfer.TransferId, proofId),
     );
   }, { module: "Stock Transfer", action: "record.updated", target: { type: "operation", id: "scheduleTransfer", name: "scheduleTransfer" }, description: "Validation refused for scheduleTransfer", version: auditVersion([body]) });
 }

@@ -42,7 +42,8 @@ export async function packageBatch(idInput: string | number, body: any = {}) {
         if (!batch) {
             return refuse("Batch not found.");
         }
-        const isValidImageRef = isFileId(proofImageUrl) || proofImageUrl.startsWith("data:image/") || proofImageUrl.startsWith("http://") || proofImageUrl.startsWith("https://");
+        // Photos live in file storage only, so the batch must already hold this confirmed file id.
+        const isValidImageRef = isFileId(proofImageUrl);
         if (!isValidImageRef || proofImageUrl !== batch.ImageUrl)
             refuse("Upload and confirm a packaging photo for this batch first.");
         if (batch.FgLotId || ["For QA", "For Stock-in", "Stocked In", "Completed", "Cancelled"].includes(batch.Status))

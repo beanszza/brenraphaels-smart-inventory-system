@@ -40,7 +40,7 @@ export function BatchProofField({
 
       try {
         const fileId = await uploadProductionImage("batch", batchId, file);
-        onChange(fileId || dataUrl);
+        onChange(fileId);
       } catch (err) {
         setError(err instanceof Error ? err.message : "Upload failed. Please try again.");
         setPreviewUrl("");

@@ -48,8 +48,8 @@ export type DeliveryInput = {
   deliveryNoteNumber?: string | null;
   paymentType?: string | null;
   notes?: string | null;
-  attachmentUrl?: string | null;
-  scheduledAttachmentBase64?: string | null;
+  /** A file-storage id from uploadDeliveryAttachmentDirect; never file contents. */
+  scheduledAttachmentFileId?: string | null;
   items: { poItemId: number; declaredQuantity: number }[];
 };
 
@@ -65,8 +65,8 @@ export type DeliveryUpdateInput = {
   deliveryNoteNumber?: string | null;
   notes?: string | null;
   receivedBy?: string | null;
-  arrivalAttachmentBase64?: string | null;
-  attachmentUrl?: string | null;
+  /** A file-storage id from uploadDeliveryAttachmentDirect; never file contents. */
+  arrivalAttachmentFileId?: string | null;
 };
 
 export type MrpInput = { plannedBatches?: { recipeId: number; batchCount: number }[] };

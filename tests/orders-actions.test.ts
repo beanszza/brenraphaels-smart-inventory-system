@@ -248,6 +248,24 @@ it("records the session Username on a new requisition, order and delivery, whate
   expect(fake.created.deliveries.CreatedBy).toBe("2026-AB-001");
 });
 
+describe("delivery proofs are file-storage ids only", () => {
+  const FILE = "3f2b8c1e-5a4d-4c6e-9b7a-1d2e3f4a5b6c";
+
+  it("saves the uploaded file id on a new delivery", async () => {
+    fake.status = "Approved";
+    expect(await deliveries.createDelivery({ ...deliveryInput, scheduledAttachmentFileId: FILE })).toMatchObject({ success: true });
+    expect(fake.created.deliveries).toMatchObject({ ScheduledAttachment: FILE, AttachmentUrl: FILE });
+  });
+
+  it.each(["data:image/png;base64,iVBORw0KGgo=", "https://example.com/receipt.jpg"])("refuses %s on create and arrive", async (value) => {
+    fake.status = "Approved";
+    expect(await deliveries.createDelivery({ ...deliveryInput, scheduledAttachmentFileId: value })).toMatchObject({ success: false });
+    fake.status = "Scheduled";
+    expect(await deliveries.arriveDelivery(7, { arrivalAttachmentFileId: value })).toMatchObject({ success: false });
+    expect(fake.committed).toEqual([]);
+  });
+});
+
 describe("refusals", () => {
   it("writes no business data and audits validation refusals without notifying", async () => {
     expect(await requisitions.createRequisition({ items: [] })).toMatchObject({ success: false, message: "Requisition must contain at least one item." });
