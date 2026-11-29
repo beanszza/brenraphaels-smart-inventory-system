@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useMemo } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
-import { Package, Check, X, ChevronDown } from "lucide-react";
+import { X, ChevronDown } from "lucide-react";
 import { toast } from "sonner";
 import { actionResponse } from "@/lib/resources/action-response";
 import {
@@ -19,6 +19,7 @@ import {
   type VariantPackagingType,
 } from "@/lib/production/sku";
 import ActionConfirmModal from "@/components/shared/ActionConfirmModal";
+import { StatusBadge } from "@/components/shared/StatusBadge";
 import { FinishedProductItem } from "./types";
 
 const PACKAGING_TYPES: VariantPackagingType[] = ["Jar", "Container", "Pouch"];
@@ -276,7 +277,7 @@ export default function AddFinishedProductModal({
           onInteractOutside={(e) => {
             if (submitting) e.preventDefault();
           }}
-          className="fixed left-1/2 top-1/2 z-[100021] flex max-h-[88vh] w-[calc(100%-2rem)] max-w-[600px] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-modal border border-border bg-surface shadow-modal outline-none animate-in fade-in zoom-in-95 duration-150"
+          className="fixed left-1/2 top-1/2 z-[100021] flex max-h-[88vh] w-[calc(100%-2rem)] max-w-[560px] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-modal border border-border bg-surface shadow-modal outline-none animate-in fade-in zoom-in-95 duration-150"
         >
           <Dialog.Title className="sr-only">
             {isEditing ? "Edit finished product" : "New finished product"}
@@ -285,13 +286,18 @@ export default function AddFinishedProductModal({
           {/* ── Sticky Header ── */}
           <div className="flex items-start justify-between gap-3 border-b border-topbar bg-surface px-6 pt-5 pb-4 shrink-0">
             <div className="min-w-0">
-              <h2 className="type-modal-title text-ink">
-                {isEditing ? "Edit finished product" : "New finished product"}
-              </h2>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="type-modal-title text-ink">
+                  {isEditing ? "Edit finished product" : "New finished product"}
+                </h2>
+                {isEditing && (
+                  <StatusBadge status={isActive ? "Active" : "Inactive"} />
+                )}
+              </div>
               <p className="mt-0.5 type-body-secondary text-ink-muted">
                 {isEditing
-                  ? "Changes apply only to this product and size."
-                  : "Add one product with its size and packaging. Add another size as its own product with the same name."}
+                  ? "Changes apply only to this product variant. Other sizes stay unchanged."
+                  : "Add one product with its packaging, content size, and stock limits."}
               </p>
             </div>
             <button
@@ -308,42 +314,41 @@ export default function AddFinishedProductModal({
 
           {/* ── Form with Scrollable Body + Sticky Footer ── */}
           <form onSubmit={handlePromptSubmit} className="flex min-h-0 flex-1 flex-col">
-            <div className="flex-1 overflow-y-auto custom-scrollbar px-6 py-5 space-y-[18px]">
+            <div className="flex-1 overflow-y-auto custom-scrollbar px-6 py-5 space-y-[18px] bg-surface">
               {/* Product Name (+ Status in Edit mode) */}
-              <div className={isEditing ? "grid grid-cols-1 sm:grid-cols-2 gap-3.5" : ""}>
-                <div>
+              <div className={isEditing ? "flex flex-col sm:flex-row gap-3.5" : ""}>
+                <div className="min-w-0 flex-1">
                   <label htmlFor="finished-product-name" className="mb-1.5 block type-label-field text-ink-strong">
                     Product name <span className="text-destructive">*</span>
                   </label>
-                  <div className="relative">
-                    <Package className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" />
-                    <input
-                      id="finished-product-name"
-                      type="text"
-                      list="finished-product-name-suggestions"
-                      autoComplete="off"
-                      placeholder="e.g. Ube Tidbits"
-                      value={productName}
-                      onChange={(e) => {
-                        setProductName(e.target.value);
-                        setExistingSku(undefined);
-                      }}
-                      className="h-10 w-full rounded-control border border-input focus:border-primary bg-surface pl-9 pr-3 type-body text-ink placeholder:text-ink-disabled focus:outline-none focus:ring-2 focus:ring-focus/30 transition-colors"
-                      required
-                    />
-                    <datalist id="finished-product-name-suggestions">
-                      {nameSuggestions.map((name) => (
-                        <option key={name} value={name} />
-                      ))}
-                    </datalist>
-                  </div>
-                  <p className="mt-1.5 type-caption text-ink-muted">
-                    Pick an existing name to add another size of that product.
-                  </p>
+                  <input
+                    id="finished-product-name"
+                    type="text"
+                    list="finished-product-name-suggestions"
+                    autoComplete="off"
+                    placeholder="e.g. Ube Tidbits"
+                    value={productName}
+                    onChange={(e) => {
+                      setProductName(e.target.value);
+                      setExistingSku(undefined);
+                    }}
+                    className="h-10 w-full rounded-control border border-input bg-surface px-3 type-body text-ink placeholder:text-ink-disabled focus:border-primary focus:outline-none focus:ring-2 focus:ring-focus/30 transition-colors"
+                    required
+                  />
+                  <datalist id="finished-product-name-suggestions">
+                    {nameSuggestions.map((name) => (
+                      <option key={name} value={name} />
+                    ))}
+                  </datalist>
+                  {!isEditing && (
+                    <p className="mt-1.5 type-caption text-ink-muted">
+                      Pick an existing name to add another size of that product.
+                    </p>
+                  )}
                 </div>
 
                 {isEditing && (
-                  <div>
+                  <div className="w-full sm:w-[160px] shrink-0">
                     <label className="mb-1.5 block type-label-field text-ink-strong">Status</label>
                     <div className="relative">
                       <select
@@ -377,31 +382,38 @@ export default function AddFinishedProductModal({
 
               <div className="border-t border-divider" />
 
-              {/* Size & packaging */}
-              <div className="space-y-3.5">
+              {/* Packaging & stock */}
+              <div className="space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <h3 className="type-subsection text-ink">Size &amp; packaging</h3>
-                    <p className="mt-0.5 type-caption text-ink-muted truncate">{displayLabel}</p>
-                  </div>
-                  {isEditing && (
+                  <h3 className="type-subsection text-ink">Packaging &amp; stock</h3>
+                  {isEditing ? (
                     <span
-                      className={`rounded-pill px-2.5 py-0.5 type-badge ${(editingItem?.currentStock ?? 0) > 0
-                        ? "bg-status-green-bg text-status-green-fg"
-                        : "bg-status-gray-bg text-status-gray-fg"
-                        }`}
+                      className={`type-caption font-medium tabular-nums ${
+                        (editingItem?.currentStock ?? 0) > 0
+                          ? "text-status-green-fg"
+                          : "text-ink-muted"
+                      }`}
                     >
-                      {editingItem?.currentStock ?? 0} in stock
+                      {editingItem?.currentStock ?? 0}{" "}
+                      {(editingItem?.currentStock ?? 0) === 1 ? "unit" : "units"} currently in stock
+                    </span>
+                  ) : (
+                    <span className="type-caption font-medium text-ink-muted truncate max-w-[280px]">
+                      {displayLabel}
                     </span>
                   )}
                 </div>
 
-                {/* Packaging Type — selectable pill chips */}
+                {/* Packaging Type — clean 3-option segmented control */}
                 <div>
                   <label className="mb-1.5 block type-label-field text-ink-strong">
                     Packaging type <span className="text-destructive">*</span>
                   </label>
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div
+                    role="group"
+                    aria-label="Packaging type"
+                    className="grid grid-cols-3 gap-[3px] rounded-[9px] bg-subtle p-[3px]"
+                  >
                     {PACKAGING_TYPES.map((pkg) => {
                       const selected = packagingType === pkg;
                       return (
@@ -413,12 +425,12 @@ export default function AddFinishedProductModal({
                             setExistingSku(undefined);
                           }}
                           aria-pressed={selected}
-                          className={`inline-flex items-center gap-1.5 rounded-pill border px-3 py-1.5 type-label-button-sm transition-colors cursor-pointer ${selected
-                            ? "border-border-selected bg-tint-selected text-primary"
-                            : "border-input bg-surface text-ink-strong hover:bg-subtle"
-                            }`}
+                          className={`flex h-[34px] items-center justify-center rounded-[7px] type-label-button-sm transition-all cursor-pointer ${
+                            selected
+                              ? "bg-surface text-primary font-semibold border border-input shadow-xs"
+                              : "border border-transparent text-ink-secondary hover:text-ink"
+                          }`}
                         >
-                          {selected && <Check className="h-3.5 w-3.5 stroke-[2.4]" />}
                           {pkg}
                         </button>
                       );
@@ -426,13 +438,13 @@ export default function AddFinishedProductModal({
                   </div>
                 </div>
 
-                {/* Content Size + UOM + SKU (auto) */}
+                {/* Content Size + UOM (unified joined input) & SKU (read-only) */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                   <div>
                     <label className="mb-1.5 block type-label-field text-ink-strong">
-                      Content size &amp; UOM <span className="text-destructive">*</span>
+                      Content size <span className="text-destructive">*</span>
                     </label>
-                    <div className="flex gap-2">
+                    <div className="flex h-10 w-full overflow-hidden rounded-control border border-input bg-surface focus-within:border-primary focus-within:ring-2 focus-within:ring-focus/30 transition-colors">
                       <input
                         type="number"
                         min="1"
@@ -444,10 +456,11 @@ export default function AddFinishedProductModal({
                           setContentSize(e.target.value);
                           setExistingSku(undefined);
                         }}
-                        className="h-10 min-w-0 flex-1 rounded-control border border-input bg-surface px-3 type-body text-ink tabular-nums placeholder:text-ink-disabled focus:border-primary focus:outline-none focus:ring-2 focus:ring-focus/30 transition-colors"
+                        className="h-full min-w-0 flex-1 bg-transparent px-3 type-body text-ink tabular-nums placeholder:text-ink-disabled focus:outline-none"
                         required
                       />
-                      <div className="relative shrink-0">
+                      <div className="w-px shrink-0 bg-input" />
+                      <div className="relative shrink-0 bg-page">
                         <select
                           aria-label="UOM"
                           value={contentUom}
@@ -455,7 +468,7 @@ export default function AddFinishedProductModal({
                             setContentUom(e.target.value as VariantContentUom);
                             setExistingSku(undefined);
                           }}
-                          className="h-10 appearance-none rounded-control border border-input bg-surface pl-3 pr-8 type-body font-medium text-ink focus:border-primary focus:outline-none focus:ring-2 focus:ring-focus/30 transition-colors cursor-pointer"
+                          className="h-full appearance-none bg-transparent pl-2.5 pr-7 type-body-secondary font-medium text-ink-strong focus:outline-none cursor-pointer"
                         >
                           <option value="G">Grams (g)</option>
                           <option value="KG">Kilograms (kg)</option>
@@ -463,7 +476,7 @@ export default function AddFinishedProductModal({
                           <option value="L">Liters (L)</option>
                           <option value="OZ">Ounces (oz)</option>
                         </select>
-                        <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-muted" />
+                        <ChevronDown className="pointer-events-none absolute right-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-muted" />
                       </div>
                     </div>
                   </div>
@@ -476,7 +489,7 @@ export default function AddFinishedProductModal({
                       value={previewSku}
                       readOnly
                       disabled
-                      className="h-10 w-full rounded-control border border-input bg-subtle/60 px-3 type-body text-ink-muted tabular-nums cursor-not-allowed"
+                      className="h-10 w-full rounded-control border border-input bg-page px-3 type-body font-medium text-ink-secondary tabular-nums cursor-not-allowed"
                     />
                   </div>
                 </div>
