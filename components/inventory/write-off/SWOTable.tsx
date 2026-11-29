@@ -268,12 +268,16 @@ export function SWOTable({
                             <MoreHorizontal size={18} />
                           </button>
                         </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end" className="w-56">
+                        <DropdownMenuContent
+                          align="end"
+                          sideOffset={6}
+                          className="w-max min-w-[220px] p-1.5 space-y-1"
+                        >
                           {actions.map((act, idx) => (
                             <DropdownMenuItem
                               key={idx}
                               onClick={act.onClick}
-                              className={`cursor-pointer type-body-secondary ${
+                              className={`h-auto min-h-9 px-3 py-2 gap-2.5 whitespace-nowrap cursor-pointer type-body-secondary ${
                                 act.destructive
                                   ? "text-destructive focus:text-destructive"
                                   : "text-ink"
