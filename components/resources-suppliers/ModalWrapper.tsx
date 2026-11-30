@@ -12,6 +12,7 @@ interface ModalWrapperProps {
   subtitle?: string;
   onClose: () => void;
   children: ReactNode;
+  footer?: ReactNode;
   size?: string;
   maxWidthPx?: number;
   bodyClassName?: string;
@@ -31,6 +32,7 @@ export default function ModalWrapper({
   subtitle,
   onClose,
   children,
+  footer,
   size,
   maxWidthPx,
   bodyClassName,
@@ -89,6 +91,11 @@ export default function ModalWrapper({
             </div>
             <ModalCloseProvider value={handleRequestClose}>
               <div className={bodyClassName ?? "min-h-0 w-full min-w-0 flex-1 overflow-y-auto overflow-x-hidden px-6 py-5"}>{children}</div>
+              {footer && (
+                <div className="shrink-0 border-t border-topbar bg-page px-6 py-3.5">
+                  {footer}
+                </div>
+              )}
             </ModalCloseProvider>
           </Dialog.Content>
         </Dialog.Portal>

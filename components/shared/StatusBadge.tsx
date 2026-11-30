@@ -7,6 +7,7 @@ const STATUS_GROUPS = {
   success: [
     "Completed",
     "Released",
+    "Issued",
     "Materials Issued",
     "Ready for Production",
     "Inventory Added",
@@ -73,6 +74,7 @@ const STATUS_GROUPS = {
     "Approved",
     "In Progress",
     "In Production",
+    "Scanning",
     "Preferred",
     "Simulated",
     "Reserved",

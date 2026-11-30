@@ -13,15 +13,13 @@ import { StatusBadge } from "@/components/shared/StatusBadge";
 import { toast } from "sonner";
 import {
   Camera,
-  CheckCircle2,
+  Check,
   AlertCircle,
   AlertTriangle,
-  RefreshCw,
-  Barcode,
-  X,
+  ScanLine,
 } from "lucide-react";
 import jsQR from "jsqr";
-import { MaterialIssuanceDTO, LotReservationDTO } from "./types";
+import { MaterialIssuanceDTO } from "./types";
 import { useIsAdmin } from "@/context/StaffContext";
 import ActionConfirmModal from "@/components/shared/ActionConfirmModal";
 
@@ -33,10 +31,22 @@ interface MaterialIssuanceModalProps {
   onSuccess: () => void;
 }
 
+function formatShortDate(value: string | null | undefined) {
+  if (!value) return null;
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  return date.toLocaleDateString("en-GB", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+}
+
 // Audio feedback chime helper
 const playBeep = (success: boolean) => {
   try {
-    const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext;
+    const AudioContextClass =
+      window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     if (!AudioContextClass) return;
     const audioCtx = new AudioContextClass();
     if (audioCtx.state === "suspended") {
@@ -44,11 +54,10 @@ const playBeep = (success: boolean) => {
     }
 
     if (success) {
-      // Pleasant supermarket high chime
       const osc = audioCtx.createOscillator();
       const gain = audioCtx.createGain();
       osc.type = "sine";
-      osc.frequency.setValueAtTime(880, audioCtx.currentTime); // A5 note
+      osc.frequency.setValueAtTime(880, audioCtx.currentTime);
       gain.gain.setValueAtTime(0.2, audioCtx.currentTime);
       gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.22);
       osc.connect(gain);
@@ -56,7 +65,6 @@ const playBeep = (success: boolean) => {
       osc.start();
       osc.stop(audioCtx.currentTime + 0.22);
     } else {
-      // Distinct supermarket error buzzer (two low harsh pulses)
       const now = audioCtx.currentTime;
 
       const osc1 = audioCtx.createOscillator();
@@ -99,7 +107,7 @@ export default function MaterialIssuanceModal({
   const [issuing, setIssuing] = useState<boolean>(false);
   const [confirmIssueOpen, setConfirmIssueOpen] = useState<boolean>(false);
 
-  // Last scanned item for live supermarket-style feedback
+  // Last scanned item for live scan feedback
   const [lastScanned, setLastScanned] = useState<{
     itemName: string;
     itemCode: string;
@@ -107,7 +115,7 @@ export default function MaterialIssuanceModal({
     reservedQuantity: number;
     uom: string;
   } | null>(null);
-  const [cameraVisible, setCameraVisible] = useState<boolean>(true);
+  const [cameraVisible, setCameraVisible] = useState<boolean>(false);
 
   // Camera & Scanner State
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -133,40 +141,13 @@ export default function MaterialIssuanceModal({
         const issData: MaterialIssuanceDTO = res.data.data;
         setIssuance(issData);
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error(err);
       if (!silent) toast.error("Failed to load material issuance.");
     } finally {
       if (!silent) setLoading(false);
     }
   };
-
-  useEffect(() => {
-    if (open && issuanceId) {
-      const hasInitial = Boolean(initialIssuance && initialIssuance.issuanceId === issuanceId);
-      if (hasInitial) {
-        setIssuance(initialIssuance);
-        setLoading(false);
-        // Quietly refresh in the background so the modal opens instantaneously with zero spinner
-        void fetchDetails(true);
-      } else {
-        setIssuance(null);
-        void fetchDetails(false);
-      }
-      setCameraVisible(true);
-    } else {
-      stopCamera();
-    }
-  }, [open, issuanceId]);
-
-  // Derived lot verification status
-  const verifiedLotIds = new Set(
-    (issuance?.scans ?? []).filter((s) => s.isVerified).map((s) => s.lotId)
-  );
-  const totalLots = issuance?.reservations?.length ?? 0;
-  const verifiedCount = issuance?.reservations?.filter((r) => verifiedLotIds.has(r.lotId)).length ?? 0;
-  const allVerified = totalLots > 0 && verifiedCount === totalLots;
-  const isAlreadyIssued = issuance?.status === "Issued";
 
   // Stop camera tracks
   const stopCamera = useCallback(() => {
@@ -184,7 +165,44 @@ export default function MaterialIssuanceModal({
     setHasCamera(false);
   }, [stream]);
 
-  // Start / restart camera
+  useEffect(() => {
+    if (open && issuanceId) {
+      const hasInitial = Boolean(initialIssuance && initialIssuance.issuanceId === issuanceId);
+      setScanStatus("idle");
+      setErrorMessage("");
+      setIsTimedOut(false);
+      setLastScanned(null);
+      if (hasInitial && initialIssuance) {
+        setIssuance(initialIssuance);
+        setLoading(false);
+        setCameraVisible(initialIssuance.status !== "Issued");
+        // Quietly refresh in the background so the modal opens instantaneously with zero spinner
+        void fetchDetails(true);
+      } else {
+        setIssuance(null);
+        setCameraVisible(true);
+        void fetchDetails(false);
+      }
+    } else {
+      stopCamera();
+      setCameraVisible(false);
+    }
+  }, [open, issuanceId]);
+
+  // Derived lot verification status
+  const verifiedLotIds = new Set(
+    (issuance?.scans ?? []).filter((s) => s.isVerified).map((s) => s.lotId)
+  );
+  const totalLots = issuance?.reservations?.length ?? 0;
+  const verifiedCount = issuance?.reservations?.filter((r) => verifiedLotIds.has(r.lotId)).length ?? 0;
+  const remainingCount = Math.max(0, totalLots - verifiedCount);
+  const allVerified = totalLots > 0 && verifiedCount === totalLots;
+  const isAlreadyIssued = issuance?.status === "Issued";
+  const progressPct = totalLots > 0 ? Math.round((verifiedCount / totalLots) * 100) : 0;
+  const hasExpiryDates = Boolean(issuance?.reservations?.some((r) => Boolean(r.expiryDate)));
+  const issuedDateLabel = formatShortDate(issuance?.issuedAt);
+
+  // Start / restart camera (640x480 ideal opens faster and speeds up jsQR frame decoding)
   const startCamera = useCallback(async () => {
     stopCamera();
     setCameraLoading(true);
@@ -198,8 +216,8 @@ export default function MaterialIssuanceModal({
         const s = await navigator.mediaDevices.getUserMedia({
           video: {
             facingMode: { ideal: "environment" },
-            width: { ideal: 1280 },
-            height: { ideal: 720 },
+            width: { ideal: 640 },
+            height: { ideal: 480 },
           },
           audio: false,
         });
@@ -217,11 +235,12 @@ export default function MaterialIssuanceModal({
         setHasCamera(false);
         setErrorMessage("Camera access is not supported on this browser.");
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.warn("Camera start error:", err);
       setHasCamera(false);
+      const errName = (err as { name?: string })?.name;
       setErrorMessage(
-        err.name === "NotAllowedError"
+        errName === "NotAllowedError"
           ? "Camera permission denied. Please allow camera permissions."
           : "Unable to connect to camera device."
       );
@@ -240,16 +259,20 @@ export default function MaterialIssuanceModal({
     }
   }, [stream]);
 
-  // Auto-start camera when modal opens with unverified lots (never while still loading or already issued)
+  // Defer camera startup slightly after modal paint so opening is instant with zero jank
   useEffect(() => {
-    if (open && !loading && issuance && cameraVisible && !allVerified && !isAlreadyIssued && !stream && !isTimedOut) {
-      startCamera();
+    if (!open || loading || !issuance || !cameraVisible || allVerified || isAlreadyIssued || stream || isTimedOut) {
+      return;
     }
+    const timer = window.setTimeout(() => {
+      void startCamera();
+    }, 120);
+    return () => window.clearTimeout(timer);
   }, [open, loading, issuance, cameraVisible, allVerified, isAlreadyIssued, stream, isTimedOut, startCamera]);
 
   // 1-minute (60 seconds) auto-close countdown timer
   useEffect(() => {
-    if (!open || !cameraVisible || isTimedOut || scanStatus === "success" || allVerified) return;
+    if (!open || !cameraVisible || isTimedOut || scanStatus === "success" || allVerified || isAlreadyIssued) return;
 
     const timer = setInterval(() => {
       setTimeLeft((prev) => {
@@ -264,15 +287,13 @@ export default function MaterialIssuanceModal({
     }, 1000);
 
     return () => clearInterval(timer);
-  }, [open, cameraVisible, isTimedOut, scanStatus, allVerified, stopCamera]);
+  }, [open, cameraVisible, isTimedOut, scanStatus, allVerified, isAlreadyIssued, stopCamera]);
 
-  // Rescan button handler (reopens camera, resets timer back to 60s)
   const handleRescan = () => {
     setCameraVisible(true);
-    startCamera();
+    void startCamera();
   };
 
-  // Close camera button handler
   const handleCloseCamera = () => {
     stopCamera();
     setCameraVisible(false);
@@ -293,7 +314,7 @@ export default function MaterialIssuanceModal({
     return String(raw).trim();
   };
 
-  // Verify and record scan against backend (Supermarket-style: scans in ANY order)
+  // Verify and record scan against backend (scans in ANY order)
   const verifyAndRecordScan = async (rawCode: string) => {
     const code = parseCodeString(rawCode);
 
@@ -309,7 +330,6 @@ export default function MaterialIssuanceModal({
     const trimmedCode = code.toUpperCase();
     const reservations = issuance?.reservations ?? [];
 
-    // Find if this scanned QR code matches ANY reserved lot in this issuance
     const matchingReservation = reservations.find((res) => {
       const resCode = (res.lotCode || "").toUpperCase();
       return resCode === trimmedCode || trimmedCode.includes(resCode) || resCode.includes(trimmedCode);
@@ -324,7 +344,6 @@ export default function MaterialIssuanceModal({
       return;
     }
 
-    // Check if this lot was already verified - CANNOT SCAN IT ANYMORE!
     if (verifiedLotIds.has(matchingReservation.lotId)) {
       setScanStatus("already_scanned");
       const alreadyMsg = `Already Scanned: ${matchingReservation.itemName} has already been verified and cannot be scanned again.`;
@@ -339,11 +358,13 @@ export default function MaterialIssuanceModal({
 
     try {
       if (!issuanceId) return;
-      const res = await actionResponse(productionScanIssuance(issuanceId, {
-        qrRaw: rawCode,
-        ingredientId: matchingReservation.ingredientId,
-        scannedBy: issuance?.issuedBy || "Inventory Manager",
-      }));
+      const res = await actionResponse(
+        productionScanIssuance(issuanceId, {
+          qrRaw: rawCode,
+          ingredientId: matchingReservation.ingredientId,
+          scannedBy: issuance?.issuedBy || "Inventory Manager",
+        })
+      );
 
       if (res.data?.success && res.data.verified) {
         setScanStatus("success");
@@ -358,10 +379,8 @@ export default function MaterialIssuanceModal({
         playBeep(true);
         toast.success(`Success: ${matchingReservation.itemName} verified!`);
 
-        // Refresh issuance details from backend
-        await fetchDetails();
+        await fetchDetails(true);
 
-        // Brief delay before camera resumes scanning for next material
         setTimeout(() => {
           setScanStatus("idle");
         }, 1200);
@@ -372,7 +391,7 @@ export default function MaterialIssuanceModal({
         toast.error("Error: QR code cannot be found.");
         setTimeout(() => setScanStatus("idle"), 1800);
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error(err);
       setScanStatus("error");
       setErrorMessage("Error: QR code cannot be found.");
@@ -392,7 +411,8 @@ export default function MaterialIssuanceModal({
       scanStatus === "success" ||
       scanStatus === "error" ||
       scanStatus === "already_scanned" ||
-      allVerified
+      allVerified ||
+      isAlreadyIssued
     ) {
       return;
     }
@@ -418,12 +438,12 @@ export default function MaterialIssuanceModal({
             try {
               const imageData = ctx.getImageData(0, 0, width, height);
               const qrResult = jsQR(imageData.data, imageData.width, imageData.height, {
-                inversionAttempts: "attemptBoth", // Scans both normal and inverted QR codes
+                inversionAttempts: "attemptBoth",
               });
 
               if (qrResult && qrResult.data) {
                 isScanning = false;
-                verifyAndRecordScan(qrResult.data);
+                void verifyAndRecordScan(qrResult.data);
                 return;
               }
             } catch {
@@ -445,7 +465,7 @@ export default function MaterialIssuanceModal({
         animFrameIdRef.current = null;
       }
     };
-  }, [open, cameraVisible, hasCamera, isTimedOut, scanStatus, allVerified, issuance]);
+  }, [open, cameraVisible, hasCamera, isTimedOut, scanStatus, allVerified, isAlreadyIssued, issuance]);
 
   // Final Issue Materials
   const handleIssueMaterials = async () => {
@@ -457,20 +477,25 @@ export default function MaterialIssuanceModal({
     setIssuing(true);
     try {
       if (!issuanceId) return;
-      const res = await actionResponse(productionIssueMaterials(issuanceId, {
-        issuedBy: issuance?.issuedBy || "Inventory Manager",
-      }));
+      const res = await actionResponse(
+        productionIssueMaterials(issuanceId, {
+          issuedBy: issuance?.issuedBy || "Inventory Manager",
+        })
+      );
 
       if (res.data?.success) {
-        toast.success("Materials issued! The batch is now in Production Tracking, waiting for the Head Cook to start it.");
+        toast.success(
+          "Materials issued! The batch is now in Production Tracking, waiting for the Head Cook to start it."
+        );
         onSuccess();
         onClose();
       } else {
         toast.error(res.data?.message || "Failed to issue materials.");
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error(err);
-      toast.error(err.response?.data?.message || "An error occurred during issuance.");
+      const errMsg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
+      toast.error(errMsg || "An error occurred during issuance.");
     } finally {
       setIssuing(false);
     }
@@ -478,86 +503,157 @@ export default function MaterialIssuanceModal({
 
   if (!issuanceId) return null;
 
+  const displayStatus = isAlreadyIssued ? "Issued" : "Pending";
+  const footerAttribution = issuance
+    ? isAlreadyIssued && issuedDateLabel
+      ? `Issued by ${issuance.issuedBy || "Inventory Manager"} · ${issuedDateLabel}`
+      : `Issued by ${issuance.issuedBy || "Inventory Manager"}`
+    : "";
+
+  const modalFooter = (
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <span className="type-caption text-ink-muted">
+        {!isAlreadyIssued && isAdmin
+          ? "Admin view-only mode (materials issued by IMS Manager)"
+          : footerAttribution}
+      </span>
+
+      <div className="flex items-center gap-2 ml-auto">
+        <ModalCloseButton
+          type="button"
+          variant="outline"
+          fallbackOnClose={() => {
+            stopCamera();
+            onClose();
+          }}
+          className="h-9 px-3.5 rounded-control border border-border bg-surface hover:bg-subtle type-label-button text-ink cursor-pointer shadow-none"
+        >
+          Close
+        </ModalCloseButton>
+
+        {!isAlreadyIssued && !isAdmin && (
+          <Button
+            type="button"
+            onClick={() => {
+              if (!allVerified && !isAlreadyIssued) {
+                toast.error("Please verify all ingredient lots before issuing.");
+                return;
+              }
+              setConfirmIssueOpen(true);
+            }}
+            disabled={!allVerified || issuing}
+            className={`h-9 px-4 rounded-control type-label-button transition-opacity shadow-none ${
+              allVerified
+                ? "bg-primary text-on-brand hover:bg-primary-hover cursor-pointer"
+                : "bg-primary/45 text-on-brand cursor-not-allowed"
+            }`}
+          >
+            {issuing ? "Issuing..." : "Issue materials"}
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+
   return (
     <ModalWrapper
       open={open}
-      title={`Material Issuance: ${issuance?.issuanceNumber || "Loading..."}`}
+      title={issuance?.issuanceNumber || "Material Issuance"}
+      titleBadge={issuance ? <StatusBadge status={displayStatus} /> : undefined}
+      subtitle={
+        issuance
+          ? `${issuance.reqNumber} · ${issuance.productName} · ${issuance.requestQuantity} units`
+          : "Loading issuance details..."
+      }
       onClose={() => {
         stopCamera();
         onClose();
       }}
-      size="max-w-[640px]"
+      maxWidthPx={680}
+      confirmOnClose={!isAlreadyIssued}
+      footer={modalFooter}
     >
       {/* Hidden canvas for jsQR analysis */}
       <canvas ref={canvasRef} className="hidden" />
 
-      <div className="space-y-5">
+      <div className="space-y-4.5">
         {loading && <ProductionSkeleton />}
-        {/* Header Summary Card */}
+
+        {/* Clean 4-Column Metadata Strip */}
         {issuance && (
-          <div className="flex flex-wrap items-center justify-between gap-4 p-4 rounded-control bg-surface-secondary/40 border border-divider">
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="font-semibold text-text-primary type-body">{issuance.productName}</span>
-              </div>
-              <div className="flex items-center gap-3 type-caption text-text-muted mt-0.5">
-                <span>Request No: {issuance.reqNumber}</span>
-                <span>•</span>
-                <span>Recipe: {issuance.recipeName}</span>
-                <span>•</span>
-                <span>Target: {issuance.requestQuantity} units</span>
-                <span>•</span>
-                <span>Issued By: {issuance.issuedBy}</span>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pb-3.5 border-b border-divider">
+            <div className="min-w-0">
+              <div className="type-caption text-ink-muted">Product</div>
+              <div className="type-body-secondary font-medium text-ink mt-0.5 truncate">
+                {issuance.productName}
               </div>
             </div>
-            <div className="flex items-center gap-2">
-              <StatusBadge status={issuance.status} />
+            <div className="min-w-0">
+              <div className="type-caption text-ink-muted">Recipe</div>
+              <div className="type-body-secondary font-medium text-ink mt-0.5 truncate">
+                {issuance.recipeName || "—"}
+              </div>
+            </div>
+            <div>
+              <div className="type-caption text-ink-muted">Target output</div>
+              <div className="type-body-secondary font-medium text-ink mt-0.5 tabular-nums">
+                {issuance.requestQuantity} units
+              </div>
+            </div>
+            <div>
+              <div className="type-caption text-ink-muted">
+                {isAlreadyIssued ? "Issued date" : "Verification"}
+              </div>
+              <div className="type-body-secondary font-medium text-ink mt-0.5 tabular-nums">
+                {isAlreadyIssued ? issuedDateLabel || "—" : `${verifiedCount} of ${totalLots} lots`}
+              </div>
             </div>
           </div>
         )}
 
-        {/* ========================================================================= */}
-        {/* QR CODE SCANNER SECTION - APPEARS DIRECTLY ON TOP OF MATERIAL ISSUANCE    */}
-        {/* ========================================================================= */}
+        {/* QR Code Scanner Panel (Only when NOT issued and NOT all verified) */}
         {!isAlreadyIssued && !allVerified && cameraVisible && (
-          <div className="rounded-control border border-divider bg-surface shadow-card overflow-hidden animate-in fade-in duration-200">
-            {/* Panel Header */}
-            <div className="flex items-center justify-between px-4 py-3 border-b border-divider bg-surface-secondary/40">
-              <div className="flex items-center gap-2.5">
-                <div className="w-7 h-7 rounded-control bg-brand text-text-inverse flex items-center justify-center shrink-0">
-                  <Camera size={15} />
-                </div>
-                <div>
-                  <h4 className="type-table-header text-text-primary uppercase tracking-wider">
-                    QR Code Scanner
-                  </h4>
-                  <p className="type-caption text-text-muted">
-                    Point camera at Goods &amp; Receiving packaging QR code
-                  </p>
-                </div>
+          <div className="rounded-inner border border-border bg-page p-4 space-y-3">
+            {/* Calm Panel Header */}
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <div className="type-label-field text-ink">QR code scanner</div>
+                <p className="type-caption text-ink-muted mt-0.5">
+                  Point camera at Goods &amp; Receiving packaging QR code
+                </p>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleRescan}
+                  className="px-2.5 py-1 rounded-control border border-input bg-surface hover:bg-subtle type-caption font-medium text-ink transition-colors cursor-pointer"
+                >
+                  Rescan
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCloseCamera}
+                  className="px-2.5 py-1 rounded-control border border-input bg-surface hover:bg-subtle type-caption font-medium text-ink-muted hover:text-ink transition-colors cursor-pointer"
+                >
+                  Hide
+                </button>
               </div>
             </div>
 
-            {/* Body: 2-Column Responsive Layout */}
-            <div className="p-4 grid grid-cols-1 md:grid-cols-2 gap-4 items-center">
-              {/* Left Column: Camera Viewfinder */}
-              <div className="relative w-full aspect-4/3 bg-black rounded-control overflow-hidden flex items-center justify-center border border-divider">
-                {/* 1. Timed Out Overlay (1 minute inactivity) - purely informative, no buttons here */}
-                {isTimedOut ? (
-                  <div className="flex flex-col items-center justify-center text-center p-6 text-text-muted gap-2 z-20 w-full h-full bg-black/95">
-                    <div className="w-10 h-10 rounded-full bg-surface-secondary/20 border border-divider flex items-center justify-center text-text-primary">
-                      <AlertCircle className="w-5 h-5 text-text-primary" />
-                    </div>
-                    <div>
-                      <p className="type-caption font-semibold text-text-primary">Camera Session Timed Out</p>
-                      <p className="type-caption text-text-muted mt-0.5 max-w-[220px]">
-                        Auto-closed after 1 minute of inactivity.
-                      </p>
-                    </div>
+            {/* 2-Column Body: Compact Viewfinder + Last Scanned / Status */}
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-3.5 items-stretch">
+              {/* Left: Compact Viewfinder */}
+              <div className="sm:col-span-5 relative aspect-[4/3] rounded-control overflow-hidden bg-[#14111a] border border-input flex items-center justify-center">
+                {/* Timed Out Overlay */}
+                {isTimedOut && (
+                  <div className="absolute inset-0 z-20 flex flex-col items-center justify-center text-center p-4 bg-[#14111a]/95 gap-1.5">
+                    <AlertCircle className="w-5 h-5 text-white/80" />
+                    <p className="type-caption font-medium text-white">Camera timed out</p>
+                    <p className="text-[11px] text-white/65">Click Rescan to resume</p>
                   </div>
-                ) : null}
+                )}
 
-                {/* 2. Video Element (Always mounted) */}
+                {/* Video Element */}
                 <video
                   ref={videoRef}
                   autoPlay
@@ -566,405 +662,286 @@ export default function MaterialIssuanceModal({
                   className={`w-full h-full object-cover ${hasCamera && !isTimedOut ? "block" : "hidden"}`}
                 />
 
-                {/* 3. Fallback / Loading State */}
+                {/* Fallback / Loading State */}
                 {!isTimedOut && !hasCamera && (
-                  <div className="flex flex-col items-center justify-center text-center p-5 text-text-muted gap-2">
+                  <div className="flex flex-col items-center justify-center text-center p-3 gap-1.5 w-full">
                     {cameraLoading ? (
                       <>
-                        <ProductionSkeleton />
-                        <p className="type-caption font-semibold text-text-primary">Initializing Camera...</p>
-                        <p className="type-caption text-text-muted">Requesting video stream</p>
+                        <Camera className="w-6 h-6 text-white/50" />
+                        <p className="type-caption text-white/80">Starting camera...</p>
                       </>
                     ) : (
                       <>
-                        <Barcode className="w-10 h-10 text-text-muted/40 mb-1 animate-pulse" />
-                        <p className="type-caption font-semibold text-text-primary">Camera Scanner Inactive</p>
-                        <p className="type-caption text-text-muted max-w-[200px]">
-                          {errorMessage || "Camera unavailable."}
+                        <ScanLine className="w-6 h-6 text-white/45" />
+                        <p className="type-caption font-medium text-white/85">Camera unavailable</p>
+                        <p className="text-[11px] text-white/60 max-w-[180px] leading-tight">
+                          {errorMessage || "Connect a camera or enter a lot code below."}
                         </p>
-                        <div className="flex items-center gap-2 mt-3 w-full max-w-xs">
+                        {/* Camera-unavailable fallback input (preserved from original workflow) */}
+                        <div className="flex items-center gap-1.5 mt-1.5 w-full">
                           <input
                             type="text"
-                            placeholder="Enter QR or Lot Code..."
+                            placeholder="Lot code..."
                             value={manualLotInput}
                             onChange={(e) => setManualLotInput(e.target.value)}
                             onKeyDown={(e) => {
                               if (e.key === "Enter" && manualLotInput.trim()) {
                                 e.preventDefault();
-                                verifyAndRecordScan(manualLotInput.trim());
+                                void verifyAndRecordScan(manualLotInput.trim());
                                 setManualLotInput("");
                               }
                             }}
-                            className="h-8 px-2.5 text-xs border border-divider rounded-control flex-1 bg-surface text-text-primary"
+                            className="h-7 px-2 text-xs rounded-control border border-white/20 bg-white/10 text-white placeholder:text-white/50 flex-1 min-w-0 outline-none"
                           />
-                          <Button
+                          <button
                             type="button"
-                            size="sm"
                             onClick={() => {
                               if (manualLotInput.trim()) {
-                                verifyAndRecordScan(manualLotInput.trim());
+                                void verifyAndRecordScan(manualLotInput.trim());
                                 setManualLotInput("");
                               }
                             }}
-                            className="h-8 text-xs font-medium cursor-pointer"
+                            className="h-7 px-2.5 rounded-control bg-primary text-on-brand text-xs font-medium cursor-pointer shrink-0"
                           >
                             Verify
-                          </Button>
+                          </button>
                         </div>
                       </>
                     )}
                   </div>
                 )}
 
-                {/* 4. Scanning Reticle & Laser */}
+                {/* Clean Dashed Reticle + Countdown */}
                 {!isTimedOut && hasCamera && scanStatus === "idle" && (
-                  <div className="absolute inset-5 border-2 border-text-primary/40 rounded-control pointer-events-none flex flex-col justify-between p-2">
-                    <div className="absolute inset-x-2 top-0 h-0.5 bg-text-primary/80 shadow-[0_0_8px_rgba(255,255,255,0.8)] animate-pulse" />
-                    <div className="flex justify-between">
-                      <div className="w-3 h-3 border-t-2 border-l-2 border-text-primary" />
-                      <div className="w-3 h-3 border-t-2 border-r-2 border-text-primary" />
-                    </div>
-                    <div className="text-center">
-                      <span className="type-overline uppercase tracking-wider bg-black/75 text-white px-2.5 py-0.5 rounded-control border border-white/20">
-                        ALIGN QR CODE
-                      </span>
-                    </div>
-                    <div className="flex justify-between">
-                      <div className="w-3 h-3 border-b-2 border-l-2 border-text-primary" />
-                      <div className="w-3 h-3 border-b-2 border-r-2 border-text-primary" />
-                    </div>
-                  </div>
-                )}
-
-                {/* 5. Success Overlay */}
-                {scanStatus === "success" && (
-                  <div className="absolute inset-0 bg-surface/95 backdrop-blur-xs flex flex-col items-center justify-center gap-1.5 animate-in fade-in z-20">
-                    <div className="w-10 h-10 rounded-full bg-badge-success-bg text-badge-success-text flex items-center justify-center">
-                      <CheckCircle2 className="w-6 h-6" />
-                    </div>
-                    <p className="type-caption font-semibold text-text-primary">Success: Material Verified!</p>
-                    <p className="type-caption text-text-muted">
-                      {lastScanned?.itemName} • {lastScanned?.lotCode}
-                    </p>
-                  </div>
-                )}
-
-                {/* 6. Already Scanned Overlay */}
-                {scanStatus === "already_scanned" && (
-                  <div className="absolute inset-0 bg-surface/95 backdrop-blur-xs flex flex-col items-center justify-center gap-2 animate-in fade-in z-20 p-4 text-center">
-                    <div className="w-10 h-10 rounded-full bg-status-danger/15 text-status-danger border border-status-danger/20 flex items-center justify-center">
-                      <AlertTriangle className="w-6 h-6" />
-                    </div>
-                    <p className="type-caption font-semibold text-text-primary">Already Scanned</p>
-                    <p className="type-caption text-text-muted max-w-[220px]">
-                      {errorMessage || "This material has already been verified and cannot be scanned again."}
-                    </p>
-                  </div>
-                )}
-
-                {/* 7. Error Overlay */}
-                {scanStatus === "error" && (
-                  <div className="absolute inset-0 bg-surface/95 backdrop-blur-xs flex flex-col items-center justify-center gap-2 animate-in fade-in z-20 p-4 text-center">
-                    <div className="w-10 h-10 rounded-full bg-status-danger/15 text-status-danger border border-status-danger/20 flex items-center justify-center">
-                      <AlertCircle className="w-6 h-6" />
-                    </div>
-                    <p className="type-caption font-semibold text-text-primary">Scan Error</p>
-                    <p className="type-caption text-text-muted max-w-[220px]">
-                      {errorMessage || "Error: QR code cannot be found."}
-                    </p>
+                  <div className="absolute inset-0 pointer-events-none flex flex-col items-center justify-center gap-2">
+                    <div className="w-20 h-20 rounded-control border border-dashed border-white/50" />
+                    <span className="px-2 py-0.5 rounded-pill bg-black/60 text-[11px] font-medium text-white/85 tabular-nums">
+                      Camera ready · {timeLeft}s
+                    </span>
                   </div>
                 )}
               </div>
 
-              {/* Right Column: Simple Scanner Monitor + Controls */}
-              <div className="space-y-3">
-                <div className="p-3 rounded-control border border-divider bg-surface-secondary/40 space-y-2.5">
-                  <div className="flex items-center justify-between type-caption">
-                    <span className="font-semibold text-text-primary flex items-center gap-1.5">
-                      <span className="w-2 h-2 rounded-full bg-brand animate-pulse" />
-                      QR Scanner
-                    </span>
-                    <span className="type-caption px-2 py-0.5 rounded-control bg-surface border border-divider text-text-primary font-semibold">
-                      {totalLots - verifiedCount} remaining
-                    </span>
+              {/* Right: Clean Last Scanned Card + Single Pastel Status Notice */}
+              <div className="sm:col-span-7 flex flex-col justify-between gap-2.5">
+                <div className="rounded-control border border-border bg-surface p-3 space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="type-caption font-medium text-ink-muted">Last scanned</span>
+                    {lastScanned && <StatusBadge status="Verified">Verified</StatusBadge>}
                   </div>
-
                   {lastScanned ? (
-                    <div className="p-2.5 rounded-control bg-surface border border-divider space-y-1 animate-in fade-in type-caption">
-                      <div className="flex items-center justify-between">
-                        <span className="font-semibold text-text-primary">{lastScanned.itemName}</span>
-                        <StatusBadge status="Success">Success</StatusBadge>
-                      </div>
-                      <div className="type-caption text-text-muted flex items-center justify-between">
-                        <span>Lot: {lastScanned.lotCode}</span>
-                        <span>{lastScanned.reservedQuantity} kg</span>
+                    <div>
+                      <div className="type-body font-medium text-ink">{lastScanned.itemName}</div>
+                      <div className="type-caption text-ink-muted mt-0.5 tabular-nums">
+                        {lastScanned.lotCode} · {lastScanned.reservedQuantity} {lastScanned.uom}
                       </div>
                     </div>
                   ) : (
-                    <div className="py-3 px-2 text-center type-caption text-text-muted">
-                      Ready to scan. Point camera at packaging QR code.
-                    </div>
+                    <p className="type-body-secondary text-ink-muted py-1">
+                      Ready to scan. Point camera at a packaging QR code.
+                    </p>
                   )}
                 </div>
 
-                {/* Status Feedback Banners */}
-                {scanStatus === "already_scanned" && (
-                  <div className="flex items-center gap-2 p-2.5 rounded-control border border-status-danger/30 bg-status-danger/10 text-text-primary type-caption animate-shake">
-                    <AlertTriangle className="w-4 h-4 shrink-0 text-status-danger" />
-                    <span className="font-semibold">{errorMessage || "Already Scanned: This material cannot be scanned again."}</span>
+                {/* Single Clean Pastel Feedback Notice */}
+                {scanStatus === "already_scanned" ? (
+                  <div className="rounded-control bg-status-amber-bg text-status-amber-fg px-3 py-2 type-body-secondary flex items-start gap-2">
+                    <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <span>{errorMessage || "This material has already been verified."}</span>
                   </div>
-                )}
-
-                {scanStatus === "error" && (
-                  <div className="flex items-center gap-2 p-2.5 rounded-control border border-status-danger/30 bg-status-danger/10 text-text-primary type-caption animate-shake">
-                    <AlertCircle className="w-4 h-4 shrink-0 text-status-danger" />
-                    <span className="font-semibold">{errorMessage || "Error: QR code cannot be found."}</span>
+                ) : scanStatus === "error" ? (
+                  <div className="rounded-control bg-status-red-bg text-status-red-fg px-3 py-2 type-body-secondary flex items-start gap-2">
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <span>{errorMessage || "Error: QR code cannot be found."}</span>
                   </div>
-                )}
-
-                {scanStatus === "success" && (
-                  <div className="flex items-center gap-2 p-2.5 rounded-control border border-divider bg-surface-secondary text-text-primary type-caption animate-in fade-in">
-                    <CheckCircle2 className="w-4 h-4 shrink-0 text-brand" />
-                    <span className="font-semibold">
-                      Success: {lastScanned ? `${lastScanned.itemName} verified!` : "Material verified!"}
+                ) : scanStatus === "success" ? (
+                  <div className="rounded-control bg-status-green-bg text-status-green-fg px-3 py-2 type-body-secondary flex items-start gap-2">
+                    <Check className="w-4 h-4 shrink-0 mt-0.5" />
+                    <span>
+                      {lastScanned ? `${lastScanned.itemName} verified.` : "Material verified."}
                     </span>
                   </div>
-                )}
-
-                {scanStatus === "idle" && !isTimedOut && (
-                  <div className="p-2.5 rounded-control border border-divider bg-surface type-caption text-text-muted flex items-center gap-2">
-                    <Barcode className="w-4 h-4 text-brand shrink-0 animate-pulse" />
-                    <span className="type-caption">Ready to scan...</span>
+                ) : isTimedOut ? (
+                  <div className="rounded-control bg-status-amber-bg text-status-amber-fg px-3 py-2 type-body-secondary flex items-start gap-2">
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <span>Camera timed out after 60s. Click Rescan to resume.</span>
+                  </div>
+                ) : (
+                  <div className="rounded-control bg-status-blue-bg text-status-blue-fg px-3 py-2 type-body-secondary">
+                    {remainingCount} {remainingCount === 1 ? "lot" : "lots"} remaining to scan.
                   </div>
                 )}
-
-                {isTimedOut && (
-                  <div className="p-3 rounded-control border border-divider bg-surface-secondary/40 type-caption text-text-muted flex items-center gap-2">
-                    <AlertCircle className="w-4 h-4 text-text-primary shrink-0" />
-                    <span className="type-caption">Camera session timed out. Click Rescan to resume.</span>
-                  </div>
-                )}
-
-                {/* Close and Rescan buttons */}
-                <div className="flex items-center gap-2 pt-1">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={handleCloseCamera}
-                    className="flex-1 type-caption border-divider hover:bg-surface-hover font-semibold cursor-pointer rounded-control"
-                  >
-                    <X className="w-3.5 h-3.5 mr-1" /> Close Camera
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    onClick={handleRescan}
-                    className="flex-1 type-caption font-semibold bg-button-primary text-text-inverse hover:bg-button-primary-hover cursor-pointer shadow-card rounded-control"
-                  >
-                    <RefreshCw className="w-3.5 h-3.5 mr-1" /> Rescan
-                  </Button>
-                </div>
               </div>
             </div>
           </div>
         )}
 
-        {/* Collapsed / Reopen Camera Button if camera was closed */}
+        {/* Collapsed Camera Reopen Strip */}
         {!isAlreadyIssued && !allVerified && !cameraVisible && (
-          <div className="flex items-center justify-between p-3 rounded-control border border-divider bg-surface shadow-card">
-            <div className="flex items-center gap-2 type-caption">
-              <Camera className="w-4 h-4 text-text-primary" />
-              <span className="font-semibold text-text-primary">Camera Scanner Closed</span>
-              <span className="text-text-muted">— You can reopen the camera anytime to scan packaging QR codes.</span>
-            </div>
+          <div className="flex flex-wrap items-center justify-between gap-3 px-3.5 py-2.5 rounded-control border border-border bg-page">
+            <span className="type-body-secondary text-ink-muted">
+              QR scanner is hidden — reopen anytime to scan packaging labels.
+            </span>
             <Button
+              type="button"
               size="sm"
               onClick={handleRescan}
-              className="type-caption font-semibold bg-button-primary text-text-inverse hover:bg-button-primary-hover cursor-pointer shadow-card rounded-control"
+              className="h-8 px-3 rounded-control bg-primary text-on-brand hover:bg-primary-hover type-label-button-sm cursor-pointer shadow-none"
             >
-              <Camera className="w-3.5 h-3.5 mr-1.5" /> Open Camera Scanner
+              Open scanner
             </Button>
           </div>
         )}
 
-        {/* All Lots Verified Banner */}
+        {/* All Lots Verified Pastel Callout */}
         {allVerified && !isAlreadyIssued && (
-          <div className="flex items-center justify-between p-3.5 rounded-control border border-badge-success-border bg-badge-success-bg text-badge-success-text">
-            <div className="flex items-center gap-2.5">
-              <div className="w-7 h-7 rounded-full bg-badge-success-bg border border-badge-success-border text-badge-success-text flex items-center justify-center font-semibold type-caption">
-                ✓
-              </div>
-              <div>
-                <h4 className="type-table-header uppercase text-badge-success-text">All Material Lots Successfully Verified!</h4>
-                <p className="type-caption text-badge-success-text opacity-90">
-                  All {totalLots} required ingredient lots have been confirmed by QR code. You can now issue the materials.
-                </p>
-              </div>
+          <div className="rounded-control bg-status-green-bg text-status-green-fg px-3.5 py-2.5 flex items-start gap-2.5 type-body-secondary">
+            <Check className="w-4 h-4 shrink-0 mt-0.5" />
+            <span>
+              All {totalLots} reserved ingredient lots are verified. You can now release these materials to Production Tracking.
+            </span>
+          </div>
+        )}
+
+        {/* Issued Confirmation Pastel Callout */}
+        {isAlreadyIssued && (
+          <div className="rounded-control bg-status-green-bg text-status-green-fg px-3.5 py-2.5 flex items-start gap-2.5 type-body-secondary">
+            <Check className="w-4 h-4 shrink-0 mt-0.5" />
+            <span>
+              All {totalLots} reserved ingredient lots were verified and released to Production Tracking
+              {issuedDateLabel ? ` on ${issuedDateLabel}` : ""}.
+            </span>
+          </div>
+        )}
+
+        {/* Slim Inline Verification Progress (only when pending) */}
+        {!isAlreadyIssued && (
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between type-caption">
+              <span className="font-medium text-ink-strong">Verification progress</span>
+              <span className="text-ink-muted tabular-nums">
+                {verifiedCount} of {totalLots} lots verified ({progressPct}%)
+              </span>
+            </div>
+            <div className="w-full h-1.5 rounded-pill bg-subtle overflow-hidden">
+              <div
+                className={`h-full rounded-pill transition-all duration-300 ${
+                  allVerified ? "bg-status-green-fg" : "bg-primary"
+                }`}
+                style={{ width: `${progressPct}%` }}
+              />
             </div>
           </div>
         )}
 
-        {/* Verification Progress Bar */}
-        <div className="p-4 rounded-control border border-divider bg-surface space-y-2 shadow-card">
-          <div className="flex items-center justify-between type-caption">
-            <span className="font-semibold text-text-primary">Verification Progress</span>
-            <span className="font-semibold text-text-primary">
-              {verifiedCount} of {totalLots} lots verified ({totalLots > 0 ? Math.round((verifiedCount / totalLots) * 100) : 0}%)
-            </span>
-          </div>
-          <div className="w-full h-2 rounded-full bg-surface-secondary overflow-hidden">
-            <div
-              className="h-full bg-brand transition-all duration-300"
-              style={{ width: `${totalLots > 0 ? (verifiedCount / totalLots) * 100 : 0}%` }}
-            />
-          </div>
-        </div>
-
-        {/* Material Lot Verification Table */}
+        {/* Clean Figma Reserved Ingredient Lots Table */}
         <div className="space-y-2">
-          <h4 className="type-table-header text-text-primary uppercase tracking-wider">
-            Material Lot Verification
-          </h4>
+          <div className="type-label-field text-ink">Reserved ingredient lots</div>
 
-          <div className="border border-divider rounded-control overflow-hidden bg-surface shadow-card">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse type-body">
-                <thead className="border-b border-divider bg-surface-secondary">
-                  <tr className="table-head-row text-left type-table-header uppercase text-text-muted whitespace-nowrap">
-                    <th className="table-th px-4 py-3">Ingredient Name</th>
-                    <th className="table-th px-4 py-3">Supply No.</th>
-                    <th className="table-th px-4 py-3">Suggested Lot</th>
-                    <th className="table-th px-4 py-3 text-right">Reserved Qty</th>
-                    {issuance?.reservations?.some((r) => Boolean(r.expiryDate)) && (
-                      <th className="table-th px-4 py-3">Expiry Date</th>
-                    )}
-                    <th className="table-th px-4 py-3 text-center">Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-divider">
-                  {issuance?.reservations?.map((res) => {
-                    const isVerified = verifiedLotIds.has(res.lotId);
-                    const isJustVerified = lastScanned?.lotCode === res.lotCode;
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="border-b border-divider">
+                  <th className="pb-2 pr-3 type-table-header text-ink-muted whitespace-nowrap">
+                    Ingredient
+                  </th>
+                  <th className="pb-2 pr-3 type-table-header text-ink-muted whitespace-nowrap">
+                    Lot ID
+                  </th>
+                  <th className="pb-2 pr-3 type-table-header text-ink-muted text-right whitespace-nowrap">
+                    Reserved qty
+                  </th>
+                  {hasExpiryDates && (
+                    <th className="pb-2 pr-3 type-table-header text-ink-muted whitespace-nowrap">
+                      Best before
+                    </th>
+                  )}
+                  <th className="pb-2 pl-2 type-table-header text-ink-muted text-right whitespace-nowrap">
+                    Status
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-divider">
+                {issuance?.reservations?.map((res) => {
+                  const isVerified = verifiedLotIds.has(res.lotId);
+                  const isJustVerified = lastScanned?.lotCode === res.lotCode;
 
-                    return (
-                      <tr
-                        key={res.reservationId}
-                        className={`table-row hover:bg-surface-hover/50 transition-colors ${
-                          isJustVerified ? "bg-surface-secondary/50" : ""
-                        }`}
-                      >
-                        {/* Ingredient Name */}
-                        <td className="table-td px-4 py-3.5 type-body font-semibold text-text-primary">
+                  return (
+                    <tr
+                      key={res.reservationId}
+                      className={`transition-colors ${
+                        isJustVerified ? "bg-status-green-bg/35" : "hover:bg-page/70"
+                      }`}
+                    >
+                      {/* Ingredient + Supply Code */}
+                      <td className="py-2.5 pr-3">
+                        <div className="type-body font-medium text-ink leading-5">
                           {res.itemName}
-                        </td>
-
-                        {/* Supply No. */}
-                        <td className="table-td px-4 py-3.5 type-body text-text-muted whitespace-nowrap">
-                          {res.itemCode || "—"}
-                        </td>
-
-                        {/* Suggested Lot Code */}
-                        <td className="table-td px-4 py-3.5 type-body font-medium text-text-primary whitespace-nowrap">
-                          <button
-                            type="button"
-                            onClick={() => !isVerified && !isAlreadyIssued && verifyAndRecordScan(res.lotCode)}
-                            disabled={isVerified || isAlreadyIssued}
-                            title={isVerified ? "Verified" : "Click to verify lot"}
-                            className={`px-2.5 py-0.5 rounded-control type-caption font-semibold border ${
-                              isVerified || isAlreadyIssued
-                                ? "bg-surface-secondary text-text-primary border-divider cursor-default"
-                                : "bg-surface-secondary text-text-primary border-divider hover:border-brand cursor-pointer hover:bg-surface-hover"
-                            }`}
-                          >
-                            {res.lotCode}
-                          </button>
-                        </td>
-
-                        {/* Reserved Quantity */}
-                        <td className="table-td px-4 py-3.5 type-body text-right font-semibold text-text-primary whitespace-nowrap">
-                          {res.reservedQuantity}
-                        </td>
-
-                        {/* Expiry Date */}
-                        {issuance?.reservations?.some((r) => Boolean(r.expiryDate)) && (
-                          <td className="table-td px-4 py-3.5 type-body text-text-muted whitespace-nowrap">
-                            {res.expiryDate ? new Date(res.expiryDate).toLocaleDateString() : "No Expiry"}
-                          </td>
+                        </div>
+                        {res.itemCode && (
+                          <div className="type-caption text-ink-muted mt-0.5">
+                            {res.itemCode}
+                          </div>
                         )}
+                      </td>
 
-                        {/* Status Column */}
-                        <td className="table-td px-4 py-3.5 text-center whitespace-nowrap">
-                          {isVerified || isAlreadyIssued ? (
-                            <StatusBadge status="Verified">Verified</StatusBadge>
-                          ) : (
-                            <StatusBadge status="Pending">Pending Scan</StatusBadge>
-                          )}
+                      {/* Purple Lot ID (clickable to verify when unverified, matching existing behavior) */}
+                      <td className="py-2.5 pr-3 whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() => !isVerified && !isAlreadyIssued && void verifyAndRecordScan(res.lotCode)}
+                          disabled={isVerified || isAlreadyIssued}
+                          title={isVerified || isAlreadyIssued ? "Verified" : "Click to verify lot"}
+                          className={`type-table-id text-primary tabular-nums ${
+                            isVerified || isAlreadyIssued
+                              ? "cursor-default"
+                              : "cursor-pointer hover:underline"
+                          }`}
+                        >
+                          {res.lotCode}
+                        </button>
+                      </td>
+
+                      {/* Reserved Quantity */}
+                      <td className="py-2.5 pr-3 type-body text-ink text-right whitespace-nowrap tabular-nums">
+                        {res.reservedQuantity}
+                      </td>
+
+                      {/* Best Before */}
+                      {hasExpiryDates && (
+                        <td className="py-2.5 pr-3 type-body-secondary text-ink-muted whitespace-nowrap">
+                          {formatShortDate(res.expiryDate) || "No expiry"}
                         </td>
-                      </tr>
-                    );
-                  })}
-                  {(!issuance?.reservations || issuance.reservations.length === 0) && (
-                    <tr>
-                      <td colSpan={issuance?.reservations?.some((r) => Boolean(r.expiryDate)) ? 6 : 5} className="py-8 text-center type-caption text-text-muted">
-                        No material reservations recorded for this issuance.
+                      )}
+
+                      {/* Status Pill */}
+                      <td className="py-2.5 pl-2 text-right whitespace-nowrap">
+                        {isVerified || isAlreadyIssued ? (
+                          <StatusBadge status="Verified">Verified</StatusBadge>
+                        ) : (
+                          <StatusBadge status="Pending">Pending Scan</StatusBadge>
+                        )}
                       </td>
                     </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
+                  );
+                })}
+                {(!issuance?.reservations || issuance.reservations.length === 0) && (
+                  <tr>
+                    <td
+                      colSpan={hasExpiryDates ? 5 : 4}
+                      className="py-8 text-center type-caption text-ink-muted"
+                    >
+                      No material reservations recorded for this issuance.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
           </div>
-        </div>
-
-        {/* Modal Bottom Actions */}
-        <div className="flex items-center justify-between pt-4 border-t border-divider">
-          <ModalCloseButton
-            type="button"
-            variant="outline"
-            fallbackOnClose={() => {
-              stopCamera();
-              onClose();
-            }}
-            className="type-body font-semibold px-5 py-2.5 rounded-control border border-divider bg-surface hover:bg-surface-hover text-text-primary cursor-pointer"
-          >
-            Close
-          </ModalCloseButton>
-
-          {!isAlreadyIssued ? (
-            !isAdmin ? (
-              <Button
-                type="button"
-                onClick={() => {
-                  if (!allVerified && !isAlreadyIssued) {
-                    toast.error("Please verify all ingredient lots before issuing.");
-                    return;
-                  }
-                  setConfirmIssueOpen(true);
-                }}
-                disabled={!allVerified || issuing}
-                className={`type-body font-semibold px-5 py-2.5 rounded-control transition-all shadow-card ${
-                  allVerified
-                    ? "bg-button-primary text-text-inverse hover:bg-button-primary-hover cursor-pointer"
-                    : "bg-surface-secondary text-text-muted cursor-not-allowed"
-                }`}
-              >
-                {issuing ? "Issuing..." : "Issue Materials"}
-              </Button>
-            ) : (
-              <span className="type-caption text-text-muted italic">
-                Admin View-Only Mode (Materials issued by IMS Manager)
-              </span>
-            )
-          ) : (
-            <span className="type-caption font-semibold text-text-primary bg-surface-secondary border border-divider px-3 py-1.5 rounded-control">
-              Materials Issued
-            </span>
-          )}
         </div>
       </div>
 
-      {/* Confirm Material Issuance Modal (PO/PR Format) */}
+      {/* Confirm Material Issuance Modal (Unchanged Workflow) */}
       <ActionConfirmModal
         open={confirmIssueOpen}
         title="Confirm Material Issuance"
