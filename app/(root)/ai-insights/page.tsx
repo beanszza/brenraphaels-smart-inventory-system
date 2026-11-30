@@ -22,6 +22,7 @@ export default async function AiInsightsPage({
 
   return (
     <AiInsightsClient
+      key={`${days}-${run.id}`}
       initialRun={{ ...run, insights }}
       initialAnswers={answers}
       initialQuota={quota}

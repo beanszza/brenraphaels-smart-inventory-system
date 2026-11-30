@@ -16,7 +16,6 @@ import {
   ThumbsDown,
   ThumbsUp,
   Truck,
-  X,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -553,7 +552,7 @@ export function AiInsightsClient({ initialRun, initialAnswers, initialQuota }: P
         <SheetContent side="right" className="flex w-full flex-col gap-4 sm:max-w-md">
           {evidenceCard && (
             <>
-              <div className="flex flex-col gap-1 pr-6">
+              <div className="flex flex-col gap-1 pr-8">
                 <SheetTitle className="text-base font-semibold text-foreground">
                   {evidenceCard.headline}
                 </SheetTitle>
@@ -661,26 +660,16 @@ export function AiInsightsClient({ initialRun, initialAnswers, initialQuota }: P
         <SheetContent side="right" className="flex w-full flex-col p-0 sm:max-w-sm">
           {/* Header */}
           <div className="flex flex-col gap-2 border-b border-border px-5 py-4">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center justify-between gap-2 pr-8">
               <div className="flex items-center gap-2">
                 <Sparkles className="size-4 text-primary" aria-hidden />
                 <SheetTitle className="text-base font-semibold text-foreground">
                   Ask IMS Advisor
                 </SheetTitle>
               </div>
-              <div className="flex items-center gap-1.5">
-                <span className="rounded-full bg-badge-purple px-2 py-0.5 text-xs font-semibold text-badge-purple-foreground">
-                  Advice only
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setAdvisorOpen(false)}
-                  aria-label="Hide Ask IMS Advisor"
-                  className="rounded-md border border-input p-1 text-muted-foreground hover:text-foreground"
-                >
-                  <X className="size-3.5" aria-hidden />
-                </button>
-              </div>
+              <span className="rounded-full bg-badge-purple px-2 py-0.5 text-xs font-semibold text-badge-purple-foreground">
+                Advice only
+              </span>
             </div>
             <SheetDescription className="text-xs text-muted-foreground">
               Grounded in today&apos;s snapshot · Read-only
