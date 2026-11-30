@@ -553,11 +553,16 @@ export default function ProductionBatchDetailView({
 
   if (!batch) {
     return (
-      <div className="p-8 text-center bg-card rounded-xl border border-border">
-        <p className="text-sm text-destructive font-medium">Batch not found or failed to load.</p>
-        <Button variant="outline" size="sm" onClick={onBack} className="mt-4">
+      <div className="p-8 text-center bg-surface rounded-card border border-border">
+        <p className="type-body-strong text-semantic-danger">Batch not found or failed to load.</p>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={onBack}
+          className="mt-4 h-9 px-3.5 rounded-control border border-input bg-surface hover:bg-subtle text-ink type-label-button-sm cursor-pointer shadow-none"
+        >
           <ArrowLeft className="w-3.5 h-3.5" />
-          Go Back
+          Back to active batches
         </Button>
       </div>
     );
@@ -578,6 +583,8 @@ export default function ProductionBatchDetailView({
   const isPostQaPhase = status === "For Stock-in" || status === "Stocked In" || status === "Completed";
   const canReject = !isRejected && !isQaPhase && !isPostQaPhase;
 
+  const completedStagesCount = cookingStages.filter((st) => Boolean(stageLogs[st]?.endTime)).length;
+
   const startDateTime = batch.startedAt ? new Date(batch.startedAt) : null;
   const startDateFormatted = startDateTime
     ? startDateTime.toLocaleDateString("en-US", { year: "numeric", month: "2-digit", day: "2-digit" })
@@ -585,6 +592,7 @@ export default function ProductionBatchDetailView({
   const startTimeFormatted = startDateTime
     ? startDateTime.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: true })
     : "—";
+  const startedSummary = startDateTime ? `${startDateFormatted}, ${startTimeFormatted}` : "Not started";
 
   const itemAbbrev = getLotItemAbbreviation(batch.productName);
   const now = new Date();
@@ -593,719 +601,777 @@ export default function ProductionBatchDetailView({
   const dd = String(now.getDate()).padStart(2, "0");
   const previewFgLotCode = batch.fgLotCode ? batch.fgLotCode.replace(/^FG-/i, "") : `${itemAbbrev}-${yy}${mm}${dd}-01`;
 
+  const subtitleParts = [
+    batch.variant ? `${batch.productName} (${batch.variant})` : batch.productName,
+    batch.recipeName && batch.recipeName !== batch.productName ? batch.recipeName : null,
+    batch.reqNumber ? `Request ${batch.reqNumber}` : null,
+  ].filter(Boolean);
+
+  const materialsList =
+    batch.reservations && batch.reservations.length > 0
+      ? batch.reservations
+      : batch.consumptions || [];
+
   return (
     <div className="space-y-5 min-w-0">
-      {/* Top Navigation Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3.5">
-        <div className="flex flex-wrap items-center gap-2.5 min-w-0">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={onBack}
-            className="flex items-center gap-1.5 text-sm font-semibold rounded-xl border-border hover:bg-muted h-9 px-3 cursor-pointer"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            <span>Back to Active Batches</span>
-          </Button>
-          <div className="h-4 w-px bg-border hidden sm:block" />
-          <StatusBadge status={isNotStarted ? "Not Yet Started" : batch.status} />
+      {/* Breadcrumb + Batch Title Header (Matches Figma Form · New production batch) */}
+      <div className="space-y-1.5">
+        <button
+          type="button"
+          onClick={onBack}
+          className="inline-flex items-center gap-1.5 type-breadcrumb text-ink-muted hover:text-ink transition-colors cursor-pointer"
+        >
+          <ArrowLeft className="w-3.5 h-3.5" />
+          <span>Back to active batches</span>
+        </button>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <h1 className="type-page-title text-ink">{batch.batchNumber}</h1>
+          {isNotStarted ? (
+            <StatusBadge status="Not Yet Started" />
+          ) : isPackagingActive ? (
+            <StatusBadge status="For QA">Packaging</StatusBadge>
+          ) : (
+            <StatusBadge status={batch.status} />
+          )}
           {batch.fgLotCode && (
-            <span className="text-xs text-muted-foreground bg-muted px-2.5 py-0.5 rounded-md font-medium">
+            <span className="inline-flex h-[22px] items-center rounded-pill bg-subtle px-2.5 type-badge text-ink-secondary">
               Lot: {batch.fgLotCode.replace(/^FG-/i, "")}
             </span>
           )}
         </div>
+
+        {subtitleParts.length > 0 && (
+          <p className="type-body-secondary text-ink-secondary">{subtitleParts.join(" · ")}</p>
+        )}
       </div>
 
       {/* Locked (blurred) until the Head Cook starts production */}
       <div className="relative">
-      {isNotStarted && (
-        <div className="absolute inset-0 z-10 flex items-start justify-center pt-24">
-          <div className="flex flex-col items-center gap-3 rounded-card border border-border bg-surface px-6 py-5 text-center shadow-card">
-            <Lock className="h-5 w-5 text-ink-muted" />
-            <div>
-              <p className="type-body-strong text-ink">Production has not started yet</p>
-              <p className="type-body-secondary text-ink-muted">Start production to record the start time and unlock the stages.</p>
-            </div>
-            <Button
-              type="button"
-              onClick={() => setStartPromptDismissedFor(null)}
-              className="flex items-center gap-1.5 rounded-control bg-primary px-3.5 h-9 type-label-button text-on-brand hover:bg-primary-hover cursor-pointer shadow-none"
-            >
-              <Play className="h-4 w-4" />
-              <span>Start Production</span>
-            </Button>
-          </div>
-        </div>
-      )}
-      <div
-        className={isNotStarted ? "space-y-5 blur-sm pointer-events-none select-none" : "space-y-5"}
-        aria-hidden={isNotStarted || undefined}
-        inert={isNotStarted || undefined}
-      >
-      {/* 2-Step Sequential Kitchen Stepper */}
-      <div className="p-3.5 px-4 rounded-xl border border-border bg-card">
-        <div className="flex flex-wrap items-center gap-4">
-          <span className="text-xs font-semibold text-muted-foreground tracking-wider uppercase">
-            Workflow
-          </span>
-          <div className="h-4 w-px bg-border hidden sm:block" />
-          <div className="flex items-center gap-3">
-            {WORKFLOW_STEPS.map((step, idx) => {
-              const isPast = isAtPackagingPhase && idx === 0;
-              const isCurrentStep = selectedWorkflowStep === idx;
-              const canClick = idx === 0 || isAtPackagingPhase;
-
-              return (
-                <React.Fragment key={step}>
-                  <button
-                    type="button"
-                    disabled={!canClick}
-                    onClick={() => {
-                      if (canClick) setSelectedWorkflowStep(idx as 0 | 1);
-                    }}
-                    className={`flex items-center gap-2 px-2.5 py-1 rounded-xl transition-all text-left ${
-                      canClick ? "cursor-pointer hover:bg-muted/40" : "cursor-not-allowed opacity-50"
-                    }`}
-                    title={!canClick ? `Complete all ${cookingStages.length} kitchen production stages first` : undefined}
-                  >
-                    <div
-                      className={`w-6 h-6 rounded-full flex items-center justify-center type-caption font-semibold transition-colors shrink-0 ${
-                        isPast
-                          ? "bg-button-primary text-text-inverse"
-                          : isCurrentStep
-                          ? "bg-text-primary text-surface ring-2 ring-brand/20"
-                          : "bg-surface-secondary text-text-muted"
-                      }`}
-                    >
-                      {isPast ? <CheckCircle2 className="w-3.5 h-3.5" /> : idx + 1}
-                    </div>
-                    <span
-                      className={`type-caption font-semibold ${
-                        isCurrentStep
-                          ? "text-text-primary"
-                          : isPast
-                          ? "text-text-muted"
-                          : "text-text-muted/60"
-                      }`}
-                    >
-                      {step}
-                    </span>
-                  </button>
-                  {idx < WORKFLOW_STEPS.length - 1 && (
-                    <div className="w-12 h-0.5 bg-divider rounded-full" />
-                  )}
-                </React.Fragment>
-              );
-            })}
-          </div>
-        </div>
-      </div>
-
-      {/* Main Execution View: 2 Columns */}
-      <div className="grid grid-cols-1 xl:grid-cols-4 lg:grid-cols-3 gap-5 items-start">
-        {/* Left Column: Interactive Stages / Actions (Expanded) */}
-        <div className="xl:col-span-3 lg:col-span-2 space-y-6">
-          {/* ── PHASE 1: COOKING WATERFALL STAGES ── */}
-          {isCookingPhase && (
-            <div className="p-5 rounded-2xl border border-border bg-card space-y-5">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h3 className="text-base font-semibold text-foreground">Kitchen Production Stages</h3>
-                  <p className="text-sm text-muted-foreground mt-0.5">
-                    Follow sequential kitchen stages to produce the batch.
-                  </p>
-                </div>
+        {isNotStarted && (
+          <div className="absolute inset-0 z-10 flex items-start justify-center pt-20 px-4">
+            <div className="flex flex-col items-center gap-4 rounded-card border border-border bg-surface p-6 max-w-sm w-full text-center shadow-modal">
+              <div className="w-11 h-11 rounded-pill bg-status-purple-bg text-primary flex items-center justify-center">
+                <Lock className="h-5 w-5" />
               </div>
-
-              {/* Waterfall Stages List */}
-              <div className="space-y-3">
-                <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                  Stages for this product
+              <div>
+                <p className="type-card-title text-ink">Production has not started yet</p>
+                <p className="mt-1 type-body-secondary text-ink-secondary">
+                  Start production to record the start time and unlock the kitchen stages.
                 </p>
+              </div>
+              <Button
+                type="button"
+                onClick={() => setStartPromptDismissedFor(null)}
+                className="w-full flex items-center justify-center gap-2 rounded-control bg-primary px-4 h-10 type-label-button text-on-brand hover:bg-primary-hover cursor-pointer shadow-none"
+              >
+                <Play className="h-4 w-4" />
+                <span>Start production</span>
+              </Button>
+            </div>
+          </div>
+        )}
 
-                <div className="space-y-2.5">
-                  {cookingStages.map((stName, idx) => {
-                    const isDone = Boolean(stageLogs[stName]?.endTime);
-                    const isCurrent = !isDone && activeCookingStage === stName && currentStepIndex === 0;
+        <div
+          className={isNotStarted ? "space-y-5 blur-sm pointer-events-none select-none" : "space-y-5"}
+          aria-hidden={isNotStarted || undefined}
+          inert={isNotStarted || undefined}
+        >
+          {/* 2-Step Sequential Kitchen Workflow Stepper */}
+          <div className="rounded-card border border-border bg-surface px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="type-nav-group text-ink-muted">Workflow</span>
+              <div className="h-4 w-px bg-border hidden sm:block" />
+              <div className="flex items-center gap-2">
+                {WORKFLOW_STEPS.map((step, idx) => {
+                  const isPast = isAtPackagingPhase && idx === 0;
+                  const isCurrentStep = selectedWorkflowStep === idx;
+                  const canClick = idx === 0 || isAtPackagingPhase;
 
-                    return (
-                      <div
-                        key={stName}
-                        className={`p-4 rounded-xl border transition-all ${
-                          isCurrent
-                            ? "border-foreground bg-muted/20"
-                            : isDone
-                            ? "border-border bg-card"
-                            : "border-border/60 bg-muted/10 opacity-70"
+                  return (
+                    <React.Fragment key={step}>
+                      <button
+                        type="button"
+                        disabled={!canClick}
+                        onClick={() => {
+                          if (canClick) setSelectedWorkflowStep(idx as 0 | 1);
+                        }}
+                        className={`flex items-center gap-2 px-2.5 py-1 rounded-control transition-colors text-left ${
+                          isCurrentStep
+                            ? "bg-status-purple-bg text-primary cursor-pointer"
+                            : canClick
+                            ? "text-ink-secondary hover:bg-subtle cursor-pointer"
+                            : "cursor-not-allowed opacity-50 text-ink-muted"
                         }`}
+                        title={!canClick ? `Complete all ${cookingStages.length} kitchen production stages first` : undefined}
                       >
-                        <div className="flex items-center justify-between">
-                          <div className="flex items-center gap-2">
-                            <span className="text-sm font-semibold text-muted-foreground">
-                              {idx + 1}.
-                            </span>
-                            <span className="text-sm font-semibold text-foreground">{stName}</span>
-                          </div>
-                          <div>
-                            {isDone ? (
-                              <span className="inline-flex items-center gap-1.5 type-caption font-semibold text-badge-success-text">
-                                <CheckCircle2 className="w-4 h-4 text-badge-success-text" />
-                                <span>Done</span>
-                              </span>
-                            ) : isCurrent ? (
-                              <StatusBadge status="In Progress">Current Stage</StatusBadge>
-                            ) : (
-                              <span className="text-xs text-muted-foreground">• Waiting</span>
-                            )}
-                          </div>
-                        </div>
+                        <span
+                          className={`w-5 h-5 rounded-pill flex items-center justify-center text-[11px] font-semibold transition-colors shrink-0 ${
+                            isPast
+                              ? "bg-status-green-fg text-on-brand"
+                              : isCurrentStep
+                              ? "bg-primary text-on-brand"
+                              : "bg-status-gray-bg text-ink-muted"
+                          }`}
+                        >
+                          {isPast ? <CheckCircle2 className="w-3.5 h-3.5" /> : idx + 1}
+                        </span>
+                        <span className="type-label-button-sm">{step}</span>
+                      </button>
+                      {idx < WORKFLOW_STEPS.length - 1 && (
+                        <div className="w-8 h-px bg-border" />
+                      )}
+                    </React.Fragment>
+                  );
+                })}
+              </div>
+            </div>
 
-                        {/* Interactive inputs only for Current active stage */}
-                        {isCurrent && (
-                          <div className="mt-4 pt-4 border-t border-border/70 space-y-4 animate-in fade-in">
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                              {/* 1. Dedicated Date Field */}
-                              <div className="space-y-1.5">
-                                <Label className="text-xs font-semibold text-foreground">
-                                  Completion Date <span className="text-destructive">*</span>
-                                </Label>
-                                <div className="relative">
-                                  <Input
-                                    type="date"
-                                    min={getTodayDateString()}
-                                    max={getMaxFutureDateString()}
-                                    value={stageDate}
-                                    onChange={(e) => setStageDate(e.target.value)}
-                                    className="h-10 w-full rounded-xl border-border bg-card px-3 pr-9 py-2 text-sm text-foreground [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:right-3 [&::-webkit-calendar-picker-indicator]:top-1/2 [&::-webkit-calendar-picker-indicator]:-translate-y-1/2 [&::-webkit-calendar-picker-indicator]:h-5 [&::-webkit-calendar-picker-indicator]:w-5 [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-0"
-                                  />
-                                  <Calendar className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <span className={`type-caption font-medium ${allCookingStagesDone ? "text-status-green-fg" : "text-ink-muted"}`}>
+              {allCookingStagesDone
+                ? `Ready for packaging (${cookingStages.length} of ${cookingStages.length} stages done)`
+                : `Active stage: ${activeCookingStage} (${completedStagesCount} of ${cookingStages.length} done)`}
+            </span>
+          </div>
+
+          {/* Main Execution View: 2 Columns (~68% Left / ~32% Right) */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+            {/* Left Column: Interactive Stages / Packaging / QA Summary */}
+            <div className="lg:col-span-8 min-w-0 space-y-4">
+              {/* ── PHASE 1: COOKING WATERFALL STAGES ── */}
+              {isCookingPhase && (
+                <div className="p-5 rounded-card border border-border bg-surface space-y-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <h2 className="type-card-title text-ink">Kitchen production stages</h2>
+                      <p className="type-body-secondary text-ink-secondary mt-0.5">
+                        Complete each stage in sequence before moving to packaging.
+                      </p>
+                    </div>
+                    <span className="type-caption font-medium text-ink-muted tabular-nums shrink-0">
+                      {completedStagesCount} of {cookingStages.length} done
+                    </span>
+                  </div>
+
+                  {/* Waterfall Stages List */}
+                  <div className="space-y-2.5">
+                    {cookingStages.map((stName, idx) => {
+                      const log = stageLogs[stName];
+                      const isDone = Boolean(log?.endTime);
+                      const isCurrent = !isDone && activeCookingStage === stName && currentStepIndex === 0;
+
+                      if (isDone) {
+                        return (
+                          <div
+                            key={stName}
+                            className="px-4 py-3 rounded-inner border border-border bg-surface flex flex-wrap items-center justify-between gap-2"
+                          >
+                            <div className="flex items-start gap-3 min-w-0">
+                              <div className="w-6 h-6 rounded-pill bg-status-green-bg text-status-green-fg flex items-center justify-center shrink-0 mt-0.5">
+                                <CheckCircle2 className="w-3.5 h-3.5" />
+                              </div>
+                              <div className="min-w-0">
+                                <div className="type-body-strong text-ink">
+                                  {idx + 1}. {stName}
+                                </div>
+                                <div className="type-caption text-ink-muted mt-0.5">
+                                  Completed {formatTo12Hour(log.endTime)}
+                                  {log.by ? ` · ${log.by}` : ""}
+                                  {log.notes ? ` — "${log.notes}"` : ""}
                                 </div>
                               </div>
+                            </div>
+                            <StatusBadge status="Completed">Done</StatusBadge>
+                          </div>
+                        );
+                      }
 
-                              {/* 2. Dedicated Time Field (12-Hour) */}
-                              <div className="space-y-1.5">
-                                <div className="flex items-center justify-between">
-                                  <Label className="text-xs font-semibold text-foreground">
-                                    Completion Time (12-Hour) <span className="text-destructive">*</span>
-                                  </Label>
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setStageDate(getTodayDateString());
-                                      const cur = getCurrent12HourTime();
-                                      setStageHour(cur.hour);
-                                      setStageMinute(cur.minute);
-                                      setStagePeriod(cur.period);
-                                    }}
-                                    className="text-xs font-medium text-primary hover:underline cursor-pointer"
-                                  >
-                                    Set to Now
-                                  </button>
+                      if (isCurrent) {
+                        const stageValidationError = validateStageDateTime();
+                        return (
+                          <div
+                            key={stName}
+                            className="p-4 rounded-inner border border-border-selected bg-tint-selected/40 space-y-4 animate-in fade-in"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-3">
+                                <div className="w-6 h-6 rounded-pill bg-primary text-on-brand text-[12px] font-semibold flex items-center justify-center shrink-0">
+                                  {idx + 1}
                                 </div>
-                                <div className="flex items-center gap-2 h-10">
-                                  {/* Hour Selector */}
-                                  <select
-                                    value={stageHour}
-                                    onChange={(e) => setStageHour(e.target.value)}
-                                    className="h-10 flex-1 px-3 text-sm border border-border rounded-xl bg-card text-foreground font-medium focus:outline-none focus:ring-1 focus:ring-ring cursor-pointer"
-                                  >
-                                    {Array.from({ length: 12 }, (_, i) => (i + 1).toString().padStart(2, "0")).map((h) => (
-                                      <option key={h} value={h}>{h}</option>
-                                    ))}
-                                  </select>
+                                <span className="type-body-strong text-ink">{stName}</span>
+                              </div>
+                              <StatusBadge status="In Progress">Current stage</StatusBadge>
+                            </div>
 
-                                  <span className="font-semibold text-muted-foreground text-sm shrink-0">:</span>
+                            <div className="pt-3 border-t border-border space-y-4">
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                {/* 1. Completion Date */}
+                                <div className="space-y-1.5">
+                                  <Label className="type-label-field text-ink-strong">
+                                    Completion date <span className="text-semantic-danger">*</span>
+                                  </Label>
+                                  <div className="relative">
+                                    <Input
+                                      type="date"
+                                      min={getTodayDateString()}
+                                      max={getMaxFutureDateString()}
+                                      value={stageDate}
+                                      onChange={(e) => setStageDate(e.target.value)}
+                                      className="h-10 w-full rounded-control border-input bg-surface px-3 pr-9 py-2 type-body text-ink [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:right-3 [&::-webkit-calendar-picker-indicator]:top-1/2 [&::-webkit-calendar-picker-indicator]:-translate-y-1/2 [&::-webkit-calendar-picker-indicator]:h-5 [&::-webkit-calendar-picker-indicator]:w-5 [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-0"
+                                    />
+                                    <Calendar className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" />
+                                  </div>
+                                </div>
 
-                                  {/* Minute Selector */}
-                                  <select
-                                    value={stageMinute}
-                                    onChange={(e) => setStageMinute(e.target.value)}
-                                    className="h-10 flex-1 px-3 text-sm border border-border rounded-xl bg-card text-foreground font-medium focus:outline-none focus:ring-1 focus:ring-ring cursor-pointer"
-                                  >
-                                    {Array.from({ length: 60 }, (_, i) => i.toString().padStart(2, "0")).map((m) => (
-                                      <option key={m} value={m}>{m}</option>
-                                    ))}
-                                  </select>
-
-                                  {/* AM / PM Segmented Control */}
-                                  <div className="flex rounded-xl border border-border p-1 bg-muted/40 h-10 shrink-0">
+                                {/* 2. Completion Time (12-Hour) */}
+                                <div className="space-y-1.5">
+                                  <div className="flex items-center justify-between">
+                                    <Label className="type-label-field text-ink-strong">
+                                      Completion time <span className="text-semantic-danger">*</span>
+                                    </Label>
                                     <button
                                       type="button"
-                                      onClick={() => setStagePeriod("AM")}
-                                      className={`px-3 py-1 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
-                                        stagePeriod === "AM"
-                                          ? "bg-primary text-primary-foreground shadow-xs"
-                                          : "text-muted-foreground hover:text-foreground"
-                                      }`}
+                                      onClick={() => {
+                                        setStageDate(getTodayDateString());
+                                        const cur = getCurrent12HourTime();
+                                        setStageHour(cur.hour);
+                                        setStageMinute(cur.minute);
+                                        setStagePeriod(cur.period);
+                                      }}
+                                      className="type-caption font-medium text-primary hover:underline cursor-pointer"
                                     >
-                                      AM
+                                      Set to now
                                     </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => setStagePeriod("PM")}
-                                      className={`px-3 py-1 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
-                                        stagePeriod === "PM"
-                                          ? "bg-primary text-primary-foreground shadow-xs"
-                                          : "text-muted-foreground hover:text-foreground"
-                                      }`}
+                                  </div>
+                                  <div className="flex items-center gap-1.5 h-10">
+                                    <select
+                                      value={stageHour}
+                                      onChange={(e) => setStageHour(e.target.value)}
+                                      className="h-10 flex-1 px-2.5 type-body border border-input rounded-control bg-surface text-ink font-medium tabular-nums focus:outline-none focus:border-primary focus:shadow-focus cursor-pointer"
                                     >
-                                      PM
-                                    </button>
+                                      {Array.from({ length: 12 }, (_, i) => (i + 1).toString().padStart(2, "0")).map((h) => (
+                                        <option key={h} value={h}>{h}</option>
+                                      ))}
+                                    </select>
+
+                                    <span className="font-semibold text-ink-muted type-body shrink-0">:</span>
+
+                                    <select
+                                      value={stageMinute}
+                                      onChange={(e) => setStageMinute(e.target.value)}
+                                      className="h-10 flex-1 px-2.5 type-body border border-input rounded-control bg-surface text-ink font-medium tabular-nums focus:outline-none focus:border-primary focus:shadow-focus cursor-pointer"
+                                    >
+                                      {Array.from({ length: 60 }, (_, i) => i.toString().padStart(2, "0")).map((m) => (
+                                        <option key={m} value={m}>{m}</option>
+                                      ))}
+                                    </select>
+
+                                    <div className="flex rounded-control border border-input p-1 bg-subtle h-10 shrink-0">
+                                      <button
+                                        type="button"
+                                        onClick={() => setStagePeriod("AM")}
+                                        className={`px-2.5 py-1 type-caption font-medium rounded-[6px] transition-colors cursor-pointer ${
+                                          stagePeriod === "AM"
+                                            ? "bg-surface text-ink shadow-card"
+                                            : "text-ink-muted hover:text-ink"
+                                        }`}
+                                      >
+                                        AM
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => setStagePeriod("PM")}
+                                        className={`px-2.5 py-1 type-caption font-medium rounded-[6px] transition-colors cursor-pointer ${
+                                          stagePeriod === "PM"
+                                            ? "bg-surface text-ink shadow-card"
+                                            : "text-ink-muted hover:text-ink"
+                                        }`}
+                                      >
+                                        PM
+                                      </button>
+                                    </div>
                                   </div>
                                 </div>
                               </div>
-                            </div>
 
-                            {/* 3. Stage Notes (Full Width) */}
-                            <div className="space-y-1.5">
-                              <Label className="text-xs font-semibold text-foreground">
-                                Stage Notes / Observations <span className="text-muted-foreground font-normal">(Optional)</span>
-                              </Label>
-                              <Input
-                                placeholder="Chef observations, temperature, consistency..."
-                                value={stageNotes}
-                                onChange={(e) => setStageNotes(e.target.value)}
-                                className="h-10 text-sm border-border bg-card rounded-xl px-3 text-foreground placeholder:text-muted-foreground"
-                              />
-                            </div>
-
-                            {/* Bottom Controls with Live Validation Status */}
-                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-border/60">
-                              <div className="text-xs text-muted-foreground">
-                                {validateStageDateTime() && (
-                                  <span className="text-destructive font-medium flex items-center gap-1.5">
-                                    <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                                    <span>{validateStageDateTime()}</span>
-                                  </span>
-                                )}
+                              {/* 3. Stage Notes */}
+                              <div className="space-y-1.5">
+                                <Label className="type-label-field text-ink-strong">
+                                  Stage notes / observations <span className="text-ink-muted font-normal">(Optional)</span>
+                                </Label>
+                                <Input
+                                  placeholder="Chef observations, temperature, consistency..."
+                                  value={stageNotes}
+                                  onChange={(e) => setStageNotes(e.target.value)}
+                                  className="h-10 type-body border-input bg-surface rounded-control px-3 text-ink placeholder:text-ink-muted"
+                                />
                               </div>
 
-                              <div className="flex items-center justify-end">
-                                {!isAdmin ? (
-                                  <Button
-                                    type="button"
-                                    onClick={handleOpenCompleteModal}
-                                    disabled={stageLoading || Boolean(validateStageDateTime())}
-                                    className="h-10 px-5 text-sm font-semibold bg-primary text-primary-foreground hover:bg-primary/90 rounded-xl cursor-pointer shadow-sm disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5"
-                                  >
-                                    <CheckCircle2 className="w-4 h-4" />
-                                    <span>{stageLoading ? "Completing..." : `Complete ${stName}`}</span>
-                                  </Button>
-                                ) : (
-                                  <span className="text-xs text-muted-foreground italic">
-                                    Admin View-Only Mode (Kitchen stages operated by Head Cook)
-                                  </span>
-                                )}
+                              {/* Bottom Controls with Live Validation */}
+                              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-border">
+                                <div className="type-caption text-ink-muted">
+                                  {stageValidationError && (
+                                    <span className="text-semantic-danger font-medium flex items-center gap-1.5">
+                                      <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                                      <span>{stageValidationError}</span>
+                                    </span>
+                                  )}
+                                </div>
+
+                                <div className="flex items-center justify-end">
+                                  {!isAdmin ? (
+                                    <Button
+                                      type="button"
+                                      onClick={handleOpenCompleteModal}
+                                      disabled={stageLoading || Boolean(stageValidationError)}
+                                      className="h-10 px-4 type-label-button bg-primary text-on-brand hover:bg-primary-hover rounded-control cursor-pointer shadow-none disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+                                    >
+                                      <CheckCircle2 className="w-4 h-4" />
+                                      <span>{stageLoading ? "Completing..." : `Complete ${stName}`}</span>
+                                    </Button>
+                                  ) : (
+                                    <span className="type-caption text-ink-muted italic">
+                                      Admin view-only mode (kitchen stages operated by Head Cook)
+                                    </span>
+                                  )}
+                                </div>
                               </div>
                             </div>
                           </div>
+                        );
+                      }
+
+                      return (
+                        <div
+                          key={stName}
+                          className="px-4 py-3 rounded-inner border border-divider bg-page flex items-center justify-between gap-2"
+                        >
+                          <div className="flex items-center gap-3">
+                            <div className="w-6 h-6 rounded-pill bg-status-gray-bg text-ink-muted text-[12px] font-medium flex items-center justify-center shrink-0">
+                              {idx + 1}
+                            </div>
+                            <span className="type-body font-medium text-ink-muted">{stName}</span>
+                          </div>
+                          <StatusBadge status="Pending">Waiting</StatusBadge>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {allCookingStagesDone && (
+                    <div className="px-4 py-3 rounded-inner bg-status-green-bg flex flex-wrap items-center justify-between gap-3 animate-in fade-in">
+                      <div className="flex items-center gap-2 type-body-secondary font-medium text-status-green-fg">
+                        <CheckCircle2 className="w-4 h-4 shrink-0" />
+                        <span>All {cookingStages.length} kitchen stages completed. Ready for packaging.</span>
+                      </div>
+                      <Button
+                        type="button"
+                        size="sm"
+                        onClick={() => setSelectedWorkflowStep(1)}
+                        className="h-8 px-3 type-label-button-sm bg-primary text-on-brand hover:bg-primary-hover rounded-control cursor-pointer shadow-none"
+                      >
+                        Proceed to packaging →
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* ── PHASE 2: PACKAGING STAGE FORM (3 Separated Flat White Cards) ── */}
+              {isPackagingActive && (
+                <div className="space-y-4 animate-in fade-in">
+                  {/* Card 1: Production Information */}
+                  <div className="p-5 rounded-card border border-border bg-surface space-y-4">
+                    <div>
+                      <h2 className="type-card-title text-ink">Production information</h2>
+                      <p className="type-body-secondary text-ink-secondary mt-0.5">
+                        Verify batch details before registering the finished goods lot.
+                      </p>
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-3 border-t border-divider">
+                      <div>
+                        <span className="type-caption text-ink-muted block">Batch ID</span>
+                        <span className="type-table-id text-primary mt-0.5 block">{batch.batchNumber}</span>
+                      </div>
+                      <div>
+                        <span className="type-caption text-ink-muted block">Product</span>
+                        <span className="type-body-strong text-ink mt-0.5 block">{batch.productName}</span>
+                      </div>
+                      <div>
+                        <span className="type-caption text-ink-muted block">Variant</span>
+                        <span className="type-body text-ink font-medium mt-0.5 block">{batch.variant || "—"}</span>
+                      </div>
+                      <div>
+                        <span className="type-caption text-ink-muted block">Target output</span>
+                        <span className="type-body-strong text-ink tabular-nums mt-0.5 block">
+                          {reqQty.toLocaleString()} {batch.yieldUom || "jars"}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="type-caption text-ink-muted block">Started</span>
+                        <span className="type-body text-ink font-medium mt-0.5 block">{startedSummary}</span>
+                      </div>
+                      <div>
+                        <span className="type-caption text-ink-muted block">Requested by</span>
+                        <span className="type-body text-ink font-medium mt-0.5 block">
+                          {resolveStaffName(batch.requestedBy) || batch.requestedBy || "—"}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="type-caption text-ink-muted block">Approved by</span>
+                        <span className="type-body text-ink font-medium mt-0.5 block">
+                          {resolveStaffName(batch.approvedBy) || batch.approvedBy || "—"}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="type-caption text-ink-muted block">Output lot</span>
+                        <span className="type-body-strong text-ink mt-0.5 block">{previewFgLotCode}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Card 2: Packaging Schedule & Results */}
+                  <div className="p-5 rounded-card border border-border bg-surface space-y-4">
+                    <div>
+                      <h2 className="type-card-title text-ink">Packaging schedule &amp; results</h2>
+                      <p className="type-body-secondary text-ink-secondary mt-0.5">
+                        Record packaging date, expiry, and actual packed quantity.
+                      </p>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      {/* Packaging Date */}
+                      <div className="space-y-1.5">
+                        <Label className="type-label-field text-ink-strong">
+                          Packaging date <span className="text-semantic-danger">*</span>
+                        </Label>
+                        <div className="relative">
+                          <Input
+                            type="date"
+                            min={getTodayDateString()}
+                            max={getMaxFutureDateString()}
+                            value={pkgDate}
+                            onChange={(e) => setPkgDate(e.target.value)}
+                            className="h-10 w-full rounded-control border-input bg-surface px-3 pr-9 py-2 type-body text-ink [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:right-3 [&::-webkit-calendar-picker-indicator]:top-1/2 [&::-webkit-calendar-picker-indicator]:-translate-y-1/2 [&::-webkit-calendar-picker-indicator]:h-5 [&::-webkit-calendar-picker-indicator]:w-5 [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-0"
+                          />
+                          <Calendar className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" />
+                        </div>
+                      </div>
+
+                      {/* Packaging Time (12-Hour) */}
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between">
+                          <Label className="type-label-field text-ink-strong">
+                            Packaging time (12-hour) <span className="text-semantic-danger">*</span>
+                          </Label>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setPkgDate(getTodayDateString());
+                              const cur = getCurrent12HourTime();
+                              setPkgHour(cur.hour);
+                              setPkgMinute(cur.minute);
+                              setPkgPeriod(cur.period);
+                            }}
+                            className="type-caption font-medium text-primary hover:underline cursor-pointer"
+                          >
+                            Set to now
+                          </button>
+                        </div>
+                        <div className="flex items-center gap-1.5 h-10">
+                          <select
+                            value={pkgHour}
+                            onChange={(e) => setPkgHour(e.target.value)}
+                            className="h-10 flex-1 px-2.5 type-body border border-input rounded-control bg-surface text-ink font-medium tabular-nums focus:outline-none focus:border-primary focus:shadow-focus cursor-pointer"
+                          >
+                            {Array.from({ length: 12 }, (_, i) => (i + 1).toString().padStart(2, "0")).map((h) => (
+                              <option key={h} value={h}>{h}</option>
+                            ))}
+                          </select>
+
+                          <span className="font-semibold text-ink-muted type-body shrink-0">:</span>
+
+                          <select
+                            value={pkgMinute}
+                            onChange={(e) => setPkgMinute(e.target.value)}
+                            className="h-10 flex-1 px-2.5 type-body border border-input rounded-control bg-surface text-ink font-medium tabular-nums focus:outline-none focus:border-primary focus:shadow-focus cursor-pointer"
+                          >
+                            {Array.from({ length: 60 }, (_, i) => i.toString().padStart(2, "0")).map((m) => (
+                              <option key={m} value={m}>{m}</option>
+                            ))}
+                          </select>
+
+                          <div className="flex rounded-control border border-input p-1 bg-subtle h-10 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => setPkgPeriod("AM")}
+                              className={`px-2.5 py-1 type-caption font-medium rounded-[6px] transition-colors cursor-pointer ${
+                                pkgPeriod === "AM"
+                                  ? "bg-surface text-ink shadow-card"
+                                  : "text-ink-muted hover:text-ink"
+                              }`}
+                            >
+                              AM
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setPkgPeriod("PM")}
+                              className={`px-2.5 py-1 type-caption font-medium rounded-[6px] transition-colors cursor-pointer ${
+                                pkgPeriod === "PM"
+                                  ? "bg-surface text-ink shadow-card"
+                                  : "text-ink-muted hover:text-ink"
+                              }`}
+                            >
+                              PM
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Product Expiry Date */}
+                      <div className="space-y-1.5">
+                        <Label className="type-label-field text-ink-strong">
+                          Product expiry date <span className="text-semantic-danger">*</span>
+                        </Label>
+                        <div className="relative">
+                          <Input
+                            type="date"
+                            min={pkgDate || getTodayDateString()}
+                            max={getMaxFutureDateString()}
+                            value={pkgExpiryDate}
+                            onChange={(e) => setPkgExpiryDate(e.target.value)}
+                            className="h-10 w-full rounded-control border-input bg-surface px-3 pr-9 py-2 type-body text-ink [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:right-3 [&::-webkit-calendar-picker-indicator]:top-1/2 [&::-webkit-calendar-picker-indicator]:-translate-y-1/2 [&::-webkit-calendar-picker-indicator]:h-5 [&::-webkit-calendar-picker-indicator]:w-5 [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-0"
+                          />
+                          <Calendar className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" />
+                        </div>
+                      </div>
+
+                      {/* Assigned Packer */}
+                      <div className="space-y-1.5">
+                        <Label className="type-label-field text-ink-strong">
+                          Assigned packer <span className="text-semantic-danger">*</span>
+                        </Label>
+                        <Input
+                          readOnly
+                          disabled
+                          value={packerDisplayName}
+                          className="h-10 type-body border-input bg-page text-ink-secondary font-medium rounded-control px-3 cursor-not-allowed"
+                        />
+                      </div>
+
+                      {/* Actual Packed Quantity */}
+                      <div className="space-y-1.5">
+                        <Label className="type-label-field text-ink-strong">
+                          Actual packed quantity ({batch.yieldUom || "pieces"}) <span className="text-semantic-danger">*</span>
+                        </Label>
+                        <Input
+                          type="number"
+                          min="1"
+                          value={pkgQuantity || ""}
+                          onChange={(e) => setPkgQuantity(Number(e.target.value))}
+                          className="h-10 type-body border-input bg-surface rounded-control font-semibold tabular-nums px-3 text-ink"
+                        />
+                        {reqQty > 0 && pkgQuantity > 0 && (
+                          <p className="type-caption text-ink-muted">
+                            Yield: <span className="font-medium text-ink">{((pkgQuantity / reqQty) * 100).toFixed(1)}%</span> of requested ({reqQty} {batch.yieldUom || "pieces"})
+                          </p>
                         )}
                       </div>
-                    );
-                  })}
-                </div>
-
-                {allCookingStagesDone && (
-                  <div className="p-4 rounded-xl border border-primary/30 bg-primary/5 flex items-center justify-between gap-3 animate-in fade-in">
-                    <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
-                      <CheckCircle2 className="w-4 h-4 text-primary shrink-0" />
-                      <span>All {cookingStages.length} kitchen production stage(s) completed! Proceed to packaging.</span>
-                    </div>
-                    <Button
-                      type="button"
-                      size="sm"
-                      onClick={() => setSelectedWorkflowStep(1)}
-                      className="text-xs font-semibold bg-primary text-primary-foreground hover:bg-primary/90 rounded-xl cursor-pointer"
-                    >
-                      Proceed to Packaging →
-                    </Button>
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-
-          {/* ── PHASE 2: PACKAGING STAGE FORM ── */}
-          {isPackagingActive && (
-            <div className="p-6 rounded-card border border-divider bg-surface space-y-6 shadow-card animate-in fade-in">
-              <div>
-                <h3 className="type-section-title text-text-primary">Packaging Details</h3>
-                <p className="type-caption text-text-muted mt-0.5">
-                  Record packaging results, inspect final counts, and register Finished Goods lot.
-                </p>
-              </div>
-
-              {/* A. Production Information */}
-              <div className="space-y-3">
-                <h4 className="type-body font-semibold text-text-primary">A. Production Information</h4>
-                <div className="p-4 rounded-control border border-divider bg-surface shadow-card">
-                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
-                    <div>
-                      <span className="type-caption font-semibold text-text-muted block">Batch No.</span>
-                      <span className="type-body font-semibold text-text-primary">{batch.batchNumber}</span>
-                    </div>
-                    <div>
-                      <span className="type-caption font-semibold text-text-muted block">Product</span>
-                      <span className="type-body font-semibold text-text-primary">{batch.productName}</span>
-                    </div>
-                    <div>
-                      <span className="type-caption font-semibold text-text-muted block">Product Variant</span>
-                      <span className="type-body font-semibold text-text-primary">{batch.variant || "—"}</span>
-                    </div>
-                    <div>
-                      <span className="type-caption font-semibold text-text-muted block">Target Request Quantity</span>
-                      <span className="type-body font-semibold text-text-primary">
-                        {reqQty.toLocaleString()} {batch.yieldUom || "jars"}
-                      </span>
-                    </div>
-                    <div>
-                      <span className="type-caption font-semibold text-text-muted block">Production Start Date</span>
-                      <span className="type-body font-semibold text-text-primary">{startDateFormatted}</span>
-                    </div>
-                    <div>
-                      <span className="type-caption font-semibold text-text-muted block">Production Start Time</span>
-                      <span className="type-body font-semibold text-text-primary">{startTimeFormatted}</span>
-                    </div>
-                    <div>
-                      <span className="type-caption font-semibold text-text-muted block">Requested By</span>
-                      <span className="type-body font-semibold text-text-primary">
-                        {resolveStaffName(batch.requestedBy) || batch.requestedBy || "—"}
-                      </span>
-                    </div>
-                    <div>
-                      <span className="type-caption font-semibold text-text-muted block">Approved By</span>
-                      <span className="type-body font-semibold text-text-primary">
-                        {resolveStaffName(batch.approvedBy) || batch.approvedBy || "—"}
-                      </span>
                     </div>
                   </div>
-                </div>
-              </div>
 
-              {/* B. Packaging Schedule */}
-              <div className="space-y-3 pt-2">
-                <h4 className="type-body font-semibold text-text-primary">B. Packaging Schedule</h4>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  {/* Packaging Date */}
-                  <div className="space-y-1.5">
-                    <Label className="type-table-header text-text-primary">
-                      Packaging Date <span className="text-status-danger">*</span>
-                    </Label>
-                    <div className="relative">
-                      <Input
-                        type="date"
-                        min={getTodayDateString()}
-                        max={getMaxFutureDateString()}
-                        value={pkgDate}
-                        onChange={(e) => setPkgDate(e.target.value)}
-                        className="h-10 w-full rounded-control border-divider bg-surface px-3 pr-9 py-2 type-body text-text-primary [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:right-3 [&::-webkit-calendar-picker-indicator]:top-1/2 [&::-webkit-calendar-picker-indicator]:-translate-y-1/2 [&::-webkit-calendar-picker-indicator]:h-5 [&::-webkit-calendar-picker-indicator]:w-5 [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-0"
+                  {/* Card 3: Proof of Packaging & Remarks */}
+                  <div className="p-5 rounded-card border border-border bg-surface space-y-4">
+                    <div>
+                      <h2 className="type-card-title text-ink">Proof of packaging &amp; remarks</h2>
+                      <p className="type-body-secondary text-ink-secondary mt-0.5">
+                        Upload photo verification before forwarding to Quality Assurance.
+                      </p>
+                    </div>
+
+                    <BatchProofField
+                      batchId={batchId}
+                      label="Proof of packaging photo *"
+                      onChange={setPkgProofUrl}
+                    />
+
+                    <div className="space-y-1.5">
+                      <Label className="type-label-field text-ink-strong">Remarks / notes</Label>
+                      <Textarea
+                        placeholder="Additional observations, packaging issues, or inspection findings..."
+                        rows={2}
+                        value={pkgNotes}
+                        onChange={(e) => setPkgNotes(e.target.value)}
+                        className="type-body border-input bg-surface rounded-control text-ink placeholder:text-ink-muted"
                       />
-                      <Calendar className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted" />
                     </div>
-                  </div>
 
-                  {/* Packaging Time (12-Hour) */}
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between">
-                      <Label className="type-table-header text-text-primary">
-                        Packaging Time (12-Hour) <span className="text-status-danger">*</span>
-                      </Label>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setPkgDate(getTodayDateString());
-                          const cur = getCurrent12HourTime();
-                          setPkgHour(cur.hour);
-                          setPkgMinute(cur.minute);
-                          setPkgPeriod(cur.period);
-                        }}
-                        className="type-caption font-medium text-brand hover:underline cursor-pointer"
-                      >
-                        Set to Now
-                      </button>
-                    </div>
-                    <div className="flex items-center gap-2 h-10">
-                      <select
-                        value={pkgHour}
-                        onChange={(e) => setPkgHour(e.target.value)}
-                        className="h-10 flex-1 px-3 type-body border border-divider rounded-control bg-surface text-text-primary font-semibold focus:outline-none focus:ring-1 focus:ring-brand cursor-pointer"
-                      >
-                        {Array.from({ length: 12 }, (_, i) => (i + 1).toString().padStart(2, "0")).map((h) => (
-                          <option key={h} value={h}>{h}</option>
-                        ))}
-                      </select>
+                    {/* Bottom Packaging Controls */}
+                    <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-divider">
+                      <span className="type-caption text-ink-muted">
+                        Completing forwards <strong className="text-ink font-semibold">{previewFgLotCode}</strong> to Quality Assurance.
+                      </span>
 
-                      <span className="font-semibold text-text-muted type-body shrink-0">:</span>
-
-                      <select
-                        value={pkgMinute}
-                        onChange={(e) => setPkgMinute(e.target.value)}
-                        className="h-10 flex-1 px-3 type-body border border-divider rounded-control bg-surface text-text-primary font-semibold focus:outline-none focus:ring-1 focus:ring-brand cursor-pointer"
-                      >
-                        {Array.from({ length: 60 }, (_, i) => i.toString().padStart(2, "0")).map((m) => (
-                          <option key={m} value={m}>{m}</option>
-                        ))}
-                      </select>
-
-                      <div className="flex rounded-xl border border-border p-1 bg-muted/40 h-10 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => setPkgPeriod("AM")}
-                          className={`px-3 py-1 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
-                            pkgPeriod === "AM"
-                              ? "bg-primary text-primary-foreground shadow-xs"
-                              : "text-muted-foreground hover:text-foreground"
-                          }`}
-                        >
-                          AM
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setPkgPeriod("PM")}
-                          className={`px-3 py-1 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
-                            pkgPeriod === "PM"
-                              ? "bg-primary text-primary-foreground shadow-xs"
-                              : "text-muted-foreground hover:text-foreground"
-                          }`}
-                        >
-                          PM
-                        </button>
+                      <div className="flex items-center gap-2.5">
+                        {!isAdmin ? (
+                          <>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              onClick={() => setShowRejectModal(true)}
+                              disabled={pkgLoading}
+                              className="h-10 px-4 type-label-button border-notice-danger-border bg-surface text-semantic-danger hover:bg-notice-danger-bg rounded-control cursor-pointer shadow-none"
+                            >
+                              Reject batch
+                            </Button>
+                            <Button
+                              type="button"
+                              onClick={() => {
+                                const err = validatePackagingDateTime();
+                                if (err) {
+                                  toast.error(err);
+                                  return;
+                                }
+                                setConfirmPackagingModal(true);
+                              }}
+                              disabled={pkgLoading || Boolean(validatePackagingDateTime()) || !pkgProofUrl || pkgQuantity <= 0}
+                              className="h-10 px-5 type-label-button bg-primary text-on-brand hover:bg-primary-hover rounded-control cursor-pointer shadow-none disabled:opacity-50 disabled:cursor-not-allowed"
+                            >
+                              Finish packaging
+                            </Button>
+                          </>
+                        ) : (
+                          <span className="type-caption text-ink-muted italic">
+                            Admin view-only mode (packaging operated by Head Cook)
+                          </span>
+                        )}
                       </div>
                     </div>
                   </div>
+                </div>
+              )}
 
-                  {/* Product Expiry Date */}
-                  <div className="space-y-1.5">
-                    <Label className="text-xs font-semibold text-foreground">
-                      Product Expiry Date <span className="text-destructive">*</span>
-                    </Label>
-                    <div className="relative">
-                      <Input
-                        type="date"
-                        min={pkgDate || getTodayDateString()}
-                        max={getMaxFutureDateString()}
-                        value={pkgExpiryDate}
-                        onChange={(e) => setPkgExpiryDate(e.target.value)}
-                        className="h-10 w-full rounded-xl border-border bg-card px-3 pr-9 py-2 text-sm text-foreground [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:right-3 [&::-webkit-calendar-picker-indicator]:top-1/2 [&::-webkit-calendar-picker-indicator]:-translate-y-1/2 [&::-webkit-calendar-picker-indicator]:h-5 [&::-webkit-calendar-picker-indicator]:w-5 [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-0"
-                      />
-                      <Calendar className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              {/* ── PHASE 3: PACKAGING COMPLETED & SUBMITTED TO QA ── */}
+              {(isQaPhase || isPostQaPhase) && (
+                <div className="p-5 rounded-card border border-border bg-surface space-y-4 animate-in fade-in">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-start gap-3">
+                      <div className="w-9 h-9 rounded-pill bg-status-green-bg text-status-green-fg flex items-center justify-center shrink-0 mt-0.5">
+                        <CheckCircle2 className="w-5 h-5" />
+                      </div>
+                      <div>
+                        <h2 className="type-card-title text-ink">
+                          Packaging completed &amp; forwarded to QA
+                        </h2>
+                        <p className="type-body-secondary text-ink-secondary mt-0.5">
+                          Finished goods lot registered. Batch is awaiting Quality Assurance inspection.
+                        </p>
+                      </div>
+                    </div>
+                    <StatusBadge status={batch.status} />
+                  </div>
+
+                  <div className="p-4 rounded-inner border border-divider bg-page grid grid-cols-2 sm:grid-cols-4 gap-4">
+                    <div>
+                      <p className="type-caption text-ink-muted">Finished lot</p>
+                      <p className="type-body-strong text-ink mt-0.5">
+                        {(batch.fgLotCode || "").replace(/^FG-/i, "") || "Pending"}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="type-caption text-ink-muted">Packed quantity</p>
+                      <p className="type-body-strong text-ink tabular-nums mt-0.5">
+                        {(batch.finalQuantity ?? batch.actualQuantity ?? 0).toLocaleString()} {batch.yieldUom || "jars"}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="type-caption text-ink-muted">Packaged by</p>
+                      <p className="type-body-strong text-ink mt-0.5">
+                        {batch.packagedBy || "Head Cook"}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="type-caption text-ink-muted">Expiry date</p>
+                      <p className="type-body-strong text-ink mt-0.5">
+                        {batch.expiryDate ? batch.expiryDate.slice(0, 10) : "—"}
+                      </p>
                     </div>
                   </div>
+                </div>
+              )}
+            </div>
 
-                  {/* Assigned Packer */}
-                  <div className="space-y-1.5">
-                    <Label className="text-xs font-semibold text-foreground">
-                      Assigned Packer <span className="text-destructive">*</span>
-                    </Label>
-                    <Input
-                      readOnly
-                      disabled
-                      value={packerDisplayName}
-                      className="h-10 text-sm border-border bg-muted/40 text-foreground font-semibold rounded-xl px-3 cursor-not-allowed"
-                    />
+            {/* Right Rail (~32%): Batch Summary + Reserved Materials */}
+            <div className="lg:col-span-4 space-y-4">
+              {/* Batch Summary Card */}
+              <div className="p-5 rounded-card border border-border bg-surface space-y-3">
+                <h3 className="type-subsection text-ink">Batch summary</h3>
+                <div className="space-y-2.5 type-body-secondary">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-ink-muted">Target output</span>
+                    <span className="font-semibold text-ink tabular-nums">
+                      {reqQty.toLocaleString()} {batch.yieldUom || "jars"}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-ink-muted">Started</span>
+                    <span className="font-medium text-ink">{startedSummary}</span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-ink-muted">Assigned cook</span>
+                    <span className="font-medium text-ink">{batch.assignedCook || packerDisplayName}</span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-divider">
+                    <span className="text-ink-muted">Progress</span>
+                    <span className={`font-semibold tabular-nums ${allCookingStagesDone ? "text-status-green-fg" : "text-primary"}`}>
+                      {completedStagesCount} / {cookingStages.length} stages
+                    </span>
                   </div>
                 </div>
               </div>
 
-              {/* C. Packaging Results */}
-              <div className="space-y-3 pt-2">
-                <h4 className="text-sm font-semibold text-foreground">C. Packaging Results</h4>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div className="space-y-1.5">
-                    <Label className="text-xs font-semibold text-foreground">
-                      Actual Packed Quantity (pieces) <span className="text-destructive">*</span>
-                    </Label>
-                    <Input
-                      type="number"
-                      min="1"
-                      value={pkgQuantity || ""}
-                      onChange={(e) => setPkgQuantity(Number(e.target.value))}
-                      className="h-10 text-sm border-border bg-card rounded-xl font-semibold px-3 text-foreground"
-                    />
-                    {reqQty > 0 && pkgQuantity > 0 && (
-                      <p className="text-xs text-muted-foreground">
-                        Yield: {((pkgQuantity / reqQty) * 100).toFixed(1)}% of requested ({reqQty} pieces)
-                      </p>
-                    )}
-                  </div>
-                </div>
-              </div>
-
-              {/* D. Batch Registration & Quality Control */}
-              <div className="space-y-4 pt-2">
-                <h4 className="text-sm font-semibold text-foreground">D. Batch Registration & Quality Control</h4>
-
-                {/* Finished Goods Lot No. */}
-                <div className="space-y-1.5 max-w-sm">
-                  <Label className="text-xs font-semibold text-foreground">
-                    Finished Goods Lot No.
-                  </Label>
-                  <div className="h-10 px-3 rounded-xl border border-border bg-muted/30 flex items-center font-semibold text-sm text-foreground">
-                    {previewFgLotCode}
-                  </div>
+              {/* Reserved Materials Card */}
+              <div className="p-5 rounded-card border border-border bg-surface space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="type-subsection text-ink">Reserved materials</h3>
+                  <span className="type-caption font-medium text-ink-muted">BOM verified</span>
                 </div>
 
-                {/* Proof of Packaging via FileUploadField */}
-                <div>
-                  <BatchProofField
-                    batchId={batchId}
-                    label="Proof of Packaging / Photo Verification *"
-                    onChange={setPkgProofUrl}
-                  />
-                </div>
-
-                {/* Packaging Remarks / Notes */}
-                <div className="space-y-1.5">
-                  <Label className="text-xs font-semibold text-foreground">Remarks / Notes</Label>
-                  <Textarea
-                    placeholder="Additional observations, packaging issues, or inspection findings..."
-                    rows={2}
-                    value={pkgNotes}
-                    onChange={(e) => setPkgNotes(e.target.value)}
-                    className="text-sm border-border bg-card rounded-xl text-foreground placeholder:text-muted-foreground"
-                  />
-                </div>
-              </div>
-
-              {/* Bottom Packaging Controls */}
-              <div className="flex items-center justify-end gap-3 pt-3 border-t border-border/60">
-                {!isAdmin ? (
-                  <>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={() => setShowRejectModal(true)}
-                      disabled={pkgLoading}
-                      className="h-10 px-5 text-sm font-semibold border-destructive/40 text-destructive hover:bg-destructive/10 rounded-xl cursor-pointer"
-                    >
-                      Reject Batch
-                    </Button>
-                    <Button
-                      type="button"
-                      onClick={() => {
-                        const err = validatePackagingDateTime();
-                        if (err) {
-                          toast.error(err);
-                          return;
-                        }
-                        setConfirmPackagingModal(true);
-                      }}
-                      disabled={pkgLoading || Boolean(validatePackagingDateTime()) || !pkgProofUrl || pkgQuantity <= 0}
-                      className="h-10 px-6 text-sm font-semibold bg-primary text-primary-foreground hover:bg-primary/90 rounded-xl cursor-pointer shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
-                    >
-                      Finish Packaging
-                    </Button>
-                  </>
+                {materialsList.length === 0 ? (
+                  <p className="type-caption text-ink-muted py-2">No reserved materials recorded.</p>
                 ) : (
-                  <span className="text-xs text-muted-foreground italic">
-                    Admin View-Only Mode (Packaging operated by Head Cook)
-                  </span>
+                  <div>
+                    {materialsList.map((m: any, idx: number) => (
+                      <div
+                        key={m.reservationId || m.consumptionId || idx}
+                        className="py-2.5 border-b border-divider last:border-b-0 flex items-center justify-between gap-2"
+                      >
+                        <div className="min-w-0">
+                          <p className="type-body-secondary font-medium text-ink truncate">{m.itemName}</p>
+                          {m.lotCode && (
+                            <p className="type-caption text-ink-muted">Lot: {m.lotCode}</p>
+                          )}
+                        </div>
+                        <span className="type-body-secondary font-semibold text-ink tabular-nums shrink-0">
+                          {Number(m.reservedQuantity ?? m.quantityUsed ?? m.requiredQuantity)} {m.uomAbbr || "kg"}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
                 )}
               </div>
-            </div>
-          )}
-
-          {/* ── PHASE 3: PACKAGING COMPLETED & SUBMITTED TO QA ── */}
-          {(isQaPhase || isPostQaPhase) && (
-            <div className="p-6 rounded-card border border-divider bg-surface space-y-5 shadow-card animate-in fade-in">
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex items-start gap-3">
-                  <div className="w-9 h-9 rounded-full bg-surface-secondary flex items-center justify-center shrink-0 mt-0.5">
-                    <CheckCircle2 className="w-5 h-5 text-text-primary" />
-                  </div>
-                  <div>
-                    <h3 className="type-section-title text-text-primary">
-                      Packaging Completed &amp; Forwarded to QA
-                    </h3>
-                    <p className="type-caption text-text-muted mt-0.5">
-                      Finished goods lot registered. Batch is awaiting Quality Assurance inspection.
-                    </p>
-                  </div>
-                </div>
-                <StatusBadge status={batch.status} />
-              </div>
-
-              <div className="p-4 rounded-control border border-divider bg-surface-secondary/40 grid grid-cols-2 sm:grid-cols-4 gap-4">
-                <div>
-                  <p className="type-caption text-text-muted">Finished Lot</p>
-                  <p className="type-caption font-semibold text-text-primary mt-0.5">
-                    {(batch.fgLotCode || "").replace(/^FG-/i, "") || "Pending"}
-                  </p>
-                </div>
-                <div>
-                  <p className="type-caption text-text-muted">Packed Quantity</p>
-                  <p className="type-caption font-semibold text-text-primary mt-0.5">
-                    {(batch.finalQuantity ?? batch.actualQuantity ?? 0).toLocaleString()} {batch.yieldUom || "jars"}
-                  </p>
-                </div>
-                <div>
-                  <p className="type-caption text-text-muted">Packaged By</p>
-                  <p className="type-caption font-semibold text-text-primary mt-0.5">
-                    {batch.packagedBy || "Head Cook"}
-                  </p>
-                </div>
-                <div>
-                  <p className="type-caption text-text-muted">Expiry Date</p>
-                  <p className="type-caption font-semibold text-text-primary mt-0.5">
-                    {batch.expiryDate ? batch.expiryDate.slice(0, 10) : "—"}
-                  </p>
-                </div>
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* Right Column: Reserved Materials & BOM Verification */}
-        <div className="xl:col-span-1 lg:col-span-1 space-y-6">
-          <div className="p-5 rounded-card border border-divider bg-surface space-y-4 shadow-card">
-            <div className="flex items-center justify-between border-b border-divider pb-3">
-              <h3 className="type-table-header text-text-muted uppercase tracking-wider">
-                Reserved Materials
-              </h3>
-              <span className="type-caption text-text-muted">
-                BOM Verification
-              </span>
-            </div>
-
-            <div className="space-y-2.5">
-              {(batch.reservations && batch.reservations.length > 0
-                ? batch.reservations
-                : batch.consumptions || []
-              ).map((m: any, idx: number) => (
-                <div
-                  key={m.reservationId || m.consumptionId || idx}
-                  className="p-3 rounded-control border border-divider bg-surface-secondary/40 flex items-center justify-between type-caption"
-                >
-                  <div className="space-y-0.5">
-                    <p className="font-semibold text-text-primary">{m.itemName}</p>
-                    {m.lotCode && (
-                      <p className="type-caption text-text-muted">
-                        Lot: {m.lotCode}
-                      </p>
-                    )}
-                  </div>
-                  <span className="font-semibold text-text-primary type-caption">
-                    {Number(m.reservedQuantity ?? m.quantityUsed ?? m.requiredQuantity)} {m.uomAbbr || "kg"}
-                  </span>
-                </div>
-              ))}
             </div>
           </div>
         </div>
-      </div>
-
-      </div>
       </div>
 
       {/* ── Confirmation Modal: Start Production ── */}
       <ActionConfirmModal
         open={startConfirmOpen}
-        title="Start Production"
+        title="Start production"
         subtitle={`Batch No: ${batch.batchNumber}`}
         description={`Start production for ${batch.productName || batch.recipeName} (${reqQty} ${batch.yieldUom || "units"})? The start time will be recorded now.`}
-        confirmText="Start"
+        confirmText="Start production"
         cancelText="Cancel"
         loading={starting}
         loadingText="Starting..."
@@ -1316,40 +1382,41 @@ export default function ProductionBatchDetailView({
       {/* ── Confirmation Modal: Complete Stage ── */}
       {mounted && confirmStageModal && typeof document !== "undefined" && createPortal(
         <div
-          className="font-sans fixed inset-0 z-[300] flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150"
+          className="font-sans fixed inset-0 z-[300] flex items-center justify-center p-4 bg-scrim animate-in fade-in duration-150"
+          onClick={() => { if (!stageLoading) setConfirmStageModal(false); }}
         >
           <div
             role="dialog"
             aria-modal="true"
-            aria-label="Confirm Stage Completion"
-            style={{ width: "100%", maxWidth: "480px" }}
-            className="w-full max-w-[480px] bg-surface rounded-card shadow-modal border border-divider overflow-hidden flex flex-col p-6 text-text-primary shrink-0 outline-none animate-in fade-in zoom-in-95 duration-150"
+            aria-label="Confirm stage completion"
+            style={{ width: "100%", maxWidth: "440px" }}
+            className="w-full max-w-[440px] bg-surface rounded-modal shadow-modal border border-border overflow-hidden flex flex-col p-6 text-ink shrink-0 outline-none animate-in fade-in zoom-in-95 duration-150"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex flex-col items-center justify-center text-center">
-              <div className="w-12 h-12 rounded-full bg-surface-secondary flex items-center justify-center mb-4 text-text-primary">
-                <AlertTriangle className="w-6 h-6" />
+              <div className="w-11 h-11 rounded-pill bg-status-amber-bg text-status-amber-fg flex items-center justify-center mb-4">
+                <AlertTriangle className="w-5 h-5" />
               </div>
-              <h2 className="type-section-title text-text-primary mb-1">
-                Confirm Stage Completion
+              <h2 className="type-modal-title text-ink mb-1">
+                Confirm stage completion
               </h2>
-              <p className="type-caption font-semibold text-text-muted mb-3">
+              <p className="type-caption font-medium text-ink-muted mb-3">
                 Batch No: {batch.batchNumber}
               </p>
-              <p className="type-body text-text-muted mb-6 leading-relaxed">
+              <p className="type-body text-ink-secondary mb-6 leading-relaxed">
                 Are you sure you want to mark{" "}
-                <strong className="text-text-primary">
+                <strong className="text-ink font-semibold">
                   {activeCookingStage !== "Packaging" ? activeCookingStage : "Current Stage"}
                 </strong>{" "}
-                as complete on <strong className="text-text-primary">{stageDate}</strong> at{" "}
-                <strong className="text-text-primary">{formattedStageEndTime}</strong>? This action cannot be reversed.
+                as complete on <strong className="text-ink font-semibold">{stageDate}</strong> at{" "}
+                <strong className="text-ink font-semibold">{formattedStageEndTime}</strong>? This action cannot be reversed.
               </p>
               <div className="flex justify-center gap-3 w-full">
                 <button
                   type="button"
                   onClick={() => setConfirmStageModal(false)}
                   disabled={stageLoading}
-                  className="flex-1 px-5 py-2.5 type-body font-semibold text-text-primary border border-divider bg-surface hover:bg-surface-hover rounded-control transition-colors cursor-pointer disabled:opacity-50"
+                  className="flex-1 h-10 px-4 type-label-button text-ink border border-input bg-surface hover:bg-subtle rounded-control transition-colors cursor-pointer disabled:opacity-50"
                 >
                   Cancel
                 </button>
@@ -1357,9 +1424,9 @@ export default function ProductionBatchDetailView({
                   type="button"
                   onClick={handleCompleteCurrentStage}
                   disabled={stageLoading}
-                  className="flex-1 px-5 py-2.5 type-body font-semibold text-text-inverse bg-button-primary hover:bg-button-primary-hover rounded-control transition-colors shadow-card cursor-pointer disabled:opacity-50"
+                  className="flex-1 h-10 px-4 type-label-button text-on-brand bg-primary hover:bg-primary-hover rounded-control transition-colors cursor-pointer disabled:opacity-50"
                 >
-                  {stageLoading ? "Confirming..." : "Confirm & Proceed"}
+                  {stageLoading ? "Confirming..." : "Confirm & proceed"}
                 </button>
               </div>
             </div>
@@ -1371,40 +1438,41 @@ export default function ProductionBatchDetailView({
       {/* ── Confirmation Modal: Finish Packaging ── */}
       {mounted && confirmPackagingModal && typeof document !== "undefined" && createPortal(
         <div
-          className="font-sans fixed inset-0 z-[300] flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150"
+          className="font-sans fixed inset-0 z-[300] flex items-center justify-center p-4 bg-scrim animate-in fade-in duration-150"
+          onClick={() => { if (!pkgLoading) setConfirmPackagingModal(false); }}
         >
           <div
             role="dialog"
             aria-modal="true"
-            aria-label="Confirm Packaging Finish"
-            style={{ width: "100%", maxWidth: "480px" }}
-            className="w-full max-w-[480px] bg-surface rounded-card shadow-modal border border-divider overflow-hidden flex flex-col p-6 text-text-primary shrink-0 outline-none animate-in fade-in zoom-in-95 duration-150"
+            aria-label="Confirm packaging finish"
+            style={{ width: "100%", maxWidth: "440px" }}
+            className="w-full max-w-[440px] bg-surface rounded-modal shadow-modal border border-border overflow-hidden flex flex-col p-6 text-ink shrink-0 outline-none animate-in fade-in zoom-in-95 duration-150"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex flex-col items-center justify-center text-center">
-              <div className="w-12 h-12 rounded-full bg-surface-secondary flex items-center justify-center mb-4 text-text-primary">
-                <AlertTriangle className="w-6 h-6" />
+              <div className="w-11 h-11 rounded-pill bg-status-green-bg text-status-green-fg flex items-center justify-center mb-4">
+                <CheckCircle2 className="w-5 h-5" />
               </div>
-              <h2 className="type-section-title text-text-primary mb-1">
-                Confirm Packaging Finish
+              <h2 className="type-modal-title text-ink mb-1">
+                Confirm packaging finish
               </h2>
-              <p className="type-caption font-semibold text-text-muted mb-3">
+              <p className="type-caption font-medium text-ink-muted mb-3">
                 Batch No: {batch.batchNumber}
               </p>
-              <p className="type-body text-text-muted mb-6 leading-relaxed">
+              <p className="type-body text-ink-secondary mb-6 leading-relaxed">
                 Are you sure you want to finalize packaging of{" "}
-                <strong className="text-text-primary">
+                <strong className="text-ink font-semibold">
                   {pkgQuantity.toLocaleString()} {batch?.yieldUom || "jars"}
                 </strong>
                 ? This will register the Finished Goods lot and advance the batch to{" "}
-                <strong className="text-text-primary">Quality Assurance</strong>.
+                <strong className="text-ink font-semibold">Quality Assurance</strong>.
               </p>
               <div className="flex justify-center gap-3 w-full">
                 <button
                   type="button"
                   onClick={() => setConfirmPackagingModal(false)}
                   disabled={pkgLoading}
-                  className="flex-1 px-5 py-2.5 type-body font-semibold text-text-primary border border-divider bg-surface hover:bg-surface-hover rounded-control transition-colors cursor-pointer disabled:opacity-50"
+                  className="flex-1 h-10 px-4 type-label-button text-ink border border-input bg-surface hover:bg-subtle rounded-control transition-colors cursor-pointer disabled:opacity-50"
                 >
                   Cancel
                 </button>
@@ -1412,9 +1480,9 @@ export default function ProductionBatchDetailView({
                   type="button"
                   onClick={handleFinishPackaging}
                   disabled={pkgLoading}
-                  className="flex-1 px-5 py-2.5 type-body font-semibold text-text-inverse bg-button-primary hover:bg-button-primary-hover rounded-control transition-colors shadow-card cursor-pointer disabled:opacity-50"
+                  className="flex-1 h-10 px-4 type-label-button text-on-brand bg-primary hover:bg-primary-hover rounded-control transition-colors cursor-pointer disabled:opacity-50"
                 >
-                  {pkgLoading ? "Submitting..." : "Confirm & Send to QA"}
+                  {pkgLoading ? "Submitting..." : "Confirm & send to QA"}
                 </button>
               </div>
             </div>
@@ -1426,63 +1494,64 @@ export default function ProductionBatchDetailView({
       {/* ── Reject Batch Modal ── */}
       {mounted && showRejectModal && typeof document !== "undefined" && createPortal(
         <div
-          className="font-sans fixed inset-0 z-[300] flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150"
+          className="font-sans fixed inset-0 z-[300] flex items-center justify-center p-4 bg-scrim animate-in fade-in duration-150"
+          onClick={() => { if (!rejectLoading) setShowRejectModal(false); }}
         >
           <div
             role="dialog"
             aria-modal="true"
-            aria-label="Reject Production Batch"
-            style={{ width: "100%", maxWidth: "480px" }}
-            className="w-full max-w-[480px] bg-surface rounded-card shadow-modal border border-divider overflow-hidden flex flex-col p-6 text-text-primary shrink-0 outline-none animate-in fade-in zoom-in-95 duration-150"
+            aria-label="Reject production batch"
+            style={{ width: "100%", maxWidth: "440px" }}
+            className="w-full max-w-[440px] bg-surface rounded-modal shadow-modal border border-border overflow-hidden flex flex-col p-6 text-ink shrink-0 outline-none animate-in fade-in zoom-in-95 duration-150"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex flex-col items-center justify-center text-center">
-              <div className="w-12 h-12 rounded-full bg-surface-secondary text-text-primary flex items-center justify-center mb-4">
-                <AlertTriangle className="w-6 h-6 text-text-primary" />
+              <div className="w-11 h-11 rounded-pill bg-status-red-bg text-status-red-fg flex items-center justify-center mb-4">
+                <AlertTriangle className="w-5 h-5" />
               </div>
-              <h2 className="type-section-title text-text-primary mb-1">
-                Reject Production Batch
+              <h2 className="type-modal-title text-ink mb-1">
+                Reject production batch
               </h2>
-              <p className="type-caption font-semibold text-text-muted mb-3">
+              <p className="type-caption font-medium text-ink-muted mb-2">
                 Batch No: {batch.batchNumber}
               </p>
-              <p className="type-body text-text-muted mb-5 leading-relaxed">
-                Record reason and details for batch rejection. A loss report will be generated.
+              <p className="type-body-secondary text-ink-secondary mb-5 leading-relaxed">
+                Record the reason for rejection. A loss report will be generated automatically.
               </p>
 
               <div className="space-y-3 w-full text-left mb-5">
-                <div className="space-y-1">
-                  <Label className="type-table-header text-text-primary">
-                    Reason for Rejection <span className="text-status-danger">*</span>
+                <div className="space-y-1.5">
+                  <Label className="type-label-field text-ink-strong">
+                    Reason for rejection <span className="text-semantic-danger">*</span>
                   </Label>
                   <Input
                     placeholder="e.g., Burned during cooking, foreign smell, broken seal"
                     value={rejectReason}
                     onChange={(e) => setRejectReason(e.target.value)}
-                    className="h-10 type-caption border-divider bg-surface rounded-control text-text-primary"
+                    className="h-10 type-body border-input bg-surface rounded-control text-ink placeholder:text-ink-muted"
                   />
                 </div>
 
-                <div className="space-y-1">
-                  <Label className="type-table-header text-text-primary">
-                    Assigned Cook / In-Charge <span className="text-status-danger">*</span>
+                <div className="space-y-1.5">
+                  <Label className="type-label-field text-ink-strong">
+                    Assigned cook / in-charge
                   </Label>
                   <Input
                     readOnly
                     disabled
                     value={rejectCook}
-                    className="h-10 type-caption border-divider bg-surface-secondary/60 text-text-primary font-semibold rounded-control cursor-not-allowed"
+                    className="h-10 type-body border-input bg-page text-ink-secondary font-medium rounded-control cursor-not-allowed"
                   />
                 </div>
 
-                <div className="space-y-1">
-                  <Label className="type-table-header text-text-primary">Additional Notes</Label>
+                <div className="space-y-1.5">
+                  <Label className="type-label-field text-ink-strong">Additional notes</Label>
                   <Textarea
                     placeholder="Detailed notes regarding incident..."
                     rows={2}
                     value={rejectNotes}
                     onChange={(e) => setRejectNotes(e.target.value)}
-                    className="type-caption border-divider bg-surface rounded-control text-text-primary"
+                    className="type-body border-input bg-surface rounded-control text-ink placeholder:text-ink-muted"
                   />
                 </div>
               </div>
@@ -1492,7 +1561,7 @@ export default function ProductionBatchDetailView({
                   type="button"
                   onClick={() => setShowRejectModal(false)}
                   disabled={rejectLoading}
-                  className="flex-1 px-5 py-2.5 type-body font-semibold text-text-primary border border-divider bg-surface hover:bg-surface-hover rounded-control transition-colors cursor-pointer disabled:opacity-50"
+                  className="flex-1 h-10 px-4 type-label-button text-ink border border-input bg-surface hover:bg-subtle rounded-control transition-colors cursor-pointer disabled:opacity-50"
                 >
                   Cancel
                 </button>
@@ -1500,9 +1569,9 @@ export default function ProductionBatchDetailView({
                   type="button"
                   onClick={handleRejectBatch}
                   disabled={rejectLoading || !rejectReason.trim()}
-                  className="flex-1 px-5 py-2.5 type-body font-semibold text-text-inverse bg-status-danger hover:bg-status-danger/85 rounded-control transition-colors shadow-card cursor-pointer disabled:opacity-50"
+                  className="flex-1 h-10 px-4 type-label-button text-on-brand bg-semantic-danger hover:bg-semantic-danger/90 rounded-control transition-colors cursor-pointer disabled:opacity-50"
                 >
-                  {rejectLoading ? "Rejecting..." : "Confirm Rejection"}
+                  {rejectLoading ? "Rejecting..." : "Confirm rejection"}
                 </button>
               </div>
             </div>

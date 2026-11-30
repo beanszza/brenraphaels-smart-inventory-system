@@ -4,12 +4,24 @@ import { listBatches as productionListBatches } from "@/app/actions/production/b
 import { actionResponse } from "@/lib/resources/action-response";
 
 import React, { useState, useEffect, useCallback, useMemo } from "react";
+import Link from "next/link";
+import { History, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
+import { PageHeader } from "@/components/shared/PageHeader";
 import { SearchInput } from "@/components/shared/SearchInput";
 import { StatusBadge } from "@/components/shared/StatusBadge";
+import { useIsAdmin } from "@/context/StaffContext";
 import { ProductionBatchEntity } from "./types";
 import ProductionBatchDetailView from "./ProductionBatchDetailView";
+
+type KitchenStatusFilter = "all" | "not_started" | "in_production" | "packaging";
+
+function getBatchPhase(b: ProductionBatchEntity): Exclude<KitchenStatusFilter, "all"> {
+  if (b.status === "Not Started") return "not_started";
+  if (b.currentStage === "Packaging" || b.stage === "Packaging") return "packaging";
+  return "in_production";
+}
 
 interface ProductionTrackingTabProps {
   initialRows: ProductionBatchEntity[];
@@ -23,10 +35,12 @@ export default function ProductionTrackingTab({
   initialBatchId,
   currentUser,
 }: ProductionTrackingTabProps) {
+  const isAdmin = useIsAdmin();
   const [batches, setBatches] = useState<ProductionBatchEntity[]>(initialRows);
   const [loading, setLoading] = useState<boolean>(false);
   const [selectedBatchId, setSelectedBatchId] = useState<number | null>(initialBatchId ?? null);
   const [searchQuery, setSearchQuery] = useState<string>("");
+  const [statusFilter, setStatusFilter] = useState<KitchenStatusFilter>("all");
 
   const fetchBatches = useCallback(async () => {
     setLoading(true);
@@ -46,7 +60,6 @@ export default function ProductionTrackingTab({
     }
   }, []);
 
-
   // Active Batches = Batches currently undergoing kitchen production or packaging
   // (Excluding rejected, completed, stocked in, for stock-in, or already sent to QA)
   const activeBatches = useMemo(() => {
@@ -61,18 +74,40 @@ export default function ProductionTrackingTab({
     );
   }, [batches]);
 
+  const filterCounts = useMemo(() => {
+    let not_started = 0;
+    let in_production = 0;
+    let packaging = 0;
+    for (const b of activeBatches) {
+      const phase = getBatchPhase(b);
+      if (phase === "not_started") not_started++;
+      else if (phase === "packaging") packaging++;
+      else in_production++;
+    }
+    return {
+      all: activeBatches.length,
+      not_started,
+      in_production,
+      packaging,
+    };
+  }, [activeBatches]);
+
   const displayedBatches = useMemo(() => {
     const q = searchQuery.toLowerCase().trim();
-    if (!q) return activeBatches;
-
-    return activeBatches.filter(
-      (b) =>
+    return activeBatches.filter((b) => {
+      if (statusFilter !== "all" && getBatchPhase(b) !== statusFilter) {
+        return false;
+      }
+      if (!q) return true;
+      return (
         b.batchNumber?.toLowerCase().includes(q) ||
         (b.reqNumber && b.reqNumber.toLowerCase().includes(q)) ||
         b.productName?.toLowerCase().includes(q) ||
+        (b.recipeName && b.recipeName.toLowerCase().includes(q)) ||
         (b.assignedCook && b.assignedCook.toLowerCase().includes(q))
-    );
-  }, [activeBatches, searchQuery]);
+      );
+    });
+  }, [activeBatches, searchQuery, statusFilter]);
 
   // If currently selected batch is no longer active (e.g. finished packaging -> moved to QA), clear selection
   useEffect(() => {
@@ -84,124 +119,193 @@ export default function ProductionTrackingTab({
     }
   }, [activeBatches, selectedBatchId, loading]);
 
+  if (selectedBatchId) {
+    return (
+      <div className="animate-page-in">
+        <ProductionBatchDetailView
+          batchId={selectedBatchId}
+          onBack={() => setSelectedBatchId(null)}
+          currentUser={currentUser}
+          onRefreshList={fetchBatches}
+        />
+      </div>
+    );
+  }
+
+  const filterOptions: Array<{ key: KitchenStatusFilter; label: string; count: number }> = [
+    { key: "all", label: "All", count: filterCounts.all },
+    { key: "not_started", label: "Not started", count: filterCounts.not_started },
+    { key: "in_production", label: "In production", count: filterCounts.in_production },
+    { key: "packaging", label: "Packaging", count: filterCounts.packaging },
+  ];
+
   return (
-    <div className="space-y-6 animate-page-in">
-      {/* ── Header ── */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-divider pb-4">
-        <div>
-          <h2 className="type-page-title text-text-primary">Production Tracking</h2>
-          <p className="mt-1 type-body text-text-muted">
-            Track active kitchen batches, advance cooking stages, complete packaging, and record batch outcomes.
-          </p>
-        </div>
-        {!selectedBatchId && (
+    <div className="space-y-5 animate-page-in">
+      {/* Single Clean Page Header */}
+      <PageHeader
+        title="Kitchen Operations"
+        description="Track active kitchen batches, advance cooking stages, and complete packaging."
+        actions={
           <div className="flex items-center gap-2">
+            {isAdmin && (
+              <Button
+                asChild
+                variant="outline"
+                size="sm"
+                className="flex items-center gap-1.5 rounded-control bg-surface border border-input px-3.5 h-9 type-label-button-sm text-ink hover:bg-subtle transition-colors cursor-pointer shadow-none"
+              >
+                <Link href="/production-quality/logs">
+                  <History className="w-4 h-4" /> Transaction History
+                </Link>
+              </Button>
+            )}
             <Button
+              type="button"
               variant="outline"
               size="sm"
               onClick={fetchBatches}
-              className="type-body h-9 px-3.5 rounded-control border border-divider bg-surface hover:bg-surface-hover text-text-primary font-semibold cursor-pointer"
+              disabled={loading}
+              className="flex items-center gap-1.5 h-9 px-3.5 rounded-control border border-input bg-surface hover:bg-subtle text-ink type-label-button-sm cursor-pointer shadow-none"
             >
-              Refresh
+              <RefreshCw className={`w-3.5 h-3.5 text-ink-secondary ${loading ? "animate-spin" : ""}`} />
+              <span>Refresh</span>
             </Button>
           </div>
-        )}
-      </div>
+        }
+      />
 
-      {/* ── Slim Sidebar + Spacious Main Production Layout ── */}
-      <div className="flex flex-col lg:flex-row gap-5 items-start">
-        {/* Left Column: Compact Active Batches Bar (w-full lg:w-64 shrink-0) */}
-        <div className="w-full lg:w-64 shrink-0">
-          <div className="border border-divider rounded-card bg-surface p-3 space-y-3 shadow-card">
-            {/* Card Header */}
-            <div className="flex items-center justify-between pb-1 border-b border-divider">
-              <h3 className="type-table-header uppercase text-text-primary">Active Batches</h3>
-              <span className="type-caption font-medium text-text-muted">
-                {activeBatches.length} {activeBatches.length === 1 ? "Batch" : "Batches"}
-              </span>
-            </div>
-
-            {/* Search Input */}
-            <SearchInput
-              containerClassName="h-9"
-              placeholder="Search active batches..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="type-caption"
-            />
-
-            {/* Batches List */}
-            <div className="space-y-2 max-h-[calc(100vh-270px)] overflow-y-auto pr-1">
-              {loading ? (
-                <ProductionSkeleton />
-              ) : displayedBatches.length === 0 ? (
-                <div className="py-10 px-3 text-center type-caption text-text-muted">
-                  No active batches in kitchen production.
-                </div>
-              ) : (
-                displayedBatches.map((b) => {
-                  const isSelected = b.batchId === selectedBatchId;
-                  return (
-                    <div
-                      key={b.batchId}
-                      onClick={() => setSelectedBatchId(b.batchId)}
-                      className={`p-3 rounded-control border transition-all cursor-pointer text-left ${
-                        isSelected
-                          ? "border-brand bg-brand-light/30 ring-1 ring-brand shadow-xs"
-                          : "border-divider bg-surface hover:border-brand/40 hover:bg-surface-hover"
-                      }`}
-                    >
-                      <div className="min-w-0">
-                        <span
-                          className="font-semibold type-body text-text-primary block truncate"
-                          title={b.batchNumber}
-                        >
-                          {b.batchNumber}
-                        </span>
-                        <span
-                          className="type-caption text-text-muted block mt-0.5 truncate"
-                          title={b.recipeName || b.productName}
-                        >
-                          {b.recipeName || b.productName}
-                        </span>
-                      </div>
-
-                      <div className="mt-2.5 pt-2 border-t border-divider flex items-center justify-between type-caption">
-                        {b.status === "Not Started" ? (
-                          <StatusBadge status="Not Yet Started" />
-                        ) : (
-                          <span className="font-medium text-text-primary bg-surface-secondary px-2 py-0.5 rounded-control border border-divider">
-                            {b.currentStage || b.stage || "Pre-Production"}
-                          </span>
-                        )}
-                        <span className="font-semibold text-text-primary">
-                          {b.estimatedQuantity} {b.yieldUom || "jars"}
-                        </span>
-                      </div>
-                    </div>
-                  );
-                })
-              )}
-            </div>
-          </div>
+      {/* Filter Pills + Search Controls Row */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-1" role="tablist" aria-label="Filter active batches">
+          {filterOptions.map((opt) => {
+            const isActive = statusFilter === opt.key;
+            return (
+              <button
+                key={opt.key}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                onClick={() => setStatusFilter(opt.key)}
+                className={`px-3 h-8 rounded-control type-label-button-sm transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
+                  isActive
+                    ? "bg-status-purple-bg text-primary"
+                    : "text-ink-muted hover:text-ink hover:bg-subtle"
+                }`}
+              >
+                <span>{opt.label}</span>
+                <span className={`tabular-nums ${isActive ? "text-primary" : "text-ink-disabled"}`}>
+                  {opt.count}
+                </span>
+              </button>
+            );
+          })}
         </div>
 
-        {/* Right Column: Waterfall Stage Progression & Packaging (flex-1) */}
-        <div className="flex-1 min-w-0 w-full">
-          {!selectedBatchId ? (
-            <div className="rounded-card border border-divider bg-surface p-16 text-center shadow-card flex flex-col items-center justify-center min-h-[380px]">
-              <p className="type-body text-text-muted">
-                Select an active batch from the left to execute the waterfall stages.
-              </p>
-            </div>
-          ) : (
-            <ProductionBatchDetailView
-              batchId={selectedBatchId}
-              onBack={() => setSelectedBatchId(null)}
-              currentUser={currentUser}
-              onRefreshList={fetchBatches}
-            />
-          )}
+        <div className="w-full sm:w-[280px]">
+          <SearchInput
+            containerClassName="h-9"
+            placeholder="Search batch, request, or product..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="type-body-secondary"
+          />
+        </div>
+      </div>
+
+      {/* Flat White Active Batches Table Card */}
+      <div className="rounded-card border border-border bg-surface overflow-hidden">
+        {loading ? (
+          <ProductionSkeleton />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="border-b border-border bg-page">
+                  <th className="py-2.5 px-4 type-table-header text-ink-muted whitespace-nowrap">Batch ID</th>
+                  <th className="py-2.5 px-4 type-table-header text-ink-muted whitespace-nowrap">Product</th>
+                  <th className="py-2.5 px-4 type-table-header text-ink-muted whitespace-nowrap">Request</th>
+                  <th className="py-2.5 px-4 type-table-header text-ink-muted whitespace-nowrap">Current stage</th>
+                  <th className="py-2.5 px-4 type-table-header text-ink-muted text-right whitespace-nowrap">Target output</th>
+                  <th className="py-2.5 px-4 type-table-header text-ink-muted whitespace-nowrap">Status</th>
+                  <th className="py-2.5 px-4 type-table-header text-ink-muted text-right whitespace-nowrap">Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {displayedBatches.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="py-12 px-4 text-center type-body-secondary text-ink-muted">
+                      {activeBatches.length === 0
+                        ? "No active batches in kitchen production."
+                        : "No active batches match your current filter or search."}
+                    </td>
+                  </tr>
+                ) : (
+                  displayedBatches.map((b) => {
+                    const phase = getBatchPhase(b);
+                    const subline = [b.variant, b.recipeName].filter(Boolean).join(" · ");
+                    const stageLabel =
+                      phase === "not_started"
+                        ? "Waiting to start"
+                        : b.currentStage || b.stage || "Pre-Production";
+
+                    return (
+                      <tr
+                        key={b.batchId}
+                        onClick={() => setSelectedBatchId(b.batchId)}
+                        className="border-b border-divider last:border-b-0 hover:bg-page transition-colors cursor-pointer group"
+                      >
+                        <td className="py-3.5 px-4 type-table-id text-primary whitespace-nowrap">
+                          {b.batchNumber}
+                        </td>
+                        <td className="py-3.5 px-4 min-w-[200px]">
+                          <div className="type-body-strong text-ink truncate" title={b.productName || b.recipeName}>
+                            {b.productName || b.recipeName}
+                          </div>
+                          {subline && (
+                            <div className="type-caption text-ink-muted truncate" title={subline}>
+                              {subline}
+                            </div>
+                          )}
+                        </td>
+                        <td className="py-3.5 px-4 type-table-cell text-ink-secondary whitespace-nowrap">
+                          {b.reqNumber || "—"}
+                        </td>
+                        <td className="py-3.5 px-4 type-table-cell whitespace-nowrap">
+                          <span className={phase === "not_started" ? "text-ink-muted" : "font-medium text-ink"}>
+                            {stageLabel}
+                          </span>
+                        </td>
+                        <td className="py-3.5 px-4 type-table-cell font-medium text-ink text-right tabular-nums whitespace-nowrap">
+                          {b.estimatedQuantity} {b.yieldUom || "jars"}
+                        </td>
+                        <td className="py-3.5 px-4 whitespace-nowrap">
+                          {phase === "not_started" ? (
+                            <StatusBadge status="Not Yet Started" />
+                          ) : phase === "packaging" ? (
+                            <StatusBadge status="For QA">Packaging</StatusBadge>
+                          ) : (
+                            <StatusBadge status={b.status || "In Production"} />
+                          )}
+                        </td>
+                        <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                          <span className="type-label-button-sm text-primary group-hover:underline">
+                            Open →
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {/* Soft Lavender-Gray Footer Info Bar */}
+        <div className="p-3 bg-surface border-t border-divider">
+          <div className="px-3.5 py-2.5 rounded-inner bg-switcher type-caption text-ink-secondary">
+            Click any active batch to advance its sequential cooking stages and record packaging results before forwarding to Quality Assurance.
+          </div>
         </div>
       </div>
     </div>

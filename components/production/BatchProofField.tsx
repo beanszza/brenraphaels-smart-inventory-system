@@ -69,30 +69,30 @@ export function BatchProofField({
 
   return (
     <div className="space-y-1.5">
-      <span className="type-table-header text-text-primary">{label}</span>
-      <div className="border-2 border-dashed border-divider rounded-control p-4 bg-surface-secondary/30 transition-colors">
+      <span className="block type-label-field text-ink-strong">{label}</span>
+      <div className="rounded-inner border border-dashed border-input bg-page transition-colors">
         {busy ? (
-          <div className="flex flex-col items-center justify-center py-6 text-text-muted gap-2">
-            <Loader2 className="w-6 h-6 text-brand animate-spin" />
-            <span className="type-caption font-medium text-text-primary">Uploading proof photo...</span>
-            <span className="type-caption text-text-muted">Please wait while the image is being confirmed.</span>
+          <div className="flex flex-col items-center justify-center py-6 px-4 text-ink-muted gap-2">
+            <Loader2 className="w-5 h-5 text-primary animate-spin" />
+            <span className="type-body-secondary font-medium text-ink">Uploading proof photo...</span>
+            <span className="type-caption text-ink-muted">Please wait while the image is being confirmed.</span>
           </div>
         ) : previewUrl ? (
-          <div className="space-y-3">
-            <div className="flex flex-col items-center justify-center p-2 bg-surface rounded-control border border-divider">
+          <div className="p-4 space-y-3">
+            <div className="flex flex-col items-center justify-center p-3 bg-surface rounded-control border border-border">
               <img
                 src={previewUrl}
                 alt="Proof of packaging"
-                className="max-h-56 rounded-control object-contain border border-divider shadow-card"
+                className="max-h-56 rounded-control object-contain border border-divider"
               />
-              <p className="mt-2 type-caption text-text-muted truncate max-w-xs text-center">
+              <p className="mt-2 type-caption text-ink-muted truncate max-w-xs text-center">
                 {fileName || "packaging-proof.jpg"}
               </p>
             </div>
             <div className="flex justify-end gap-2">
-              <label className="cursor-pointer type-caption font-semibold px-3 py-1.5 rounded-control border border-divider bg-surface hover:bg-surface-hover text-text-primary transition-colors flex items-center gap-1.5">
+              <label className="cursor-pointer h-8 px-3 rounded-control border border-input bg-surface hover:bg-subtle type-label-button-sm text-ink transition-colors inline-flex items-center gap-1.5">
                 <Upload className="w-3.5 h-3.5" />
-                Change File
+                Change file
                 <input
                   type="file"
                   accept="image/jpeg,image/png,image/webp,image/*"
@@ -104,7 +104,7 @@ export function BatchProofField({
               <button
                 type="button"
                 onClick={handleRemove}
-                className="type-caption font-semibold px-3 py-1.5 rounded-control border border-status-danger/30 text-status-danger hover:bg-status-danger/10 transition-colors flex items-center gap-1.5 cursor-pointer"
+                className="h-8 px-3 rounded-control border border-notice-danger-border bg-surface hover:bg-notice-danger-bg type-label-button-sm text-semantic-danger transition-colors inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 Remove
@@ -112,13 +112,13 @@ export function BatchProofField({
             </div>
           </div>
         ) : (
-          <label className="flex flex-col items-center justify-center cursor-pointer py-5 hover:bg-surface-secondary rounded-control transition-colors">
-            <Upload className="w-6 h-6 text-text-muted mb-2" />
-            <span className="type-caption font-medium text-text-primary">
-              Click to upload packaging proof photo <span className="text-status-danger">*</span>
+          <label className="flex flex-col items-center justify-center cursor-pointer py-6 px-4 hover:bg-switcher rounded-inner transition-colors">
+            <Upload className="w-5 h-5 text-ink-muted mb-1.5" />
+            <span className="type-body-secondary font-medium text-ink">
+              Click to upload packaging proof photo <span className="text-semantic-danger">*</span>
             </span>
-            <span className="type-caption text-text-muted mt-0.5">
-              JPG, PNG, WebP up to 8MB
+            <span className="type-caption text-ink-muted mt-0.5">
+              JPG, PNG, WebP up to 8 MB
             </span>
             <input
               type="file"
@@ -131,7 +131,7 @@ export function BatchProofField({
         )}
       </div>
       {error && (
-        <p className="type-caption text-status-danger font-medium flex items-center gap-1.5 mt-1">
+        <p className="type-caption text-semantic-danger font-medium flex items-center gap-1.5 mt-1">
           <AlertCircle className="w-3.5 h-3.5 shrink-0" />
           <span>{error}</span>
         </p>
