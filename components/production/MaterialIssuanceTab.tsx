@@ -3,7 +3,7 @@ import { ProductionSkeleton } from "./ProductionSkeleton";
 import { listIssuances as productionListIssuances } from "@/app/actions/production/issuances";
 import { actionResponse } from "@/lib/resources/action-response";
 
-import React, { useState, useCallback } from "react";
+import React, { useState, useCallback, useMemo } from "react";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { Eye, QrCode, MoreHorizontal } from "lucide-react";
 import {
@@ -12,6 +12,13 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { SearchInput } from "@/components/shared/SearchInput";
 import Pagination from "@/components/Pagination";
 import { toast } from "sonner";
@@ -54,6 +61,7 @@ export default function MaterialIssuanceTab({ initialRows, initialIssuanceId }: 
   const [loading, setLoading] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [statusFilter, setStatusFilter] = useState<StatusTab>("All");
+  const [productFilter, setProductFilter] = useState<string>("All");
   const [currentPage, setCurrentPage] = useState<number>(1);
 
   // Modal state
@@ -80,6 +88,11 @@ export default function MaterialIssuanceTab({ initialRows, initialIssuanceId }: 
     setIsModalOpen(true);
   };
 
+  // Derived unique product names for dropdown filter
+  const uniqueProducts = useMemo(() => {
+    return Array.from(new Set(issuances.map((r) => r.productName).filter(Boolean))).sort();
+  }, [issuances]);
+
   // Counts for the two statuses (Pending covers unissued records; Issued covers released records)
   const pendingCount = issuances.filter((r) => r.status !== "Issued").length;
   const issuedCount = issuances.filter((r) => r.status === "Issued").length;
@@ -96,12 +109,13 @@ export default function MaterialIssuanceTab({ initialRows, initialIssuanceId }: 
     const matchesStatus =
       statusFilter === "All" ||
       (statusFilter === "Issued" ? r.status === "Issued" : r.status !== "Issued");
+    const matchesProduct = productFilter === "All" || r.productName === productFilter;
     const matchesQuery =
       !q ||
       `${r.issuanceNumber} ${r.reqNumber} ${r.productName} ${r.recipeName ?? ""}`
         .toLowerCase()
         .includes(q);
-    return matchesStatus && matchesQuery;
+    return matchesStatus && matchesProduct && matchesQuery;
   });
 
   const totalCount = filteredIssuances.length;
@@ -115,15 +129,19 @@ export default function MaterialIssuanceTab({ initialRows, initialIssuanceId }: 
     <div className="space-y-5 animate-page-in">
       {/* Section Header */}
       <div>
-        <h2 className="type-modal-title text-ink">Material Issuances</h2>
-        <p className="mt-0.5 type-body text-ink-muted">
+        <h2 className="type-page-title text-ink">Material Issuances</h2>
+        <p className="mt-1 type-body text-ink-muted">
           Verify allocated lot codes by QR scan and release raw materials to the production floor.
         </p>
       </div>
 
-      {/* Figma Pill Filter Tabs + Right-Aligned Search Row */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-1 flex-wrap" role="tablist" aria-label="Filter issuances by status">
+      {/* Status Filter Tabs */}
+      <div className="overflow-x-auto">
+        <div
+          className="flex items-center gap-1 min-w-max"
+          role="tablist"
+          aria-label="Filter issuances by status"
+        >
           {tabs.map((tab) => {
             const isActive = statusFilter === tab.key;
             return (
@@ -136,21 +154,56 @@ export default function MaterialIssuanceTab({ initialRows, initialIssuanceId }: 
                   setStatusFilter(tab.key);
                   setCurrentPage(1);
                 }}
-                className={`px-3.5 py-2 rounded-control type-label-tab transition-colors cursor-pointer whitespace-nowrap ${
+                className={`flex items-center gap-1.5 px-3.5 py-2 rounded-control type-label-tab transition-colors cursor-pointer whitespace-nowrap ${
                   isActive
                     ? "bg-status-purple-bg text-primary"
-                    : "text-ink-muted hover:text-ink hover:bg-subtle/60"
+                    : "text-ink-muted hover:text-ink hover:bg-subtle"
                 }`}
               >
                 <span>{tab.label}</span>
-                <span className="ml-1.5 tabular-nums opacity-80">{tab.count}</span>
+                <span className="tabular-nums">{tab.count}</span>
               </button>
             );
           })}
         </div>
+      </div>
+
+      {/* Standalone Filters & Search Row */}
+      <div className="flex flex-wrap items-center gap-2">
+        <Select
+          value={productFilter}
+          onValueChange={(val) => {
+            setProductFilter(val);
+            setCurrentPage(1);
+          }}
+        >
+          <SelectTrigger className="h-[38px] w-full sm:w-auto sm:min-w-[230px] rounded-control border border-input bg-surface px-3 type-body text-ink shadow-none focus:ring-1 focus:ring-ring">
+            <span className="truncate">
+              <span className="text-ink-muted font-normal mr-1.5">Product:</span>
+              <span className="font-medium text-ink">
+                <SelectValue placeholder="All Products" />
+              </span>
+            </span>
+          </SelectTrigger>
+          <SelectContent
+            position="popper"
+            side="bottom"
+            align="start"
+            sideOffset={4}
+            avoidCollisions={false}
+            className="min-w-[230px] max-h-72"
+          >
+            <SelectItem value="All">All Products</SelectItem>
+            {uniqueProducts.map((p) => (
+              <SelectItem key={p} value={p}>
+                {p}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
 
         <SearchInput
-          containerClassName="flex-none w-full sm:w-[280px] h-[38px]"
+          containerClassName="flex-none w-full sm:w-[300px] h-[38px]"
           placeholder="Search issuance, request, or product..."
           value={searchQuery}
           onChange={(e) => {
