@@ -327,133 +327,130 @@ export default function ConfigurationTab({
       />
 
       {/* Products & Variants Table */}
-      {loading ? (
-        <div className="rounded-card border border-divider bg-surface overflow-hidden shadow-card">
+      <div className="rounded-card border border-border bg-surface p-5">
+        {loading ? (
           <ProductionSkeleton />
-        </div>
-      ) : (
-        <div className="overflow-x-auto custom-scrollbar rounded-card border border-divider bg-surface shadow-card">
-          <table className="w-full min-w-[800px] border-collapse">
-            <thead className="border-b border-divider bg-surface-secondary">
-              <tr className="table-head-row text-left whitespace-nowrap">
-                <th className="sticky left-0 z-20 bg-surface-secondary table-th w-14 px-4 py-3 text-center whitespace-nowrap border-r border-divider shadow-sticky">No.</th>
-                <th className="table-th px-4 py-3 min-w-[180px] whitespace-nowrap">Product Name</th>
-                <th className="table-th px-4 py-3">Variant</th>
-                <th className="table-th px-4 py-3">Packaging</th>
-                <th className="table-th px-4 py-3">Variant SKU</th>
-                <th className="table-th px-4 py-3 text-center">Status</th>
-                <th className="table-th w-16 px-4 py-3 text-center">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-divider">
-              {paginatedProducts.length === 0 ? (
-                <tr>
-                  <td
-                    colSpan={7}
-                    className="px-4 py-12 text-center type-body text-text-muted"
-                  >
-                    {searchQuery || productFilter !== "All" || packagingFilter !== "All" || statusFilter !== "All"
-                      ? "No finished product variants found matching your filters."
-                      : "No finished products configured yet. Click 'Add New Product' to create one."}
-                  </td>
+        ) : (
+          <div className="overflow-x-auto custom-scrollbar">
+            <table className="w-full min-w-[780px] border-collapse">
+              <thead>
+                <tr className="border-b border-divider">
+                  <th className="sticky left-0 z-20 bg-surface w-12 pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">No.</th>
+                  <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap min-w-[200px]">Product Name</th>
+                  <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">Variant</th>
+                  <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">Packaging</th>
+                  <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">Variant SKU</th>
+                  <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">Status</th>
+                  <th className="w-16 pb-2.5 pt-1 pl-4 type-table-header text-ink-muted text-center whitespace-nowrap">Actions</th>
                 </tr>
-              ) : (
-                paginatedProducts.map((product, index) => (
-                  <tr
-                    key={product.productId}
-                    onClick={() => handleOpenViewProduct(product)}
-                    className="table-row group hover:bg-surface-secondary/50 transition-colors cursor-pointer"
-                  >
-                    {/* No. */}
-                    <td className="sticky left-0 z-10 bg-surface group-hover:bg-surface-secondary/50 w-14 px-4 py-3 table-td text-center text-text-muted whitespace-nowrap border-r border-divider shadow-sticky transition-colors">
-                      {index + 1 + (safeCurrentPage - 1) * pageSize}
+              </thead>
+              <tbody className="divide-y divide-divider">
+                {paginatedProducts.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={7}
+                      className="py-12 text-center type-body text-ink-muted"
+                    >
+                      {searchQuery || productFilter !== "All" || packagingFilter !== "All" || statusFilter !== "All"
+                        ? "No finished product variants found matching your filters."
+                        : "No finished products configured yet. Click 'Add New Product' to create one."}
                     </td>
+                  </tr>
+                ) : (
+                  paginatedProducts.map((product, index) => (
+                    <tr
+                      key={product.productId}
+                      onClick={() => handleOpenViewProduct(product)}
+                      className="group hover:bg-page transition-colors cursor-pointer"
+                    >
+                      {/* No. */}
+                      <td className="sticky left-0 z-10 bg-surface group-hover:bg-page transition-colors w-12 py-3 pr-4 type-body text-ink-muted whitespace-nowrap tabular-nums">
+                        {index + 1 + (safeCurrentPage - 1) * pageSize}
+                      </td>
 
-                    {/* Product Name */}
-                    <td className="px-4 py-3 table-td font-semibold text-text-primary whitespace-nowrap min-w-[180px]">
-                      {product.itemName}
-                    </td>
+                      {/* Product Name */}
+                      <td className="py-3 pr-4 type-body font-medium text-primary whitespace-nowrap min-w-[200px]">
+                        {product.itemName}
+                      </td>
 
-                    {/* Variant */}
-                    <td className="px-4 py-3 table-td text-text-muted whitespace-nowrap">
-                      <span className="rounded-control bg-surface-secondary text-text-primary border border-divider px-2.5 py-0.5 type-caption font-semibold">
+                      {/* Variant */}
+                      <td className="py-3 pr-4 type-body text-ink whitespace-nowrap">
                         {product.variant || "Standard"}
-                      </span>
-                    </td>
+                      </td>
 
-                    {/* Packaging */}
-                    <td className="px-4 py-3 table-td text-text-muted whitespace-nowrap">
-                      {product.packagingType || "Jar"}
-                    </td>
+                      {/* Packaging */}
+                      <td className="py-3 pr-4 type-body text-ink whitespace-nowrap">
+                        {product.packagingType || "Jar"}
+                      </td>
 
-                    {/* Variant SKU */}
-                    <td className="px-4 py-3 table-td text-text-muted tabular-nums whitespace-nowrap">
-                      {product.sku || "—"}
-                    </td>
+                      {/* Variant SKU */}
+                      <td className="py-3 pr-4 type-body text-ink-muted tabular-nums whitespace-nowrap">
+                        {product.sku || "—"}
+                      </td>
 
-                    {/* Status */}
-                    <td className="px-4 py-3 text-center whitespace-nowrap">
-                      <StatusBadge
-                        status={product.isActive === false ? "Inactive" : "Active"}
-                      />
-                    </td>
+                      {/* Status */}
+                      <td className="py-3 pr-4 whitespace-nowrap">
+                        <StatusBadge
+                          status={product.isActive === false ? "Inactive" : "Active"}
+                        />
+                      </td>
 
-                    {/* Actions: Edit / Delete Product */}
-                    <td className="w-16 px-4 py-3 text-center relative whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
-                      <div className="flex items-center justify-center">
+                      {/* Actions: Edit / Delete Product */}
+                      <td className="w-16 py-3 pl-4 text-center whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
                             <button
                               type="button"
-                              className="p-1.5 rounded-control text-text-primary hover:bg-surface-secondary transition-colors focus:outline-none cursor-pointer"
+                              className="p-1.5 rounded-control text-ink-muted hover:text-ink hover:bg-subtle transition-colors focus:outline-none cursor-pointer"
                               title="Actions"
                               aria-label="Actions"
                             >
                               <MoreHorizontal size={18} />
                             </button>
                           </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end" className="w-44 rounded-control border border-divider bg-surface shadow-modal p-1.5 text-left z-[100]">
+                          <DropdownMenuContent align="end" className="w-44">
                             <DropdownMenuItem
                               onClick={() => handleOpenViewProduct(product)}
-                              className="flex w-full items-center gap-2.5 px-3 py-2 type-caption font-medium text-text-primary hover:bg-surface-secondary focus:bg-surface-secondary focus:text-text-primary cursor-pointer rounded-control transition-colors outline-none"
+                              className="cursor-pointer type-body-secondary"
                             >
-                              <Eye size={14} className="shrink-0 text-text-muted" />
+                              <Eye size={14} className="shrink-0" />
                               <span>View Details</span>
                             </DropdownMenuItem>
                             <DropdownMenuItem
                               onClick={() => handleOpenEditProduct(product)}
-                              className="flex w-full items-center gap-2.5 px-3 py-2 type-caption font-medium text-text-primary hover:bg-surface-secondary focus:bg-surface-secondary focus:text-text-primary cursor-pointer rounded-control transition-colors outline-none"
+                              className="cursor-pointer type-body-secondary"
                             >
-                              <Pencil size={14} className="shrink-0 text-text-muted" />
+                              <Pencil size={14} className="shrink-0" />
                               <span>Edit Product</span>
                             </DropdownMenuItem>
                             <DropdownMenuItem
                               onClick={() => handleOpenDeleteProduct(product)}
-                              className="flex w-full items-center gap-2.5 px-3 py-2 type-caption font-medium text-status-danger hover:bg-status-danger/10 focus:bg-status-danger/10 focus:text-status-danger cursor-pointer rounded-control transition-colors outline-none"
+                              className="cursor-pointer type-body-secondary text-destructive focus:text-destructive"
                             >
                               <Trash2 size={14} className="shrink-0" />
                               <span>Delete Product</span>
                             </DropdownMenuItem>
                           </DropdownMenuContent>
                         </DropdownMenu>
-                      </div>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      )}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        )}
 
-      {/* Pagination */}
-      <Pagination
-        currentPage={safeCurrentPage}
-        totalPages={totalPages}
-        totalCount={totalCount}
-        itemsPerPage={pageSize}
-        onPageChange={setCurrentPage}
-      />
+        {/* Pagination */}
+        <Pagination
+          currentPage={safeCurrentPage}
+          totalPages={totalPages}
+          totalCount={totalCount}
+          itemsPerPage={pageSize}
+          onPageChange={setCurrentPage}
+          embedded
+        />
+      </div>
 
       {/* View Finished Product Details Modal */}
       <FinishedProductDetailsModal
