@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { auditContext, auditVersion, recordAudit } from "@/lib/audit";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -23,14 +24,20 @@ async function auditDenial(module: string, handle: string | undefined, requestHe
   } catch (error) { console.error("Access denial could not be audited", error); }
 }
 
+/** Deduplicates identical Portal module checks within a single React Server render. */
+const checkModuleForRequest = cache(async (handle: string | undefined, module: Module) =>
+  accessFor(handle).check(module),
+);
+
 /** Pages and server actions must call this before loading or mutating data. */
 export async function requireModule(module: Module): Promise<Staff> {
   const requestHeaders = await headers();
   const requestUrl = requestHeaders.get("x-ims-request-url");
   if (requestUrl && devBypassEnabled(requestUrl)) return DEV_STAFF;
-  const result = await accessFor(
+  const result = await checkModuleForRequest(
     (await cookies()).get(SESSION_COOKIE)?.value,
-  ).check(module);
+    module,
+  );
   if (result.decision === "allowed") return result.staff;
   const returnTo = encodeURIComponent(
     safeReturnTo(requestHeaders.get("x-return-to")),

@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { parseVariantComponents, composeVariantName } from "@/lib/production/sku";
 
 let ubeJamStockEnsured = false;
+let ensurePromise: Promise<void> | null = null;
 
 export async function ensureUbeJamHavaneroStock() {
   if (ubeJamStockEnsured) return;
@@ -11,8 +12,13 @@ export async function ensureUbeJamHavaneroStock() {
   ) {
     return;
   }
+  if (ensurePromise) {
+    await ensurePromise;
+    return;
+  }
 
-  try {
+  ensurePromise = (async () => {
+    try {
     // 1. Clean up duplicate FinishedProducts variants for the same product name + normalized variant
     const allFps = await prisma.finishedProducts.findMany({
       include: { Items: true },
@@ -96,23 +102,31 @@ export async function ensureUbeJamHavaneroStock() {
         lotSumByItemLoc.set(key, existing);
       }
 
-      for (const entry of lotSumByItemLoc.values()) {
-        const existingInv = await (prisma as any).inventories
-          ?.findFirst({
-            where: { ItemId: entry.itemId, LocationId: entry.locationId },
-          })
-          .catch(() => null);
+      const existingInvs = await (prisma as any).inventories
+        ?.findMany({
+          select: { ItemId: true, LocationId: true },
+        })
+        .catch(() => null);
 
-        if (!existingInv) {
-          await (prisma as any).inventories
-            ?.create({
-              data: {
-                ItemId: entry.itemId,
-                LocationId: entry.locationId,
-                CurrentStock: entry.total,
-              },
-            })
-            .catch(() => {});
+      const existingKeys = new Set<string>(
+        Array.isArray(existingInvs)
+          ? existingInvs.map((inv: { ItemId: number; LocationId: number }) => `${inv.ItemId}|${inv.LocationId}`)
+          : []
+      );
+
+      if (Array.isArray(existingInvs)) {
+        for (const [key, entry] of lotSumByItemLoc.entries()) {
+          if (!existingKeys.has(key)) {
+            await (prisma as any).inventories
+              ?.create({
+                data: {
+                  ItemId: entry.itemId,
+                  LocationId: entry.locationId,
+                  CurrentStock: entry.total,
+                },
+              })
+              .catch(() => {});
+          }
         }
       }
     }
@@ -160,5 +174,10 @@ export async function ensureUbeJamHavaneroStock() {
     ubeJamStockEnsured = true;
   } catch (err) {
     console.warn("[ENSURE-UBE-JAM-STOCK-WARN]", err);
+  } finally {
+    ensurePromise = null;
   }
+  })();
+
+  await ensurePromise;
 }

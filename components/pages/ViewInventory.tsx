@@ -84,6 +84,7 @@ export default function ViewInventory({
   initialTotal,
   initialCategories = [],
   initialWriteOffs = [],
+  initialExpiringSoonCount,
   asOf,
   section = "raw-materials",
 }: {
@@ -92,6 +93,7 @@ export default function ViewInventory({
   initialTotal: number;
   initialCategories?: { categoryId: number; categoryName: string; hasExpiry?: boolean }[];
   initialWriteOffs?: StockWriteOffDto[];
+  initialExpiringSoonCount?: number;
   asOf: string;
   section?: InventorySection;
 }) {
@@ -250,6 +252,7 @@ export default function ViewInventory({
   }, [section, categoryScopedItems, sectionInventories]);
 
   const expiringSoonCount = useMemo(() => {
+    if (typeof initialExpiringSoonCount === "number") return initialExpiringSoonCount;
     if (section === "tools") return 0;
     const sectionItemIds = new Set(sectionInventories.map((i) => i.itemId));
     return lots.filter(
@@ -259,7 +262,7 @@ export default function ViewInventory({
         Math.ceil((new Date(lot.expiryDate).getTime() - new Date(asOf).getTime()) / 86400000) <= 30 &&
         new Date(lot.expiryDate).getTime() >= new Date(asOf).getTime()
     ).length;
-  }, [section, sectionInventories, lots, asOf]);
+  }, [initialExpiringSoonCount, section, sectionInventories, lots, asOf]);
 
   const categoryCounts = useMemo(() => {
     const counts: Record<string, number> = {};

@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 
 let tablesChecked = false;
+let tablesPromise: Promise<void> | null = null;
 
 const DDL_STATEMENTS = [
   `CREATE TABLE IF NOT EXISTS "StockWriteOffs" (
@@ -109,12 +110,19 @@ const DDL_STATEMENTS = [
 export async function ensureStockWriteOffTables(): Promise<void> {
   if (tablesChecked) return;
   if (typeof (prisma as any)?.$executeRawUnsafe !== "function") return;
-  try {
-    for (const stmt of DDL_STATEMENTS) {
-      await prisma.$executeRawUnsafe(stmt);
-    }
-    tablesChecked = true;
-  } catch (err) {
-    console.warn("[STOCK-WRITE-OFF] Table ensure error:", err);
+  if (!tablesPromise) {
+    tablesPromise = (async () => {
+      try {
+        for (const stmt of DDL_STATEMENTS) {
+          await prisma.$executeRawUnsafe(stmt);
+        }
+        tablesChecked = true;
+      } catch (err) {
+        console.warn("[STOCK-WRITE-OFF] Table ensure error:", err);
+      } finally {
+        tablesPromise = null;
+      }
+    })();
   }
+  await tablesPromise;
 }

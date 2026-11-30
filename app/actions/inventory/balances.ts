@@ -7,8 +7,24 @@ import { resourceResult } from "@/lib/resources/result";
 import { read, pageNumber } from "@/lib/inventory/mutate";
 import { ensureUbeJamHavaneroStock } from "@/lib/inventory/seed-stock";
 import { migrateLegacySkusAndLots } from "@/lib/inventory/migrate-codes";
+import { scheduleExpiredLotsSweep } from "@/lib/inventory/expire-lots";
+
+const FINISHED_GOODS_CATEGORY_OR: Prisma.CategoriesWhereInput[] = [
+  { CategoryName: { contains: "finish", mode: "insensitive" } },
+  { CategoryName: { contains: "prod", mode: "insensitive" } },
+];
 
 let testStockCleaned = false;
+let testStockCleanPromise: Promise<void> | null = null;
+function scheduleHousekeeping() {
+  if (!testStockCleaned && !testStockCleanPromise) {
+    testStockCleanPromise = cleanupTestStock().finally(() => {
+      testStockCleanPromise = null;
+    });
+  }
+  void ensureUbeJamHavaneroStock();
+  void migrateLegacySkusAndLots();
+}
 async function cleanupTestStock() {
   if (testStockCleaned) return;
   if (typeof (prisma as any)?.inventoryLots?.findMany !== "function" || typeof (prisma as any)?.stockLedgers?.deleteMany !== "function") return;
@@ -43,14 +59,13 @@ async function cleanupTestStock() {
 
 export async function listInventory(query = "") {
   await requireModule("Inventory");
-  await cleanupTestStock();
-  await ensureUbeJamHavaneroStock();
-  await migrateLegacySkusAndLots();
+  scheduleHousekeeping();
   return read(async () => {
     const searchParams = new URLSearchParams(query);
     const page = pageNumber(searchParams.get("page"), 1, 1000000);
     const pageSize = pageNumber(searchParams.get("pageSize"), 10, 1000);
     const categoryName = searchParams.get("categoryName") || "";
+    const section = searchParams.get("section") || "";
     const search = searchParams.get("search") || "";
     const status = searchParams.get("status") || "All";
 
@@ -58,7 +73,19 @@ export async function listInventory(query = "") {
 
     const itemsFilter: Prisma.ItemsWhereInput = {};
 
-    if (categoryName && categoryName !== "All") {
+    if (section === "finished-products") {
+      itemsFilter.Category = { OR: FINISHED_GOODS_CATEGORY_OR };
+    } else if (section === "tools") {
+      itemsFilter.Category = {
+        NOT: { OR: FINISHED_GOODS_CATEGORY_OR },
+        HasExpiry: false,
+      };
+    } else if (section === "raw-materials") {
+      itemsFilter.Category = {
+        NOT: { OR: FINISHED_GOODS_CATEGORY_OR },
+        HasExpiry: true,
+      };
+    } else if (categoryName && categoryName !== "All") {
       itemsFilter.Category = {
         CategoryName: {
           contains: categoryName,
@@ -105,59 +132,53 @@ export async function listInventory(query = "") {
     ]);
 
     const itemIds = records.map((r) => r.ItemId);
-    const now = new Date();
 
-    // Auto-flag any expired lots in the DB as Expired
-    if (typeof (prisma as any)?.inventoryLots?.updateMany === "function") {
-      await prisma.inventoryLots.updateMany({
-        where: {
-          ItemId: { in: itemIds },
-          ExpiryDate: { lt: now },
-          Status: { in: ["Available", "Active"] },
-        },
-        data: {
-          Status: "Expired",
-        },
-      }).catch(() => {});
-    }
+    // Throttled non-blocking expiry status sweep (at most once every 5 minutes)
+    scheduleExpiredLotsSweep();
 
-    const [lotAggregations, finishedProductRows] = await Promise.all([
-      prisma.inventoryLots.groupBy({
-        by: ["ItemId"],
-        where: {
-          ItemId: { in: itemIds },
-          Status: { in: ["Available", "Active"] },
-          QuantityRemaining: { gt: 0 },
-        },
-        _sum: {
-          ReservedQuantity: true,
-        },
-      }),
-      // Fetch finished product variants for all items in the current page along with their lots
-      prisma.finishedProducts.findMany({
-        where: { ItemId: { in: itemIds } },
-        select: {
-          ProductId: true,
-          ItemId: true,
-          Variant: true,
-          Sku: true,
-          Items: {
-            select: {
-              MinStockLevel: true,
-              MaxStockLevel: true,
+    const needsFinishedProductVariants = section !== "raw-materials" && section !== "tools";
+
+    const [lotAggregations, finishedProductRows] = itemIds.length === 0
+      ? [[], []]
+      : await Promise.all([
+          prisma.inventoryLots.groupBy({
+            by: ["ItemId"],
+            where: {
+              ItemId: { in: itemIds },
+              Status: { in: ["Available", "Active"] },
+              QuantityRemaining: { gt: 0 },
             },
-          },
-          ProductionBatches: {
-            select: {
-              InventoryLots: {
-                select: lotSelect,
-              },
+            _sum: {
+              ReservedQuantity: true,
             },
-          },
-        },
-        orderBy: { ProductId: "asc" },
-      }),
-    ]);
+          }),
+          // Only fetch finished product variants when needed (skip for Raw Materials and Tools)
+          needsFinishedProductVariants
+            ? prisma.finishedProducts.findMany({
+                where: { ItemId: { in: itemIds } },
+                select: {
+                  ProductId: true,
+                  ItemId: true,
+                  Variant: true,
+                  Sku: true,
+                  Items: {
+                    select: {
+                      MinStockLevel: true,
+                      MaxStockLevel: true,
+                    },
+                  },
+                  ProductionBatches: {
+                    select: {
+                      InventoryLots: {
+                        select: lotSelect,
+                      },
+                    },
+                  },
+                },
+                orderBy: { ProductId: "asc" },
+              })
+            : Promise.resolve([]),
+        ]);
 
     const reservedMap: Record<number, number> = {};
     for (const agg of lotAggregations) {

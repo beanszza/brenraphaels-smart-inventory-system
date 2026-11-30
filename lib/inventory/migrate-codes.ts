@@ -3,6 +3,7 @@ import { buildBaseVariantSku } from "@/lib/production/sku";
 import { formatLotCode, getLotCategoryCode, getLotItemAbbreviation } from "@/lib/inventory/lot-code";
 
 let legacyCodesMigrated = false;
+let migrationPromise: Promise<void> | null = null;
 
 const NEW_SKU_REGEX = /^[A-Z0-9]{3}-[A-Z0-9]{3}-[A-Z0-9]{3}-[A-Z0-9]+(-\d+)?$/;
 const NEW_LOT_REGEX = /^(RM|PM|WIP|FG)-[A-Z0-9]{3}-\d{6}-\d{2,}$/;
@@ -16,8 +17,13 @@ export async function migrateLegacySkusAndLots() {
   ) {
     return;
   }
+  if (migrationPromise) {
+    await migrationPromise;
+    return;
+  }
 
-  try {
+  migrationPromise = (async () => {
+    try {
     const [fps, lots] = await Promise.all([
       prisma.finishedProducts.findMany({
         include: { Items: true },
@@ -140,6 +146,11 @@ export async function migrateLegacySkusAndLots() {
     legacyCodesMigrated = true;
   } catch (err) {
     console.warn("[MIGRATE-LEGACY-CODES-WARN]", err);
+  } finally {
+    migrationPromise = null;
   }
+  })();
+
+  await migrationPromise;
 }
 

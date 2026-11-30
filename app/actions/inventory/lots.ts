@@ -5,6 +5,7 @@ import { requireModule } from "@/lib/portal/staff";
 import { resourceResult } from "@/lib/resources/result";
 import { read, pageNumber, positiveId } from "@/lib/inventory/mutate";
 import { ensureUbeJamHavaneroStock } from "@/lib/inventory/seed-stock";
+import { scheduleExpiredLotsSweep } from "@/lib/inventory/expire-lots";
 
 let testStockCleaned = false;
 async function cleanupTestStock() {
@@ -32,8 +33,8 @@ async function cleanupTestStock() {
 
 export async function listLots(query = "") {
   await requireModule("Inventory");
-  await cleanupTestStock();
-  await ensureUbeJamHavaneroStock();
+  void cleanupTestStock();
+  void ensureUbeJamHavaneroStock();
   return read(async () => {
     const searchParams = new URLSearchParams(query);
     const page = pageNumber(searchParams.get("page"), 1, 1000000);
@@ -94,18 +95,8 @@ export async function listLots(query = "") {
 
     const now = new Date();
 
-    // Auto-flag any expired lots in the DB as Expired
-    if (typeof (prisma as any)?.inventoryLots?.updateMany === "function") {
-      await prisma.inventoryLots.updateMany({
-        where: {
-          ExpiryDate: { lt: now },
-          Status: { in: ["Available", "Active"] },
-        },
-        data: {
-          Status: "Expired",
-        },
-      }).catch(() => {});
-    }
+    // Throttled non-blocking expiry status sweep (at most once every 5 minutes)
+    scheduleExpiredLotsSweep();
 
     const data = lots.map((lot) => {
       const item = lot.Items;
