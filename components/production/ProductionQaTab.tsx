@@ -6,7 +6,8 @@ import { actionResponse } from "@/lib/resources/action-response";
 
 import React, { useState, useEffect, useCallback } from "react";
 import { createPortal } from "react-dom";
-import { AlertTriangle } from "lucide-react";
+import Link from "next/link";
+import { AlertTriangle, Check, History, RotateCw, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -20,12 +21,33 @@ interface ProductionQaTabProps {
   currentUser: string;
 }
 
+const CHECKLIST_ITEMS = [
+  { key: "sealIntegrity", label: "Packaging seal integrity & tightness" },
+  { key: "labelClarity", label: "Label accuracy & expiry date clarity" },
+  { key: "colorConsistency", label: "Visual appearance & color consistency" },
+  { key: "flavorProfile", label: "Aroma & sensory flavor profile" },
+  { key: "fillWeightTolerance", label: "Fill weight within tolerance bounds" },
+] as const;
+
+function getStatusPillClasses(status: string): string {
+  if (status === "For QA") return "bg-status-purple-bg text-status-purple-fg";
+  if (status === "Rejected") return "bg-status-red-bg text-status-red-fg";
+  if (status === "Partial Pass") return "bg-status-amber-bg text-status-amber-fg";
+  return "bg-status-green-bg text-status-green-fg";
+}
+
+function formatLotCode(batch: any): string {
+  return (batch.fgLotCode || "").replace(/^FG-/i, "") || batch.batchNumber || "—";
+}
+
 export default function ProductionQaTab({ initialRows, currentUser }: ProductionQaTabProps) {
   const isAdmin = useIsAdmin();
   const [mounted, setMounted] = useState<boolean>(false);
   const [allBatches, setBatches] = useState<any[]>(initialRows);
   const [loading, setLoading] = useState<boolean>(false);
-  const [selectedBatchId, setSelectedBatchId] = useState<number | null>(initialRows.find(b => b.status === "For QA")?.batchId ?? null);
+  const [selectedBatchId, setSelectedBatchId] = useState<number | null>(
+    initialRows.find((b) => b.status === "For QA")?.batchId ?? null
+  );
   const [subTab, setSubTab] = useState<"pending" | "completed">("pending");
 
   useEffect(() => {
@@ -33,8 +55,12 @@ export default function ProductionQaTab({ initialRows, currentUser }: Production
   }, []);
 
   // QA Form fields
-  const [acceptedQty, setAcceptedQty] = useState<number>(initialRows.find(b => b.status === "For QA")?.packedQty ?? 0);
-  const [acceptedReason, setAcceptedReason] = useState<string>("Meets All Sensory & Packaging Standards");
+  const [acceptedQty, setAcceptedQty] = useState<number>(
+    initialRows.find((b) => b.status === "For QA")?.packedQty ?? 0
+  );
+  const [acceptedReason, setAcceptedReason] = useState<string>(
+    "Meets All Sensory & Packaging Standards"
+  );
   const [rejectedQty, setRejectedQty] = useState<number>(0);
   const [rejectedReason, setRejectedReason] = useState<string>("");
   const [remarks, setRemarks] = useState<string>("");
@@ -69,9 +95,13 @@ export default function ProductionQaTab({ initialRows, currentUser }: Production
     }
   }, [selectedBatchId]);
 
-
-  const batches = allBatches.filter(b => subTab === "pending" ? b.status === "For QA" : b.status !== "For QA");
+  const pendingCount = allBatches.filter((b) => b.status === "For QA").length;
+  const completedCount = allBatches.filter((b) => b.status !== "For QA").length;
+  const batches = allBatches.filter((b) =>
+    subTab === "pending" ? b.status === "For QA" : b.status !== "For QA"
+  );
   const selectedBatch = batches.find((b) => b.batchId === selectedBatchId) || null;
+  const checkedCount = CHECKLIST_ITEMS.filter((item) => checklist[item.key] ?? true).length;
 
   // When changing batch selection
   const handleSelectBatch = (b: any) => {
@@ -106,23 +136,27 @@ export default function ProductionQaTab({ initialRows, currentUser }: Production
 
     setSubmitting(true);
     try {
-      const res = await actionResponse(productionReviewProductionQa({
-        batchId: selectedBatch.batchId,
-        acceptedQuantity: acceptedQty,
-        acceptedReason,
-        rejectedQuantity: rejectedQty,
-        rejectedReason,
-        remarks,
-        checklist,
-        inspectorName: currentUser,
-      }));
+      const res = await actionResponse(
+        productionReviewProductionQa({
+          batchId: selectedBatch.batchId,
+          acceptedQuantity: acceptedQty,
+          acceptedReason,
+          rejectedQuantity: rejectedQty,
+          rejectedReason,
+          remarks,
+          checklist,
+          inspectorName: currentUser,
+        })
+      );
 
       if (res.data?.success) {
         toast.success(
           `QA inspection completed under ${res.data.data.pqaNumber}! Status: ${res.data.data.status}`
         );
         if (res.data.data.lossReportNumber) {
-          toast.warning(`Loss report ${res.data.data.lossReportNumber} generated for rejected units.`);
+          toast.warning(
+            `Loss report ${res.data.data.lossReportNumber} generated for rejected units.`
+          );
         }
         setConfirmModal(false);
         setSelectedBatchId(null);
@@ -140,29 +174,42 @@ export default function ProductionQaTab({ initialRows, currentUser }: Production
 
   return (
     <div className="space-y-5 animate-page-in">
-      {/* ── Header ── */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h2 className="type-page-title text-ink">Quality Assurance Review</h2>
-          <p className="mt-1 type-body text-ink-muted">
+      {/* ── Single Unified Header ── */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div className="min-w-0">
+          <h1 className="type-page-title text-ink">Quality Control</h1>
+          <p className="mt-1 type-body-secondary text-ink-muted">
             Inspect finished production lots, verify sensory and packaging parameters, and approve for stock-in.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 shrink-0">
+          {isAdmin && (
+            <Button
+              asChild
+              variant="outline"
+              size="sm"
+              className="flex items-center gap-1.5 rounded-control bg-surface border border-border px-3.5 py-2 type-label-button text-ink hover:bg-subtle transition-colors h-9 cursor-pointer shadow-none"
+            >
+              <Link href="/production-quality/logs">
+                <History className="w-4 h-4 text-ink-secondary" /> Transaction History
+              </Link>
+            </Button>
+          )}
           <Button
             variant="outline"
             size="sm"
             onClick={fetchBatches}
-            className="h-9 px-3.5 py-2 rounded-control border border-border bg-surface hover:bg-subtle type-label-button cursor-pointer text-ink shadow-none"
+            className="h-9 px-3.5 py-2 rounded-control border border-border bg-surface hover:bg-subtle type-label-button cursor-pointer text-ink shadow-none inline-flex items-center gap-1.5"
           >
-            Refresh
+            <RotateCw className={`w-3.5 h-3.5 text-ink-secondary ${loading ? "animate-spin" : ""}`} />
+            <span>Refresh</span>
           </Button>
         </div>
       </div>
 
-      {/* ── Subtab Navigation (Pending QA & Completed QA) ── */}
+      {/* ── Pill Filter Tabs (Matching IMS Figma Production · List) ── */}
       <div className="overflow-x-auto">
-        <div className="flex items-center gap-1 min-w-max">
+        <div className="flex items-center gap-1.5 min-w-max">
           <button
             type="button"
             onClick={() => {
@@ -170,13 +217,14 @@ export default function ProductionQaTab({ initialRows, currentUser }: Production
               setSelectedBatchId(null);
             }}
             aria-pressed={subTab === "pending"}
-            className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap px-3.5 py-2 rounded-control type-label-tab transition-colors cursor-pointer ${
+            className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap px-3.5 py-1.5 rounded-control type-label-tab transition-colors cursor-pointer ${
               subTab === "pending"
                 ? "bg-status-purple-bg text-primary"
                 : "text-ink-muted hover:bg-subtle hover:text-ink"
             }`}
           >
-            <span>Pending Inspection</span>
+            <span>Pending inspection</span>
+            <span className="tabular-nums opacity-80">{pendingCount}</span>
           </button>
 
           <button
@@ -186,265 +234,346 @@ export default function ProductionQaTab({ initialRows, currentUser }: Production
               setSelectedBatchId(null);
             }}
             aria-pressed={subTab === "completed"}
-            className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap px-3.5 py-2 rounded-control type-label-tab transition-colors cursor-pointer ${
+            className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap px-3.5 py-1.5 rounded-control type-label-tab transition-colors cursor-pointer ${
               subTab === "completed"
                 ? "bg-status-purple-bg text-primary"
                 : "text-ink-muted hover:bg-subtle hover:text-ink"
             }`}
           >
-            <span>Cleared / Completed QA</span>
+            <span>Cleared / completed QA</span>
+            <span className="tabular-nums opacity-80">{completedCount}</span>
           </button>
         </div>
       </div>
 
-      {/* ── Main Layout: Slimmer Batch List & Spacious QA Form ── */}
+      {/* ── Main Master-Detail Workspace ── */}
       <div className="flex flex-col lg:flex-row gap-5 items-start">
-        {/* Left List of Batches in this subtab (w-full lg:w-72 shrink-0) */}
-        <div className="w-full lg:w-72 shrink-0 space-y-3">
-          <div className="flex items-center justify-between pb-1 border-b border-divider">
-            <h3 className="type-overline font-semibold uppercase tracking-wider text-text-primary">
+        {/* Left Queue Card */}
+        <div className="w-full lg:w-[312px] shrink-0 rounded-card border border-border bg-surface shadow-card overflow-hidden">
+          <div className="px-4 py-3 border-b border-divider flex items-center justify-between">
+            <h2 className="type-subsection text-ink">
               {subTab === "pending" ? "Awaiting QA" : "Inspected"}
-            </h3>
-            <span className="type-caption font-semibold text-text-muted font-mono">
-              {batches.length} {batches.length === 1 ? "Batch" : "Batches"}
+            </h2>
+            <span className="type-caption text-ink-muted tabular-nums">
+              {batches.length} {batches.length === 1 ? "batch" : "batches"}
             </span>
           </div>
 
-          <div className="space-y-2 max-h-[calc(100vh-270px)] overflow-y-auto pr-1">
+          <div className="divide-y divide-divider max-h-[calc(100vh-260px)] overflow-y-auto">
             {loading ? (
-              <ProductionSkeleton />
+              <div className="p-4">
+                <ProductionSkeleton />
+              </div>
             ) : batches.length === 0 ? (
-              <div className="p-6 text-center type-caption text-text-muted rounded-panel border border-divider bg-surface">
+              <div className="px-5 py-10 text-center type-body-secondary text-ink-muted">
                 No batches found in this view.
               </div>
             ) : (
               batches.map((b) => {
                 const isSelected = b.batchId === selectedBatchId;
                 return (
-                  <div
+                  <button
                     key={b.batchId}
+                    type="button"
                     onClick={() => handleSelectBatch(b)}
-                    className={`p-3 rounded-panel border transition-all cursor-pointer ${
+                    className={`w-full text-left px-4 py-3.5 transition-colors cursor-pointer block border-l-[3px] ${
                       isSelected
-                        ? "border-primary bg-primary/5 ring-1 ring-primary shadow-xs"
-                        : "border-divider bg-surface hover:border-divider-strong hover:bg-surface-hover"
+                        ? "bg-tint-selected border-l-primary"
+                        : "bg-surface border-l-transparent hover:bg-page"
                     }`}
                   >
-                    <div className="flex items-start justify-between gap-1.5">
-                      <span className="font-mono type-caption font-semibold text-text-primary truncate block">
-                        {(b.fgLotCode || "").replace(/^FG-/i, "") || b.batchNumber}
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="type-table-id text-primary truncate block">
+                        {formatLotCode(b)}
                       </span>
-                      <span className="type-caption px-1.5 py-0.5 rounded-control border border-divider bg-surface-hover font-semibold text-text-primary shrink-0">
+                      <span
+                        className={`shrink-0 px-2.5 py-0.5 rounded-pill type-badge-compact ${getStatusPillClasses(
+                          b.status
+                        )}`}
+                      >
                         {b.status}
                       </span>
                     </div>
-                    <div className="type-caption font-semibold text-text-primary mt-1 truncate">{b.productName}</div>
-                    <div className="flex items-center justify-between type-caption text-text-muted mt-2 pt-2 border-t border-divider font-mono">
-                      <span>Packed: {Number(b.packedQty).toLocaleString()}</span>
-                      <span>Yield: {Number(b.yieldPercentage).toFixed(1)}%</span>
+                    <div className="mt-1 type-table-cell font-medium text-ink truncate">
+                      {b.productName}
                     </div>
-                  </div>
+                    <div className="mt-1.5 flex items-center justify-between type-caption text-ink-muted tabular-nums">
+                      <span>{Number(b.packedQty).toLocaleString()} packed</span>
+                      <span>Yield {Number(b.yieldPercentage).toFixed(1)}%</span>
+                    </div>
+                  </button>
                 );
               })
             )}
           </div>
         </div>
 
-        {/* Right QA Inspection Card (flex-1) */}
-        <div className="flex-1 min-w-0 w-full">
+        {/* Right Inspection Workspace */}
+        <div className="flex-1 min-w-0 w-full space-y-4">
           {selectedBatch ? (
-            <div className="p-5 rounded-panel border border-divider bg-surface space-y-5 animate-in fade-in">
-              <div>
-                <h3 className="type-card-title text-text-primary">QA review</h3>
-                <p className="type-caption text-text-muted mt-0.5">
-                  Count what passed and what failed. Passed units go to stock. Failed units go to loss and disposal.
-                </p>
-              </div>
-
-              {/* Summary Metadata Grid matching Screenshot 1 */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-4 rounded-panel border border-divider bg-surface-hover text-text-primary">
-                <div>
-                  <p className="type-overline uppercase font-semibold text-text-muted">FINISHED GOODS LOT</p>
-                  <p className="type-caption font-semibold text-text-primary mt-0.5">
-                    {(selectedBatch.fgLotCode || "").replace(/^FG-/i, "") || "CCS-261008-01"}
-                  </p>
-                </div>
-                <div>
-                  <p className="type-overline uppercase font-semibold text-text-muted">MFG DATE</p>
-                  <p className="type-caption font-semibold text-text-primary mt-0.5">
-                    {new Date(selectedBatch.mfgDate).toLocaleDateString("en-GB", {
-                      day: "2-digit",
-                      month: "short",
-                      year: "numeric",
-                    })}
-                  </p>
-                </div>
-                <div>
-                  <p className="type-overline uppercase font-semibold text-text-muted">EXPIRY</p>
-                  <p className="type-caption font-semibold text-text-primary mt-0.5">
-                    {selectedBatch.expiryDate
-                      ? new Date(selectedBatch.expiryDate).toLocaleDateString("en-GB", {
-                          day: "2-digit",
-                          month: "short",
-                          year: "numeric",
-                        })
-                      : "08 Oct 2027"}
-                  </p>
-                </div>
-                <div>
-                  <p className="type-overline uppercase font-semibold text-text-muted">REQUEST QTY</p>
-                  <p className="type-caption font-semibold text-text-primary mt-0.5">
-                    {selectedBatch.requestQty.toLocaleString()}
-                  </p>
-                </div>
-                <div>
-                  <p className="type-overline uppercase font-semibold text-text-muted">PACKED QTY</p>
-                  <p className="type-caption font-semibold text-text-primary mt-0.5">
-                    {selectedBatch.packedQty.toLocaleString()}
-                  </p>
-                </div>
-                <div>
-                  <p className="type-overline uppercase font-semibold text-text-muted">YIELD</p>
-                  <p className="type-caption font-semibold text-text-primary mt-0.5">
-                    {selectedBatch.yieldPercentage.toFixed(1)}%
-                  </p>
-                </div>
-              </div>
-
-              {/* Form Controls */}
-              {subTab === "pending" ? (
-                <div className="space-y-4 pt-1">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    {/* Accepted Input */}
-                    <div className="space-y-2 p-3 rounded-panel border border-divider bg-surface">
-                      <Label className="type-caption font-semibold text-text-primary">
-                        Accepted (units) <span className="text-destructive">*</span>
-                      </Label>
-                      <Input
-                        type="number"
-                        min="0"
-                        max={selectedBatch.packedQty}
-                        value={acceptedQty}
-                        onChange={(e) => {
-                          const val = Math.max(0, Number(e.target.value));
-                          setAcceptedQty(val);
-                          setRejectedQty(Math.max(0, selectedBatch.packedQty - val));
-                        }}
-                        className="h-9 type-input border-divider bg-surface font-semibold text-text-primary"
-                      />
-
-                      {acceptedQty > 0 && (
-                        <div className="space-y-1 pt-1 animate-in fade-in">
-                          <Label className="type-caption text-text-muted">Acceptance Reason</Label>
-                          <Select
-                            value={acceptedReason}
-                            onValueChange={setAcceptedReason}
-                          >
-                            <SelectTrigger className="h-8 type-input border-divider bg-surface text-text-primary">
-                              <SelectValue placeholder="Select reason" />
-                            </SelectTrigger>
-                            <SelectContent className="bg-surface border-divider text-text-primary">
-                              <SelectItem value="Meets All Sensory & Packaging Standards">
-                                Meets All Sensory & Packaging Standards
-                              </SelectItem>
-                              <SelectItem value="Approved with Minor Packaging Tolerance">
-                                Approved with Minor Packaging Tolerance
-                              </SelectItem>
-                              <SelectItem value="Within Critical Chemical & Physical Limits">
-                                Within Critical Chemical & Physical Limits
-                              </SelectItem>
-                            </SelectContent>
-                          </Select>
-                        </div>
-                      )}
+            <>
+              {/* Card 1: Batch Overview */}
+              <div className="rounded-card border border-border bg-surface shadow-card p-5 animate-in fade-in">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <h2 className="type-modal-title text-ink">
+                        {formatLotCode(selectedBatch)}
+                      </h2>
+                      <span
+                        className={`px-2.5 py-0.5 rounded-pill type-badge ${getStatusPillClasses(
+                          selectedBatch.status
+                        )}`}
+                      >
+                        {selectedBatch.status}
+                      </span>
                     </div>
-
-                    {/* Rejected Input */}
-                    <div className="space-y-2 p-3 rounded-panel border border-divider bg-surface">
-                      <Label className="type-caption font-semibold text-text-primary">
-                        Rejected (units) <span className="text-destructive">*</span>
-                      </Label>
-                      <Input
-                        type="number"
-                        min="0"
-                        max={selectedBatch.packedQty}
-                        value={rejectedQty}
-                        onChange={(e) => {
-                          const val = Math.max(0, Number(e.target.value));
-                          setRejectedQty(val);
-                          setAcceptedQty(Math.max(0, selectedBatch.packedQty - val));
-                        }}
-                        className="h-9 type-input border-divider bg-surface font-semibold text-destructive"
-                      />
-
-                      {rejectedQty > 0 && (
-                        <div className="space-y-1 pt-1 animate-in fade-in">
-                          <Label className="type-caption text-text-muted">Rejection Reason</Label>
-                          <Select
-                            value={rejectedReason}
-                            onValueChange={setRejectedReason}
-                          >
-                            <SelectTrigger className="h-8 type-input border-divider bg-surface text-text-primary">
-                              <SelectValue placeholder="Select defect reason" />
-                            </SelectTrigger>
-                            <SelectContent className="bg-surface border-divider text-text-primary">
-                              <SelectItem value="Improper Seal / Leakage">Improper Seal / Leakage</SelectItem>
-                              <SelectItem value="Off-Flavor / Color Discrepancy">Off-Flavor / Color Discrepancy</SelectItem>
-                              <SelectItem value="Contamination / Foreign Matter">Contamination / Foreign Matter</SelectItem>
-                              <SelectItem value="Incorrect Fill Weight / Volume">Incorrect Fill Weight / Volume</SelectItem>
-                              <SelectItem value="Damaged Jar / Cap / Label">Damaged Jar / Cap / Label</SelectItem>
-                            </SelectContent>
-                          </Select>
-                          <p className="type-overline text-destructive pt-1">
-                            Notice: Rejected units will automatically log a Loss Report in Loss & Disposal.
-                          </p>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Checklist */}
-                  <div className="p-3 rounded-panel border border-divider bg-surface space-y-2">
-                    <p className="type-overline font-semibold uppercase tracking-wider text-text-muted">
-                      Quality Inspection Checklist
+                    <p className="mt-0.5 type-body-secondary text-ink-muted">
+                      {selectedBatch.productName}
+                      {selectedBatch.variant ? ` · ${selectedBatch.variant}` : ""}
+                      {selectedBatch.batchNumber ? ` · Batch ${selectedBatch.batchNumber}` : ""}
                     </p>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 type-caption">
-                      {[
-                        { key: "sealIntegrity", label: "Packaging seal integrity & tightness" },
-                        { key: "labelClarity", label: "Label accuracy & expiry date clarity" },
-                        { key: "colorConsistency", label: "Visual appearance & color consistency" },
-                        { key: "flavorProfile", label: "Aroma & sensory flavor profile" },
-                        { key: "fillWeightTolerance", label: "Fill weight within tolerance bounds" },
-                      ].map((item) => (
-                        <label key={item.key} className="flex items-center gap-2 cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={checklist[item.key] ?? true}
-                            onChange={(e) =>
-                              setChecklist((prev) => ({ ...prev, [item.key]: e.target.checked }))
-                            }
-                            className="rounded border-divider text-primary focus:ring-primary"
-                          />
-                          <span className="text-text-primary">{item.label}</span>
-                        </label>
-                      ))}
+                  </div>
+                </div>
+
+                {/* Clean 6-Column Metadata Strip */}
+                <div className="mt-4 pt-4 border-t border-divider grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-x-5 gap-y-3">
+                  <div className="min-w-0">
+                    <p className="type-table-header text-ink-muted">Finished goods lot</p>
+                    <p className="mt-0.5 type-table-id text-ink truncate">
+                      {formatLotCode(selectedBatch)}
+                    </p>
+                  </div>
+                  <div className="min-w-0">
+                    <p className="type-table-header text-ink-muted">Mfg date</p>
+                    <p className="mt-0.5 type-table-id text-ink tabular-nums">
+                      {new Date(selectedBatch.mfgDate).toLocaleDateString("en-GB", {
+                        day: "2-digit",
+                        month: "short",
+                        year: "numeric",
+                      })}
+                    </p>
+                  </div>
+                  <div className="min-w-0">
+                    <p className="type-table-header text-ink-muted">Expiry</p>
+                    <p className="mt-0.5 type-table-id text-ink tabular-nums">
+                      {selectedBatch.expiryDate
+                        ? new Date(selectedBatch.expiryDate).toLocaleDateString("en-GB", {
+                            day: "2-digit",
+                            month: "short",
+                            year: "numeric",
+                          })
+                        : "—"}
+                    </p>
+                  </div>
+                  <div className="min-w-0">
+                    <p className="type-table-header text-ink-muted">Request qty</p>
+                    <p className="mt-0.5 type-table-id text-ink tabular-nums">
+                      {Number(selectedBatch.requestQty).toLocaleString()}
+                    </p>
+                  </div>
+                  <div className="min-w-0">
+                    <p className="type-table-header text-ink-muted">Packed qty</p>
+                    <p className="mt-0.5 type-table-id text-ink tabular-nums">
+                      {Number(selectedBatch.packedQty).toLocaleString()}
+                    </p>
+                  </div>
+                  <div className="min-w-0">
+                    <p className="type-table-header text-ink-muted">Yield</p>
+                    <p className="mt-0.5 type-table-id text-ink tabular-nums">
+                      {Number(selectedBatch.yieldPercentage).toFixed(1)}%
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Card 2: QA Inspection Form (Pending) or Completed Banner */}
+              {subTab === "pending" ? (
+                <div className="rounded-card border border-border bg-surface shadow-card overflow-hidden animate-in fade-in">
+                  <div className="p-5 space-y-5">
+                    <div>
+                      <h3 className="type-card-title text-ink">QA review</h3>
+                      <p className="mt-0.5 type-body-secondary text-ink-muted">
+                        Count what passed and what failed. Passed units go to stock. Failed units go to loss and disposal.
+                      </p>
+                    </div>
+
+                    {/* Accepted & Rejected Outputs */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      {/* Accepted Column */}
+                      <div className="space-y-3">
+                        <div className="space-y-1.5">
+                          <Label className="type-label-field text-ink">
+                            Accepted <span className="text-destructive">*</span>
+                          </Label>
+                          <div className="relative">
+                            <Input
+                              type="number"
+                              min="0"
+                              max={selectedBatch.packedQty}
+                              value={acceptedQty}
+                              onChange={(e) => {
+                                const val = Math.max(0, Number(e.target.value));
+                                setAcceptedQty(val);
+                                setRejectedQty(Math.max(0, selectedBatch.packedQty - val));
+                              }}
+                              className="h-9 pr-14 rounded-control border-input bg-surface font-medium tabular-nums text-ink shadow-none"
+                            />
+                            <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 type-caption text-ink-muted">
+                              units
+                            </span>
+                          </div>
+                        </div>
+
+                        {acceptedQty > 0 && (
+                          <div className="space-y-1.5 animate-in fade-in">
+                            <Label className="type-label-field text-ink">Acceptance reason</Label>
+                            <Select value={acceptedReason} onValueChange={setAcceptedReason}>
+                              <SelectTrigger className="h-9 w-full rounded-control border-input bg-surface text-ink shadow-none">
+                                <SelectValue placeholder="Select reason" />
+                              </SelectTrigger>
+                              <SelectContent className="bg-surface border-border text-ink">
+                                <SelectItem value="Meets All Sensory & Packaging Standards">
+                                  Meets All Sensory &amp; Packaging Standards
+                                </SelectItem>
+                                <SelectItem value="Approved with Minor Packaging Tolerance">
+                                  Approved with Minor Packaging Tolerance
+                                </SelectItem>
+                                <SelectItem value="Within Critical Chemical & Physical Limits">
+                                  Within Critical Chemical &amp; Physical Limits
+                                </SelectItem>
+                              </SelectContent>
+                            </Select>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Rejected Column */}
+                      <div className="space-y-3">
+                        <div className="space-y-1.5">
+                          <Label className="type-label-field text-ink">
+                            Rejected <span className="text-destructive">*</span>
+                          </Label>
+                          <div className="relative">
+                            <Input
+                              type="number"
+                              min="0"
+                              max={selectedBatch.packedQty}
+                              value={rejectedQty}
+                              onChange={(e) => {
+                                const val = Math.max(0, Number(e.target.value));
+                                setRejectedQty(val);
+                                setAcceptedQty(Math.max(0, selectedBatch.packedQty - val));
+                              }}
+                              className={`h-9 pr-14 rounded-control border-input bg-surface font-medium tabular-nums shadow-none ${
+                                rejectedQty > 0 ? "text-destructive" : "text-ink"
+                              }`}
+                            />
+                            <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 type-caption text-ink-muted">
+                              units
+                            </span>
+                          </div>
+                        </div>
+
+                        {rejectedQty > 0 && (
+                          <div className="space-y-1.5 animate-in fade-in">
+                            <Label className="type-label-field text-ink">
+                              Rejection reason <span className="text-destructive">*</span>
+                            </Label>
+                            <Select value={rejectedReason} onValueChange={setRejectedReason}>
+                              <SelectTrigger className="h-9 w-full rounded-control border-input bg-surface text-ink shadow-none">
+                                <SelectValue placeholder="Select defect reason" />
+                              </SelectTrigger>
+                              <SelectContent className="bg-surface border-border text-ink">
+                                <SelectItem value="Improper Seal / Leakage">
+                                  Improper Seal / Leakage
+                                </SelectItem>
+                                <SelectItem value="Off-Flavor / Color Discrepancy">
+                                  Off-Flavor / Color Discrepancy
+                                </SelectItem>
+                                <SelectItem value="Contamination / Foreign Matter">
+                                  Contamination / Foreign Matter
+                                </SelectItem>
+                                <SelectItem value="Incorrect Fill Weight / Volume">
+                                  Incorrect Fill Weight / Volume
+                                </SelectItem>
+                                <SelectItem value="Damaged Jar / Cap / Label">
+                                  Damaged Jar / Cap / Label
+                                </SelectItem>
+                              </SelectContent>
+                            </Select>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Conditional Amber Loss Report Callout */}
+                    {rejectedQty > 0 && (
+                      <div className="rounded-inner border border-notice-warning-border bg-notice-warning-bg px-3.5 py-2.5 flex items-start gap-2.5 type-body-secondary text-notice-warning-text animate-in fade-in">
+                        <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-warning" />
+                        <span>
+                          {rejectedQty.toLocaleString()}{" "}
+                          {rejectedQty === 1 ? "rejected unit" : "rejected units"} will automatically log a Loss Report in Loss &amp; Disposal.
+                        </span>
+                      </div>
+                    )}
+
+                    {/* Quality Inspection Checklist */}
+                    <div className="pt-5 border-t border-divider space-y-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <h4 className="type-subsection text-ink">Quality inspection checklist</h4>
+                        <span className="type-caption text-ink-muted tabular-nums">
+                          {checkedCount} of {CHECKLIST_ITEMS.length} checked
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2.5">
+                        {CHECKLIST_ITEMS.map((item) => (
+                          <label
+                            key={item.key}
+                            className="flex items-center gap-2.5 type-body-secondary text-ink cursor-pointer select-none"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checklist[item.key] ?? true}
+                              onChange={(e) =>
+                                setChecklist((prev) => ({
+                                  ...prev,
+                                  [item.key]: e.target.checked,
+                                }))
+                              }
+                              className="h-4 w-4 rounded border-input accent-primary focus:ring-focus cursor-pointer"
+                            />
+                            <span>{item.label}</span>
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Remarks */}
+                    <div className="pt-5 border-t border-divider space-y-1.5">
+                      <Label className="type-label-field text-ink">
+                        Remarks <span className="font-normal text-ink-muted">(optional)</span>
+                      </Label>
+                      <Textarea
+                        placeholder="Add sensory findings, inspector observations..."
+                        rows={2}
+                        value={remarks}
+                        onChange={(e) => setRemarks(e.target.value)}
+                        className="rounded-control border-input bg-surface text-ink placeholder:text-ink-disabled shadow-none"
+                      />
                     </div>
                   </div>
 
-                  {/* Remarks */}
-                  <div className="space-y-1">
-                    <Label className="type-caption font-semibold text-text-primary">Remarks (Optional)</Label>
-                    <Textarea
-                      placeholder="Add sensory findings, inspector observations..."
-                      rows={2}
-                      value={remarks}
-                      onChange={(e) => setRemarks(e.target.value)}
-                      className="type-input border-divider bg-surface text-text-primary"
-                    />
-                  </div>
+                  {/* Card Footer Action Bar */}
+                  <div className="px-5 py-3.5 bg-page border-t border-divider flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <span className="type-body-secondary text-ink-muted tabular-nums">
+                      {rejectedQty > 0
+                        ? `${acceptedQty.toLocaleString()} accepted for stock-in · ${rejectedQty.toLocaleString()} rejected to loss & disposal.`
+                        : `Approving ${acceptedQty.toLocaleString()} of ${Number(
+                            selectedBatch.packedQty
+                          ).toLocaleString()} packed units for stock-in.`}
+                    </span>
 
-                  {/* Action Buttons */}
-                  <div className="flex items-center justify-end pt-2">
                     {!isAdmin ? (
                       <button
                         type="button"
@@ -467,91 +596,154 @@ export default function ProductionQaTab({ initialRows, currentUser }: Production
                           }
                           setConfirmModal(true);
                         }}
-                        className="px-5 py-2.5 type-button font-semibold rounded-control bg-primary text-primary-foreground hover:bg-primary-hover transition-colors cursor-pointer shadow-sm disabled:opacity-50"
+                        className="h-9 px-4 rounded-control bg-primary hover:bg-primary-hover text-primary-foreground type-label-button transition-colors cursor-pointer disabled:opacity-50 shrink-0"
                       >
-                        Confirm & Sign Off QA Review
+                        Confirm &amp; sign off QA review
                       </button>
                     ) : (
-                      <span className="type-caption text-text-muted italic">
-                        Admin View-Only Mode (Inspection operated by Quality Assurance Officer)
+                      <span className="type-caption text-ink-muted italic">
+                        Admin view-only mode (Inspection operated by Quality Assurance Officer)
                       </span>
                     )}
                   </div>
                 </div>
               ) : (
-                <div className="p-4 rounded-panel border border-divider bg-surface-hover type-caption space-y-1">
-                  <p className="font-semibold text-text-primary">Inspection Completed</p>
-                  <p className="text-text-muted type-caption">
-                    This batch has passed QA and is ready for inventory stock-in.
-                  </p>
+                <div className="rounded-card border border-border bg-surface shadow-card p-5 flex items-start gap-3.5 animate-in fade-in">
+                  <div className="w-9 h-9 rounded-full bg-status-green-bg text-status-green-fg flex items-center justify-center shrink-0">
+                    <Check className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h3 className="type-subsection text-ink">Inspection completed</h3>
+                    <p className="mt-0.5 type-body-secondary text-ink-muted">
+                      This batch has passed QA and is ready for inventory stock-in.
+                    </p>
+                  </div>
                 </div>
               )}
-            </div>
+            </>
           ) : (
-            <div className="p-12 text-center border border-divider rounded-panel bg-surface type-caption text-text-muted">
-              Select a batch from the list on the left to begin quality inspection.
+            <div className="rounded-card border border-border bg-surface shadow-card p-12 text-center">
+              <p className="type-subsection text-ink">No batch selected</p>
+              <p className="mt-1 type-body-secondary text-ink-muted">
+                Select a batch from the list on the left to review its lot details and record inspection results.
+              </p>
             </div>
           )}
         </div>
       </div>
 
-      {/* Confirmation Modal (Matching PO / PR Confirmation Format - 480px max-w) */}
-      {mounted && confirmModal && selectedBatch && typeof document !== "undefined" && createPortal(
-        <div
-          className="pointer-events-auto font-sans fixed inset-0 z-[100002] flex items-center justify-center p-4 bg-backdrop backdrop-blur-xs animate-in fade-in duration-150"
-        >
+      {/* ── Structured Confirmation Modal (Matching IMS Figma Dialog · Confirm QA review) ── */}
+      {mounted &&
+        confirmModal &&
+        selectedBatch &&
+        typeof document !== "undefined" &&
+        createPortal(
           <div
-            role="alertdialog"
-            aria-modal="true"
-            className="w-full max-w-[480px] bg-surface rounded-panel shadow-2xl border border-divider overflow-hidden flex flex-col p-6 text-text-primary shrink-0"
-            onClick={(e) => e.stopPropagation()}
+            onClick={() => !submitting && setConfirmModal(false)}
+            className="pointer-events-auto font-sans fixed inset-0 z-[100002] flex items-center justify-center p-4 bg-scrim backdrop-blur-[2px] animate-in fade-in duration-150"
           >
-            <div className="flex flex-col items-center justify-center text-center">
-              {/* Circular Alert Icon */}
-              <div className="w-12 h-12 rounded-full bg-surface-hover flex items-center justify-center mb-4 text-text-primary">
-                <AlertTriangle className="w-6 h-6 text-warning" />
+            <div
+              role="alertdialog"
+              aria-modal="true"
+              className="w-full max-w-[512px] bg-surface rounded-modal shadow-modal border border-border overflow-hidden flex flex-col text-ink shrink-0"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {/* Modal Header */}
+              <div className="px-6 pt-5 pb-4 border-b border-divider flex items-start justify-between gap-4">
+                <div className="min-w-0">
+                  <h2 className="type-modal-title text-ink">
+                    Confirm quality assurance review
+                  </h2>
+                  <p className="mt-0.5 type-body-secondary text-ink-muted truncate">
+                    Lot {formatLotCode(selectedBatch)} · {selectedBatch.productName}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => !submitting && setConfirmModal(false)}
+                  disabled={submitting}
+                  aria-label="Close"
+                  className="p-1 -mr-1 rounded-control text-ink-muted hover:text-ink hover:bg-subtle transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  <X className="w-4 h-4" />
+                </button>
               </div>
 
-              {/* Title */}
-              <h2 className="type-modal-title text-text-primary mb-1">
-                Confirm Quality Assurance Review
-              </h2>
+              {/* Modal Body */}
+              <div className="px-6 py-5 space-y-4">
+                <div className="divide-y divide-divider border border-border rounded-inner bg-page px-4">
+                  <div className="py-2.5 flex items-center justify-between gap-4 type-body-secondary">
+                    <span className="text-ink-muted shrink-0">Accepted units</span>
+                    <span className="text-right font-semibold tabular-nums text-status-green-fg">
+                      {acceptedQty.toLocaleString()} units
+                    </span>
+                  </div>
+                  <div className="py-2.5 flex items-center justify-between gap-4 type-body-secondary">
+                    <span className="text-ink-muted shrink-0">Rejected units</span>
+                    <span
+                      className={`text-right font-semibold tabular-nums ${
+                        rejectedQty > 0 ? "text-destructive" : "text-ink"
+                      }`}
+                    >
+                      {rejectedQty.toLocaleString()} units
+                    </span>
+                  </div>
+                  {acceptedQty > 0 && (
+                    <div className="py-2.5 flex items-center justify-between gap-4 type-body-secondary">
+                      <span className="text-ink-muted shrink-0">Acceptance reason</span>
+                      <span className="text-right text-ink">{acceptedReason}</span>
+                    </div>
+                  )}
+                  {rejectedQty > 0 && (
+                    <div className="py-2.5 flex items-center justify-between gap-4 type-body-secondary">
+                      <span className="text-ink-muted shrink-0">Rejection reason</span>
+                      <span className="text-right text-ink">{rejectedReason}</span>
+                    </div>
+                  )}
+                </div>
 
-              {/* Subtitle */}
-              <p className="type-caption font-semibold text-text-muted mb-3">
-                Finished Goods Lot: {(selectedBatch.fgLotCode || "").replace(/^FG-/i, "") || selectedBatch.batchNumber}
-              </p>
+                <div className="rounded-inner border border-notice-warning-border bg-notice-warning-bg px-3.5 py-2.5 flex items-start gap-2.5 type-body-secondary text-notice-warning-text">
+                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-warning" />
+                  <span>
+                    You are approving{" "}
+                    <strong className="font-semibold">
+                      {acceptedQty.toLocaleString()} units
+                    </strong>{" "}
+                    for stock-in
+                    {rejectedQty > 0
+                      ? ` and logging ${rejectedQty.toLocaleString()} rejected units to Loss & Disposal`
+                      : ""}
+                    .
+                  </span>
+                </div>
+              </div>
 
-              {/* Message */}
-              <p className="type-body text-text-muted mb-6 leading-relaxed">
-                You are approving <strong className="text-text-primary font-semibold">{acceptedQty} units</strong> to proceed to stock-in
-                {rejectedQty > 0 ? ` and logging ${rejectedQty} units to Loss & Disposal` : ""}. This action is permanent.
-              </p>
-
-              {/* Buttons matching standard confirm format */}
-              <div className="flex justify-center gap-3 w-full">
-                <button
-                  type="button"
-                  onClick={() => setConfirmModal(false)}
-                  disabled={submitting}
-                  className="flex-1 px-5 py-2.5 type-button font-semibold text-text-primary border border-divider bg-surface hover:bg-surface-hover rounded-control transition-colors disabled:opacity-50 cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  onClick={handleSubmitQa}
-                  disabled={submitting}
-                  className="flex-1 px-5 py-2.5 type-button font-semibold text-primary-foreground bg-primary hover:bg-primary-hover rounded-control transition-colors disabled:opacity-50 cursor-pointer shadow-sm"
-                >
-                  {submitting ? "Signing Off..." : "Sign Off & Complete"}
-                </button>
+              {/* Modal Footer */}
+              <div className="px-6 py-3.5 bg-page border-t border-divider flex items-center justify-between gap-3">
+                <span className="type-caption text-ink-muted">This action is permanent.</span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setConfirmModal(false)}
+                    disabled={submitting}
+                    className="h-9 px-3.5 rounded-control border border-border bg-surface hover:bg-subtle type-label-button text-ink transition-colors disabled:opacity-50 cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSubmitQa}
+                    disabled={submitting}
+                    className="h-9 px-4 rounded-control bg-primary hover:bg-primary-hover text-primary-foreground type-label-button transition-colors disabled:opacity-50 cursor-pointer"
+                  >
+                    {submitting ? "Signing off..." : "Sign off & complete"}
+                  </button>
+                </div>
               </div>
             </div>
-          </div>
-        </div>,
-        document.body
-      )}
+          </div>,
+          document.body
+        )}
     </div>
   );
 }

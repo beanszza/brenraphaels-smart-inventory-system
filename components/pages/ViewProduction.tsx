@@ -61,50 +61,56 @@ export default function ProductionPage({ area, activeTab, initialRows, initialIt
     navigate(`${PRODUCTION_AREAS.kitchen.basePath}?tab=tracking&batch=${batchId}`);
   };
 
+  const isKitchenArea = area === "kitchen";
+
   return (
     <div className="page-container px-4 sm:px-8 w-full min-h-full space-y-5 animate-page-in">
-      <PageHeader
-        title={title}
-        description={description}
-        actions={
-          isAdmin ? (
-            <Button
-              asChild
-              variant="outline"
-              size="sm"
-              className="flex items-center gap-1.5 rounded-control bg-surface border border-border px-3.5 py-2 type-label-button text-ink hover:bg-subtle transition-colors h-9 cursor-pointer shadow-none"
-            >
-              <Link href="/production-quality/logs">
-                <History className="w-4 h-4" /> Transaction History
-              </Link>
-            </Button>
-          ) : undefined
-        }
-      />
+      {!isKitchenArea && (
+        <>
+          <PageHeader
+            title={title}
+            description={description}
+            actions={
+              isAdmin ? (
+                <Button
+                  asChild
+                  variant="outline"
+                  size="sm"
+                  className="flex items-center gap-1.5 rounded-control bg-surface border border-border px-3.5 py-2 type-label-button text-ink hover:bg-subtle transition-colors h-9 cursor-pointer shadow-none"
+                >
+                  <Link href="/production-quality/logs">
+                    <History className="w-4 h-4" /> Transaction History
+                  </Link>
+                </Button>
+              ) : undefined
+            }
+          />
 
-      {/* Main Tab Bar matching Resources & Suppliers styling */}
-      <div className="border-b border-divider">
-        <div className="flex items-center gap-2 overflow-x-auto">
-          {allowedTabs.map((tab) => {
-            const isActive = activeTab === tab.key;
-            return (
-              <Link
-                key={tab.key}
-                href={`${basePath}?tab=${tab.key}`}
-                prefetch={true}
-                aria-current={isActive ? "page" : undefined}
-                className={`flex items-center gap-2 px-4 py-2.5 type-label-tab font-semibold border-b-2 transition-all cursor-pointer whitespace-nowrap outline-none ${
-                  isActive
-                    ? "border-primary text-primary -mb-px"
-                    : "border-transparent text-ink-muted hover:text-ink"
-                }`}
-              >
-                <span>{tab.label.toUpperCase()}</span>
-              </Link>
-            );
-          })}
-        </div>
-      </div>
+          {/* Main Tab Bar matching Resources & Suppliers styling */}
+          <div className="border-b border-divider">
+            <div className="flex items-center gap-2 overflow-x-auto">
+              {allowedTabs.map((tab) => {
+                const isActive = activeTab === tab.key;
+                return (
+                  <Link
+                    key={tab.key}
+                    href={`${basePath}?tab=${tab.key}`}
+                    prefetch={true}
+                    aria-current={isActive ? "page" : undefined}
+                    className={`flex items-center gap-2 px-4 py-2.5 type-label-tab font-semibold border-b-2 transition-all cursor-pointer whitespace-nowrap outline-none ${
+                      isActive
+                        ? "border-primary text-primary -mb-px"
+                        : "border-transparent text-ink-muted hover:text-ink"
+                    }`}
+                  >
+                    <span>{tab.label.toUpperCase()}</span>
+                  </Link>
+                );
+              })}
+            </div>
+          </div>
+        </>
+      )}
 
       <div className={`transition-opacity duration-150 ${pending ? "opacity-60 pointer-events-none" : "opacity-100"}`}>
       {activeTab === "requests" && (
