@@ -223,9 +223,9 @@ export default function ConfigurationTab({
   );
 
   return (
-    <div className="space-y-6 animate-page-in">
+    <div className="space-y-5 animate-page-in">
       {/* Top Header & Action Buttons */}
-      <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="type-page-title text-text-primary">
             Finished Products
@@ -258,64 +258,6 @@ export default function ConfigurationTab({
         </div>
       </div>
 
-      {/* Search & Filter Bar */}
-      <div className="mb-6 rounded-card border border-divider bg-surface p-3">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <SearchInput
-            containerClassName="flex-1"
-            placeholder="Search by product name, variant, packaging, or SKU..."
-            value={searchQuery}
-            onChange={(e) => {
-              setSearchQuery(e.target.value);
-              setCurrentPage(1);
-            }}
-          />
-
-          <div className="flex flex-wrap items-center gap-3 shrink-0">
-            {/* Product Filter */}
-            <Select
-              value={productFilter}
-              onValueChange={(val) => {
-                setProductFilter(val);
-                setCurrentPage(1);
-              }}
-            >
-              <SelectTrigger className="h-10 min-w-[180px] w-auto rounded-control border border-divider bg-surface px-3.5 type-body font-medium text-text-primary shadow-card focus:border-border-focus">
-                <SelectValue placeholder="All Products" />
-              </SelectTrigger>
-              <SelectContent className="min-w-[180px] bg-surface border-divider type-caption">
-                <SelectItem value="All">All Products</SelectItem>
-                {distinctProductNames.map((prodName) => (
-                  <SelectItem key={prodName} value={prodName}>
-                    {prodName}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-
-            {/* Packaging Type Filter */}
-            <Select
-              value={packagingFilter}
-              onValueChange={(val) => {
-                setPackagingFilter(val);
-                setCurrentPage(1);
-              }}
-            >
-              <SelectTrigger className="h-10 min-w-[165px] w-auto rounded-control border border-divider bg-surface px-3.5 type-body font-medium text-text-primary shadow-card focus:border-border-focus">
-                <SelectValue placeholder="All Packaging" />
-              </SelectTrigger>
-              <SelectContent className="min-w-[165px] bg-surface border-divider type-caption">
-                {PACKAGING_FILTERS.map((pkg) => (
-                  <SelectItem key={pkg} value={pkg}>
-                    {pkg === "All" ? "All Packaging" : pkg}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-        </div>
-      </div>
-
       {/* Status Tabs */}
       <ResourceStatusTabs
         value={statusFilter}
@@ -325,6 +267,84 @@ export default function ConfigurationTab({
           setCurrentPage(1);
         }}
       />
+
+      {/* Standalone Filters & Search Row */}
+      <div className="flex flex-wrap items-center gap-2">
+        {/* Product Filter */}
+        <Select
+          value={productFilter}
+          onValueChange={(val) => {
+            setProductFilter(val);
+            setCurrentPage(1);
+          }}
+        >
+          <SelectTrigger className="h-[38px] w-full sm:w-auto sm:min-w-[230px] rounded-control border border-input bg-surface px-3 type-body text-ink shadow-none focus:ring-1 focus:ring-ring">
+            <span className="truncate">
+              <span className="text-ink-muted font-normal mr-1.5">Product:</span>
+              <span className="font-medium text-ink">
+                <SelectValue placeholder="All Products" />
+              </span>
+            </span>
+          </SelectTrigger>
+          <SelectContent
+            position="popper"
+            side="bottom"
+            align="start"
+            sideOffset={4}
+            avoidCollisions={false}
+            className="min-w-[230px] max-h-72"
+          >
+            <SelectItem value="All">All Products</SelectItem>
+            {distinctProductNames.map((prodName) => (
+              <SelectItem key={prodName} value={prodName}>
+                {prodName}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+
+        {/* Packaging Type Filter */}
+        <Select
+          value={packagingFilter}
+          onValueChange={(val) => {
+            setPackagingFilter(val);
+            setCurrentPage(1);
+          }}
+        >
+          <SelectTrigger className="h-[38px] w-full sm:w-auto sm:min-w-[210px] rounded-control border border-input bg-surface px-3 type-body text-ink shadow-none focus:ring-1 focus:ring-ring">
+            <span className="truncate">
+              <span className="text-ink-muted font-normal mr-1.5">Packaging:</span>
+              <span className="font-medium text-ink">
+                <SelectValue placeholder="All Packaging" />
+              </span>
+            </span>
+          </SelectTrigger>
+          <SelectContent
+            position="popper"
+            side="bottom"
+            align="start"
+            sideOffset={4}
+            avoidCollisions={false}
+            className="min-w-[210px] max-h-72"
+          >
+            {PACKAGING_FILTERS.map((pkg) => (
+              <SelectItem key={pkg} value={pkg}>
+                {pkg === "All" ? "All Packaging" : pkg}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+
+        <SearchInput
+          containerClassName="flex-none w-full sm:w-[300px] h-[38px]"
+          placeholder="Search by product name, variant, packaging, or SKU..."
+          value={searchQuery}
+          onChange={(e) => {
+            setSearchQuery(e.target.value);
+            setCurrentPage(1);
+          }}
+        />
+      </div>
 
       {/* Products & Variants Table */}
       <div className="rounded-card border border-border bg-surface p-5">
