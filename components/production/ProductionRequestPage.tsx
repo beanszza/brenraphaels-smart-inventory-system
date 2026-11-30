@@ -18,6 +18,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import ActionConfirmModal from "@/components/shared/ActionConfirmModal";
 import { ProductionActionModal, ProductionActionType } from "./ProductionActionModal";
+import BatchLifecycleSummaryModal from "./BatchLifecycleSummaryModal";
 import PrSummaryModal from "./PrSummaryModal";
 import {
   HOURS_12,
@@ -37,6 +38,7 @@ import {
   CheckCircle2,
   ChevronLeft,
   Clock,
+  FileText,
   XCircle,
 } from "lucide-react";
 
@@ -197,6 +199,8 @@ export default function ProductionRequestPage({
   const [confirmSubmitOpen, setConfirmSubmitOpen] = useState<boolean>(false);
   const [confirmCreatePrOpen, setConfirmCreatePrOpen] = useState<boolean>(false);
   const [prSummaryData, setPrSummaryData] = useState<any | null>(null);
+  const [summaryBatchId, setSummaryBatchId] = useState<number | null>(null);
+  const linkedBatch = initialRequest?.batches?.[0] ?? null;
 
   // Data fetching state
   const [products, setProducts] = useState<ProductOption[]>(cachedProducts ?? []);
@@ -643,27 +647,31 @@ export default function ProductionRequestPage({
     ? `${formatDisplayDate(requiredDate)} · ${formatTimeTo12Hour(requiredTime)}`
     : "—";
 
+  const hasPrimaryWorkflowAction =
+    (isAdmin && initialRequest?.status === "Pending Approval") ||
+    initialRequest?.status === "Approved";
+
   return (
-    <div className="page-container px-4 sm:px-8 w-full min-h-full space-y-4 animate-page-in text-ink">
+    <div className="page-container px-4 sm:px-8 w-full min-h-full space-y-6 pb-12 animate-page-in text-ink">
       {/* Page Header: Back Breadcrumb + Title + Top-Right Action Buttons */}
-      <div className="space-y-1.5">
+      <div className="space-y-2">
         <Link
           href="/production-operations?tab=requests"
           className="inline-flex items-center gap-1 type-breadcrumb text-ink-muted hover:text-ink transition-colors"
         >
           <ChevronLeft className="w-4 h-4" />
-          <span>Production Requests</span>
+          <span>Production requests</span>
         </Link>
 
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="space-y-1">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <h1 className="type-page-title text-ink">
+            <div className="flex flex-wrap items-center gap-3">
+              <h1 className="type-page-title text-ink tabular-nums">
                 {isViewMode ? initialRequest?.reqNumber : "New Production Request"}
               </h1>
               {isViewMode && initialRequest && <StatusBadge status={initialRequest.status} />}
             </div>
-            <p className="type-body-secondary text-ink-muted">
+            <p className="type-body text-ink-muted">
               {isViewMode && initialRequest
                 ? `${initialRequest.productName} · ${initialRequest.variant || "Standard"} · Required ${formatDisplayDate(initialRequest.requiredDate)} at ${formatTimeTo12Hour(initialRequest.requiredTime)}`
                 : "Configure product output, schedule, and review automated FEFO lot reservations before submitting for approval."}
@@ -671,7 +679,7 @@ export default function ProductionRequestPage({
           </div>
 
           {/* Top-Right Action Buttons */}
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             {!isViewMode ? (
               <>
                 <Button
@@ -679,7 +687,7 @@ export default function ProductionRequestPage({
                   variant="outline"
                   onClick={() => router.push("/production-operations?tab=requests")}
                   disabled={submitting}
-                  className="rounded-control border border-border bg-surface px-4 py-2 type-label-button text-ink hover:bg-subtle transition-colors h-10 cursor-pointer shadow-none"
+                  className="rounded-control border border-border bg-surface px-4 h-9 type-label-button text-ink hover:bg-subtle transition-colors cursor-pointer shadow-none"
                 >
                   Cancel
                 </Button>
@@ -695,7 +703,7 @@ export default function ProductionRequestPage({
                     !requiredDate ||
                     Boolean(timeError)
                   }
-                  className="rounded-control bg-primary text-primary-foreground px-4 py-2 type-label-button hover:bg-primary-hover transition-colors shadow-none disabled:opacity-50 disabled:cursor-not-allowed h-10 cursor-pointer"
+                  className="rounded-control bg-primary text-on-brand px-4 h-9 type-label-button hover:bg-primary-hover transition-colors shadow-none disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                 >
                   {submitting
                     ? "Processing..."
@@ -713,7 +721,7 @@ export default function ProductionRequestPage({
                       variant="outline"
                       onClick={() => setActionModal({ open: true, type: "reject" })}
                       disabled={submitting}
-                      className="rounded-control border border-border bg-surface px-4 py-2 type-label-button text-status-red-fg hover:bg-subtle transition-colors h-10 cursor-pointer shadow-none"
+                      className="rounded-control border border-border bg-surface px-4 h-9 type-label-button text-destructive hover:bg-notice-danger-bg transition-colors cursor-pointer shadow-none"
                     >
                       Reject Request
                     </Button>
@@ -721,7 +729,7 @@ export default function ProductionRequestPage({
                       type="button"
                       onClick={() => setActionModal({ open: true, type: "approve" })}
                       disabled={submitting}
-                      className="rounded-control bg-primary text-primary-foreground px-4 py-2 type-label-button hover:bg-primary-hover transition-colors shadow-none h-10 cursor-pointer"
+                      className="rounded-control bg-primary text-on-brand px-4 h-9 type-label-button hover:bg-primary-hover transition-colors shadow-none cursor-pointer"
                     >
                       Approve Request
                     </Button>
@@ -734,9 +742,22 @@ export default function ProductionRequestPage({
                     variant="outline"
                     onClick={() => setConfirmCreatePrOpen(true)}
                     disabled={submitting}
-                    className="rounded-control border border-border bg-surface px-4 py-2 type-label-button text-ink hover:bg-subtle transition-colors h-10 cursor-pointer shadow-none"
+                    className="rounded-control border border-border bg-surface px-4 h-9 type-label-button-sm text-ink hover:bg-subtle transition-colors cursor-pointer shadow-none"
                   >
                     Create Purchase Requisition
+                  </Button>
+                )}
+
+                {linkedBatch?.batchId && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setSummaryBatchId(linkedBatch.batchId)}
+                    disabled={submitting}
+                    className="rounded-control border border-border bg-surface px-4 h-9 type-label-button-sm text-ink hover:bg-subtle shadow-none cursor-pointer inline-flex items-center gap-1.5"
+                  >
+                    <FileText className="w-4 h-4 text-primary" />
+                    <span>Batch Summary &amp; PDF</span>
                   </Button>
                 )}
 
@@ -745,12 +766,22 @@ export default function ProductionRequestPage({
                     type="button"
                     onClick={handleProceedToIssuance}
                     disabled={submitting}
-                    className="rounded-control bg-primary text-primary-foreground px-4 py-2 type-label-button hover:bg-primary-hover transition-colors shadow-none h-10 cursor-pointer"
+                    className="rounded-control bg-primary text-on-brand px-4 h-9 type-label-button hover:bg-primary-hover transition-colors shadow-none cursor-pointer"
                   >
                     {submitting ? "Opening..." : "Proceed to Material Issuance"}
                   </Button>
                 )}
 
+                {!hasPrimaryWorkflowAction && (
+                  <Button
+                    type="button"
+                    onClick={() => router.push("/production-operations?tab=requests")}
+                    disabled={submitting}
+                    className="rounded-control bg-primary text-on-brand px-5 h-9 type-label-button hover:bg-primary-hover shadow-none cursor-pointer"
+                  >
+                    Close
+                  </Button>
+                )}
               </>
             )}
           </div>
@@ -848,12 +879,12 @@ export default function ProductionRequestPage({
         </div>
       )}
 
-      {/* Top 2-Column Section: Request Details (Main) + Request Summary (360px Rail) */}
-      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_360px] gap-4 items-stretch">
-        {/* Card 1: Request Details (2-Column Form / Read-Only Details) */}
-        <section className="rounded-card border border-border bg-surface px-5 py-[18px] flex flex-col gap-3.5">
+      {/* Top 2-Column Section: Request Details (Main) + Request Summary (Sticky Right Rail) */}
+      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_300px] 2xl:grid-cols-[minmax(0,1fr)_360px] gap-6 items-start">
+        {/* Card 1: Request Details (2-Column Read-Only Textboxes / Form matching GRN Details) */}
+        <section className="rounded-card border border-border bg-surface p-6 space-y-5">
           <div>
-            <h2 className="type-card-title text-ink">Request Details</h2>
+            <h2 className="type-subsection text-ink">Request details</h2>
             {!isViewMode && (
               <p className="mt-0.5 type-caption text-ink-muted">
                 Select the finished product, variant, recipe, and required production schedule.
@@ -861,14 +892,14 @@ export default function ProductionRequestPage({
             )}
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3.5 gap-y-3.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-4 items-end">
             {/* 0. Production Request No. (Auto-generated on submit by server) */}
-            <div className="space-y-1.5">
-              <label className={`block ${isViewMode ? "type-caption font-medium text-ink-muted" : "type-label-field text-ink"}`}>
+            <div>
+              <label className="mb-1.5 block type-label-field text-ink-strong whitespace-nowrap">
                 Production Request No.
               </label>
               {isViewMode ? (
-                <div className="type-body font-semibold text-ink tabular-nums">
+                <div className="flex items-center h-10 px-3.5 rounded-control border border-input bg-page type-body-secondary text-ink-secondary select-all tabular-nums">
                   {initialRequest?.reqNumber || "—"}
                 </div>
               ) : (
@@ -883,13 +914,28 @@ export default function ProductionRequestPage({
               )}
             </div>
 
+            {/* Linked Batch No. (Shown in view mode when batch exists) */}
+            {isViewMode && linkedBatch?.batchNumber && (
+              <div>
+                <label className="mb-1.5 block type-label-field text-ink-strong whitespace-nowrap">
+                  Batch No.
+                </label>
+                <div className="flex items-center h-10 px-3.5 rounded-control border border-input bg-page type-body-secondary text-ink-secondary select-all tabular-nums">
+                  {linkedBatch.batchNumber}
+                </div>
+              </div>
+            )}
+
             {/* 1. Finished Product */}
-            <div className="space-y-1.5">
-              <label className={`block ${isViewMode ? "type-caption font-medium text-ink-muted" : "type-label-field text-ink"}`}>
+            <div>
+              <label className="mb-1.5 block type-label-field text-ink-strong whitespace-nowrap">
                 Finished Product
               </label>
               {isViewMode ? (
-                <div className="type-body font-medium text-ink">
+                <div
+                  className="flex items-center h-10 px-3.5 rounded-control border border-input bg-page type-body-secondary text-ink-secondary truncate"
+                  title={initialRequest?.productName || undefined}
+                >
                   {initialRequest?.productName || "—"}
                 </div>
               ) : (
@@ -909,12 +955,15 @@ export default function ProductionRequestPage({
             </div>
 
             {/* 2. Variant */}
-            <div className="space-y-1.5">
-              <label className={`block ${isViewMode ? "type-caption font-medium text-ink-muted" : "type-label-field text-ink"}`}>
+            <div>
+              <label className="mb-1.5 block type-label-field text-ink-strong whitespace-nowrap">
                 Variant
               </label>
               {isViewMode ? (
-                <div className="type-body font-medium text-ink">
+                <div
+                  className="flex items-center h-10 px-3.5 rounded-control border border-input bg-page type-body-secondary text-ink-secondary truncate"
+                  title={initialRequest?.variant || "Standard"}
+                >
                   {initialRequest?.variant || "Standard"}
                 </div>
               ) : (
@@ -946,12 +995,15 @@ export default function ProductionRequestPage({
             </div>
 
             {/* 3. Recipe / BOM */}
-            <div className="space-y-1.5">
-              <label className={`block ${isViewMode ? "type-caption font-medium text-ink-muted" : "type-label-field text-ink"}`}>
+            <div>
+              <label className="mb-1.5 block type-label-field text-ink-strong whitespace-nowrap">
                 Recipe / BOM
               </label>
               {isViewMode ? (
-                <div className="type-body font-medium text-ink">
+                <div
+                  className="flex items-center h-10 px-3.5 rounded-control border border-input bg-page type-body-secondary text-ink-secondary truncate"
+                  title={initialRequest?.recipeName || undefined}
+                >
                   {initialRequest?.recipeName || "—"}
                 </div>
               ) : (
@@ -999,12 +1051,12 @@ export default function ProductionRequestPage({
             </div>
 
             {/* 4. Target Output Quantity */}
-            <div className="space-y-1.5">
-              <label className={`block ${isViewMode ? "type-caption font-medium text-ink-muted" : "type-label-field text-ink"}`}>
+            <div>
+              <label className="mb-1.5 block type-label-field text-ink-strong whitespace-nowrap">
                 Target Output Quantity
               </label>
               {isViewMode ? (
-                <div className="type-body font-medium text-ink tabular-nums">
+                <div className="flex items-center h-10 px-3.5 rounded-control border border-input bg-page type-body-secondary text-ink-secondary tabular-nums">
                   {initialRequest?.quantity} {initialRequest?.yieldUom}
                 </div>
               ) : (
@@ -1025,12 +1077,12 @@ export default function ProductionRequestPage({
             </div>
 
             {/* 5. Priority Level */}
-            <div className="space-y-1.5">
-              <label className={`block ${isViewMode ? "type-caption font-medium text-ink-muted" : "type-label-field text-ink"}`}>
+            <div>
+              <label className="mb-1.5 block type-label-field text-ink-strong whitespace-nowrap">
                 Priority Level
               </label>
               {isViewMode ? (
-                <div>
+                <div className="flex items-center h-10 px-3.5 rounded-control border border-input bg-page">
                   <PriorityPill priority={priority} />
                 </div>
               ) : (
@@ -1048,12 +1100,12 @@ export default function ProductionRequestPage({
             </div>
 
             {/* 6. Required Date */}
-            <div className="space-y-1.5">
-              <label className={`block ${isViewMode ? "type-caption font-medium text-ink-muted" : "type-label-field text-ink"}`}>
+            <div>
+              <label className="mb-1.5 block type-label-field text-ink-strong whitespace-nowrap">
                 Required Date
               </label>
               {isViewMode ? (
-                <div className="type-body font-medium text-ink">
+                <div className="flex items-center h-10 px-3.5 rounded-control border border-input bg-page type-body-secondary text-ink-secondary">
                   {formatDisplayDate(initialRequest?.requiredDate)}
                 </div>
               ) : (
@@ -1072,12 +1124,12 @@ export default function ProductionRequestPage({
             </div>
 
             {/* 7. Required Time (Clean single bordered control matching Required Date) */}
-            <div className="space-y-1.5">
-              <label className={`block ${isViewMode ? "type-caption font-medium text-ink-muted" : "type-label-field text-ink"}`}>
+            <div>
+              <label className="mb-1.5 block type-label-field text-ink-strong whitespace-nowrap">
                 Required Time
               </label>
               {isViewMode ? (
-                <div className="type-body font-medium text-ink">
+                <div className="flex items-center h-10 px-3.5 rounded-control border border-input bg-page type-body-secondary text-ink-secondary tabular-nums">
                   {formatTimeTo12Hour(initialRequest?.requiredTime || requiredTime)}
                 </div>
               ) : (
@@ -1209,12 +1261,12 @@ export default function ProductionRequestPage({
             </div>
 
             {/* 8. Reason / Batch Purpose (Full width below Required Date & Time) */}
-            <div className="sm:col-span-2 space-y-1.5">
-              <label className={`block ${isViewMode ? "type-caption font-medium text-ink-muted" : "type-label-field text-ink"}`}>
+            <div className="sm:col-span-2">
+              <label className="mb-1.5 block type-label-field text-ink-strong whitespace-nowrap">
                 Reason / Batch Purpose
               </label>
               {isViewMode ? (
-                <div className="type-body font-medium text-ink">
+                <div className="w-full rounded-control border border-input bg-page px-3.5 py-2.5 type-body-secondary text-ink leading-relaxed whitespace-pre-wrap">
                   {initialRequest?.reason || "Regular Stock Replenishment"}
                 </div>
               ) : (
@@ -1235,9 +1287,9 @@ export default function ProductionRequestPage({
 
             {/* Conditional Specify Other Reason (full width below Row 4) */}
             {!isViewMode && selectedReasonOption === "Other" && (
-              <div className="sm:col-span-2 space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <label className="type-label-field text-ink">Specify Other Reason</label>
+              <div className="sm:col-span-2">
+                <div className="mb-1.5 flex items-center justify-between">
+                  <label className="type-label-field text-ink-strong">Specify Other Reason</label>
                   <span
                     className={`type-caption tabular-nums ${customReason.length >= CUSTOM_REASON_MAX
                         ? "font-medium text-status-amber-fg"
@@ -1260,36 +1312,38 @@ export default function ProductionRequestPage({
           </div>
         </section>
 
-        {/* Card 2: Request Summary Rail (360px, read-only derived summary) */}
-        <aside className="rounded-card border border-border bg-surface px-5 py-[18px] flex flex-col gap-3.5">
-          <h2 className="type-card-title text-ink">Request Summary</h2>
+        {/* Card 2: Request Summary Rail (Sticky Right Column matching GRN Receipt summary) */}
+        <aside className="rounded-card border border-border bg-surface p-6 space-y-4 xl:sticky xl:top-5">
+          <h2 className="type-subsection text-ink">Request summary</h2>
 
           <div className="space-y-3">
             {isViewMode && initialRequest ? (
               <>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="type-body-secondary text-ink-muted">Request Number</span>
-                  <span className="type-body-secondary font-semibold text-ink tabular-nums">
+                <div className="flex items-center justify-between gap-3 type-body-secondary">
+                  <span className="text-ink-muted">Request No.</span>
+                  <span className="font-medium text-ink tabular-nums">
                     {initialRequest.reqNumber}
                   </span>
                 </div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="type-body-secondary text-ink-muted">Status</span>
-                  <StatusBadge status={initialRequest.status} />
+                {linkedBatch?.batchNumber && (
+                  <div className="flex items-center justify-between gap-3 type-body-secondary">
+                    <span className="text-ink-muted">Batch No.</span>
+                    <span className="font-medium text-ink tabular-nums">
+                      {linkedBatch.batchNumber}
+                    </span>
+                  </div>
+                )}
+                <div className="flex items-center justify-between gap-3 type-body-secondary">
+                  <span className="text-ink-muted">Status</span>
+                  <span className="font-medium text-ink">{initialRequest.status}</span>
                 </div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="type-body-secondary text-ink-muted">Target Output</span>
-                  <span className="type-body-secondary font-semibold text-ink tabular-nums">
-                    {initialRequest.quantity} {initialRequest.yieldUom}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="type-body-secondary text-ink-muted">Priority</span>
+                <div className="flex items-center justify-between gap-3 type-body-secondary">
+                  <span className="text-ink-muted">Priority</span>
                   <PriorityPill priority={priority} />
                 </div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="type-body-secondary text-ink-muted">Lot Reservation</span>
-                  <span className="type-body-secondary font-medium text-ink">
+                <div className="flex items-center justify-between gap-3 type-body-secondary">
+                  <span className="text-ink-muted">Lot Reservation</span>
+                  <span className="font-medium text-ink">
                     {initialRequest.status === "Rejected"
                       ? "Released to Stock"
                       : initialRequest.status === "Approved"
@@ -1299,25 +1353,22 @@ export default function ProductionRequestPage({
                           : "Processed"}
                   </span>
                 </div>
-
-                <div className="h-px bg-divider my-1" />
-
-                <div className="flex items-center justify-between gap-2">
-                  <span className="type-body-secondary text-ink-muted">Requested By</span>
-                  <span className="type-body-secondary font-medium text-ink truncate">
+                <div className="flex items-center justify-between gap-3 type-body-secondary">
+                  <span className="text-ink-muted">Requested By</span>
+                  <span className="font-medium text-ink truncate max-w-[170px]">
                     {resolveStaffName(initialRequest.requestedBy) || "—"}
                   </span>
                 </div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="type-body-secondary text-ink-muted">Submitted On</span>
-                  <span className="type-body-secondary font-medium text-ink">
+                <div className="flex items-center justify-between gap-3 type-body-secondary">
+                  <span className="text-ink-muted">Submitted On</span>
+                  <span className="font-medium text-ink">
                     {formatDisplayDate(initialRequest.createdAt)}
                   </span>
                 </div>
                 {initialRequest.approvedBy && (
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="type-body-secondary text-ink-muted">Approved By</span>
-                    <span className="type-body-secondary font-medium text-ink truncate">
+                  <div className="flex items-center justify-between gap-3 type-body-secondary">
+                    <span className="text-ink-muted">Approved By</span>
+                    <span className="font-medium text-ink truncate max-w-[170px]">
                       {resolveStaffName(initialRequest.approvedBy)}
                     </span>
                   </div>
@@ -1325,51 +1376,43 @@ export default function ProductionRequestPage({
               </>
             ) : (
               <>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="type-body-secondary text-ink-muted">Request Number</span>
-                  <span className="type-body-secondary font-medium text-ink-muted">
+                <div className="flex items-center justify-between gap-3 type-body-secondary">
+                  <span className="text-ink-muted">Request No.</span>
+                  <span className="font-medium text-ink-muted">
                     Assigned on save
                   </span>
                 </div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="type-body-secondary text-ink-muted">Finished Product</span>
-                  <span className="type-body-secondary font-medium text-ink truncate max-w-[190px]">
+                <div className="flex items-start justify-between gap-3 type-body-secondary">
+                  <span className="text-ink-muted shrink-0">Finished Product</span>
+                  <span className="font-medium text-ink text-right break-words">
                     {selectedProductName || "Not selected"}
                   </span>
                 </div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="type-body-secondary text-ink-muted">Variant</span>
-                  <span className="type-body-secondary font-medium text-ink truncate max-w-[190px]">
+                <div className="flex items-center justify-between gap-3 type-body-secondary">
+                  <span className="text-ink-muted">Variant</span>
+                  <span className="font-medium text-ink truncate max-w-[170px]">
                     {selectedVariant || "Not selected"}
                   </span>
                 </div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="type-body-secondary text-ink-muted">Recipe / BOM</span>
-                  <span className="type-body-secondary font-medium text-ink truncate max-w-[190px]">
+                <div className="flex items-center justify-between gap-3 type-body-secondary">
+                  <span className="text-ink-muted">Recipe / BOM</span>
+                  <span className="font-medium text-ink truncate max-w-[170px]">
                     {selectedRecipeObj?.recipeName || "Not selected"}
                   </span>
                 </div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="type-body-secondary text-ink-muted">Target Output</span>
-                  <span className="type-body-secondary font-semibold text-ink tabular-nums">
-                    {recipeId && quantity > 0 ? `${quantity} ${yieldUomDisplay}` : "—"}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="type-body-secondary text-ink-muted">Priority Level</span>
+                <div className="flex items-center justify-between gap-3 type-body-secondary">
+                  <span className="text-ink-muted">Priority Level</span>
                   <PriorityPill priority={priority} />
                 </div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="type-body-secondary text-ink-muted">Required Schedule</span>
-                  <span className="type-body-secondary font-medium text-ink tabular-nums">
+                <div className="flex items-center justify-between gap-3 type-body-secondary">
+                  <span className="text-ink-muted">Required Schedule</span>
+                  <span className="font-medium text-ink tabular-nums text-right">
                     {formattedSchedule}
                   </span>
                 </div>
 
-                <div className="h-px bg-divider my-1" />
-
-                <div className="flex items-center justify-between gap-2">
-                  <span className="type-body-secondary text-ink-muted">Material Readiness</span>
+                <div className="flex items-center justify-between gap-3 type-body-secondary">
+                  <span className="text-ink-muted">Material Readiness</span>
                   {!recipeId ? (
                     <span className="type-caption text-ink-muted">Select recipe</span>
                   ) : loadingSuggestions ? (
@@ -1393,15 +1436,26 @@ export default function ProductionRequestPage({
               </>
             )}
           </div>
+
+          <div className="border-t border-divider pt-3.5 flex items-center justify-between gap-3">
+            <span className="type-subsection text-ink">Target output</span>
+            <span className="type-card-title text-primary tabular-nums">
+              {isViewMode && initialRequest
+                ? `${Number(initialRequest.quantity || 0).toLocaleString()} ${initialRequest.yieldUom}`
+                : recipeId && quantity > 0
+                  ? `${quantity.toLocaleString()} ${yieldUomDisplay}`
+                  : "—"}
+            </span>
+          </div>
         </aside>
       </div>
 
-      {/* Full-Width Card 3: Bill of Materials & Lots */}
-      <section className="rounded-card border border-border bg-surface px-5 py-[18px] space-y-3.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+      {/* Full-Width Card 3: Bill of Materials & Lots (Clean open table matching GRN Received line items) */}
+      <section className="rounded-card border border-border bg-surface p-6 space-y-5">
+        <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
-            <h2 className="type-card-title text-ink">
-              {isViewMode ? "Bill of Materials & Reserved Lots" : "Bill of Materials & Suggested Lots"}
+            <h2 className="type-subsection text-ink">
+              {isViewMode ? "Bill of materials & reserved lots" : "Bill of materials & suggested lots"}
             </h2>
             <p className="mt-0.5 type-caption text-ink-muted">
               {isViewMode
@@ -1416,154 +1470,152 @@ export default function ProductionRequestPage({
               </span>
             )}
             {ingredientCount > 0 && (
-              <span className="inline-flex h-[22px] items-center rounded-pill px-2.5 type-badge bg-status-gray-bg text-status-gray-fg tabular-nums">
-                {ingredientCount} {ingredientCount === 1 ? "Ingredient" : "Ingredients"}
+              <span className="type-caption font-medium text-ink-muted tabular-nums">
+                {ingredientCount} {ingredientCount === 1 ? "ingredient" : "ingredients"} listed
               </span>
             )}
           </div>
         </div>
 
-        <div className="rounded-inner border border-border bg-surface overflow-hidden">
-          <div className="overflow-x-auto custom-scrollbar">
-            <table className="w-full min-w-[780px] text-left border-collapse">
-              <thead className="bg-page border-b border-divider">
-                <tr className="whitespace-nowrap">
-                  <th className="py-2.5 px-3 type-table-header text-ink-muted text-left">Supply No.</th>
-                  <th className="py-2.5 px-3 type-table-header text-ink-muted text-left">Ingredient Name</th>
-                  <th className="py-2.5 px-3 type-table-header text-ink-muted text-left">Unit</th>
-                  <th className="py-2.5 px-3 type-table-header text-ink-muted text-right">Required Qty</th>
-                  <th className="py-2.5 px-3 type-table-header text-ink-muted text-right">Available</th>
-                  <th className="py-2.5 px-3 type-table-header text-ink-muted text-left">
-                    {isViewMode
-                      ? initialRequest?.status === "Rejected"
-                        ? "Released Lots"
-                        : initialRequest?.status === "Approved"
-                          ? "Confirmed Lots"
-                          : "Reserved Lots"
-                      : "Suggested Lots"}
-                  </th>
-                  {hasExpiryColumn && (
-                    <th className="py-2.5 px-3 type-table-header text-ink-muted text-left">Expiry Date</th>
-                  )}
-                  <th className="py-2.5 px-3 type-table-header text-ink-muted text-center">Stock Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-divider">
-                {(isViewMode || (productId && recipeId)) &&
-                  lotSuggestions?.ingredients?.map((item) => {
-                    const isRejected = initialRequest?.status === "Rejected";
-                    const isApproved = initialRequest?.status === "Approved";
-                    const isPending = initialRequest?.status === "Pending Approval";
+        <div className="overflow-x-auto custom-scrollbar">
+          <table className="w-full min-w-[780px] type-table-cell text-left border-collapse">
+            <thead>
+              <tr className="border-b border-divider">
+                <th className="pb-2.5 pt-1 pr-3 type-table-header text-ink-muted font-medium whitespace-nowrap">Supply No.</th>
+                <th className="pb-2.5 pt-1 px-3 type-table-header text-ink-muted font-medium whitespace-nowrap">Ingredient</th>
+                <th className="pb-2.5 pt-1 px-3 type-table-header text-ink-muted font-medium whitespace-nowrap">Unit</th>
+                <th className="pb-2.5 pt-1 px-3 type-table-header text-ink-muted font-medium text-right whitespace-nowrap">Required Qty</th>
+                <th className="pb-2.5 pt-1 px-3 type-table-header text-ink-muted font-medium text-right whitespace-nowrap">Available</th>
+                <th className="pb-2.5 pt-1 px-3 type-table-header text-ink-muted font-medium whitespace-nowrap">
+                  {isViewMode
+                    ? initialRequest?.status === "Rejected"
+                      ? "Released Lots"
+                      : initialRequest?.status === "Approved"
+                        ? "Confirmed Lots"
+                        : "Reserved Lots"
+                    : "Suggested Lots"}
+                </th>
+                {hasExpiryColumn && (
+                  <th className="pb-2.5 pt-1 px-3 type-table-header text-ink-muted font-medium whitespace-nowrap">Expiry Date</th>
+                )}
+                <th className="pb-2.5 pt-1 pl-3 type-table-header text-ink-muted font-medium text-center whitespace-nowrap">Stock Status</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-divider">
+              {(isViewMode || (productId && recipeId)) &&
+                lotSuggestions?.ingredients?.map((item) => {
+                  const isRejected = initialRequest?.status === "Rejected";
+                  const isApproved = initialRequest?.status === "Approved";
+                  const isPending = initialRequest?.status === "Pending Approval";
 
-                    const activeLots = (item.lots || []).filter((l: any) => Number(l.suggestedQuantity) > 0);
-                    const releasedLots = (item.lots || []).filter((l: any) => l.isReleased);
-                    const hasShortfall = item.hasShortfall || item.totalAvailable < item.requiredQuantity;
+                  const activeLots = (item.lots || []).filter((l: any) => Number(l.suggestedQuantity) > 0);
+                  const releasedLots = (item.lots || []).filter((l: any) => l.isReleased);
+                  const hasShortfall = item.hasShortfall || item.totalAvailable < item.requiredQuantity;
 
-                    return (
-                      <tr key={item.ingredientId} className="hover:bg-page/60 transition-colors">
-                        <td className="py-3 px-3 type-table-cell font-semibold text-ink whitespace-nowrap tabular-nums">
-                          {item.itemCode || "—"}
-                        </td>
-                        <td className="py-3 px-3 type-table-cell font-semibold text-ink">
-                          {item.itemName}
-                        </td>
-                        <td className="py-3 px-3 type-table-cell text-ink-muted whitespace-nowrap">
-                          {item.uomAbbr || "units"}
-                        </td>
-                        <td className="py-3 px-3 type-table-cell text-right font-semibold text-ink whitespace-nowrap tabular-nums">
-                          {item.requiredQuantity.toFixed(2)}
-                        </td>
-                        <td className="py-3 px-3 type-table-cell text-right font-semibold text-ink whitespace-nowrap tabular-nums">
-                          {item.totalAvailable.toFixed(2)}
-                        </td>
+                  return (
+                    <tr key={item.ingredientId} className="hover:bg-page transition-colors">
+                      <td className="py-3 pr-3 font-medium text-ink whitespace-nowrap tabular-nums">
+                        {item.itemCode || "—"}
+                      </td>
+                      <td className="py-3 px-3 font-medium text-ink leading-snug">
+                        {item.itemName}
+                      </td>
+                      <td className="py-3 px-3 text-ink-secondary whitespace-nowrap">
+                        {item.uomAbbr || "units"}
+                      </td>
+                      <td className="py-3 px-3 text-right font-semibold text-ink whitespace-nowrap tabular-nums">
+                        {item.requiredQuantity.toFixed(2)}
+                      </td>
+                      <td className="py-3 px-3 text-right text-ink-secondary whitespace-nowrap tabular-nums">
+                        {item.totalAvailable.toFixed(2)}
+                      </td>
 
-                        {/* Clean plain-text Lot Codes (no highlight pill, no duplicate required qty) */}
-                        <td className="py-3 px-3 type-table-cell whitespace-nowrap">
-                          {isRejected ? (
-                            releasedLots.length > 0 ? (
-                              <div className="space-y-1">
-                                {releasedLots.map((l: any) => (
-                                  <div
-                                    key={l.lotId}
-                                    className="type-table-cell font-medium text-ink-muted line-through tabular-nums"
-                                  >
-                                    {l.lotCode}
-                                  </div>
-                                ))}
-                              </div>
-                            ) : (
-                              <span className="type-table-cell text-ink-muted">None (Released)</span>
-                            )
-                          ) : activeLots.length > 0 ? (
+                      {/* Clean plain-text Lot Codes */}
+                      <td className="py-3 px-3 whitespace-nowrap">
+                        {isRejected ? (
+                          releasedLots.length > 0 ? (
                             <div className="space-y-1">
-                              {activeLots.map((l) => (
+                              {releasedLots.map((l: any) => (
                                 <div
                                   key={l.lotId}
-                                  className="type-table-cell font-medium text-ink tabular-nums"
+                                  className="font-medium text-ink-muted line-through tabular-nums"
                                 >
                                   {l.lotCode}
                                 </div>
                               ))}
                             </div>
                           ) : (
-                            <span className="type-table-cell text-ink-muted">None</span>
-                          )}
-                        </td>
-
-                        {hasExpiryColumn && (
-                          <td className="py-3 px-3 type-table-cell text-ink-muted whitespace-nowrap tabular-nums">
-                            {(isRejected && releasedLots.length > 0 ? releasedLots : activeLots).length > 0 ? (
-                              <div className="space-y-1">
-                                {(isRejected && releasedLots.length > 0 ? releasedLots : activeLots).map(
-                                  (l: any) => (
-                                    <div key={l.lotId}>
-                                      {l.expiryDate ? new Date(l.expiryDate).toLocaleDateString() : "No Expiry"}
-                                    </div>
-                                  )
-                                )}
+                            <span className="text-ink-muted">None (Released)</span>
+                          )
+                        ) : activeLots.length > 0 ? (
+                          <div className="space-y-1">
+                            {activeLots.map((l) => (
+                              <div
+                                key={l.lotId}
+                                className="font-medium text-ink tabular-nums"
+                              >
+                                {l.lotCode}
                               </div>
-                            ) : (
-                              <span>—</span>
-                            )}
-                          </td>
+                            ))}
+                          </div>
+                        ) : (
+                          <span className="text-ink-muted">None</span>
                         )}
+                      </td>
 
-                        <td className="py-3 px-3 text-center whitespace-nowrap">
-                          {isRejected ? (
-                            <StatusBadge status="Released">Released to Stock</StatusBadge>
-                          ) : isApproved ? (
-                            <StatusBadge status="Reserved">Reserved &amp; Confirmed</StatusBadge>
-                          ) : isPending ? (
-                            <StatusBadge status="Pending">Reserved (Pending)</StatusBadge>
-                          ) : hasShortfall ? (
-                            <StatusBadge status="Out of Stock">
-                              Shortfall: {item.shortfallQuantity.toFixed(2)} {item.uomAbbr}
-                            </StatusBadge>
+                      {hasExpiryColumn && (
+                        <td className="py-3 px-3 text-ink-secondary whitespace-nowrap tabular-nums">
+                          {(isRejected && releasedLots.length > 0 ? releasedLots : activeLots).length > 0 ? (
+                            <div className="space-y-1">
+                              {(isRejected && releasedLots.length > 0 ? releasedLots : activeLots).map(
+                                (l: any) => (
+                                  <div key={l.lotId}>
+                                    {l.expiryDate ? formatDisplayDate(l.expiryDate) : "No Expiry"}
+                                  </div>
+                                )
+                              )}
+                            </div>
                           ) : (
-                            <StatusBadge status="Available">Available</StatusBadge>
+                            <span>—</span>
                           )}
                         </td>
-                      </tr>
-                    );
-                  })}
+                      )}
 
-                {(!lotSuggestions ||
-                  lotSuggestions.ingredients.length === 0 ||
-                  (!isViewMode && (!productId || !recipeId))) && (
-                    <tr>
-                      <td
-                        colSpan={hasExpiryColumn ? 8 : 7}
-                        className="py-10 text-center type-body-secondary text-ink-muted"
-                      >
-                        {loadingSuggestions
-                          ? "Calculating available lots..."
-                          : "Select a product and recipe to preview bill of materials and suggested lots."}
+                      <td className="py-3 pl-3 text-center whitespace-nowrap">
+                        {isRejected ? (
+                          <StatusBadge status="Released">Released to Stock</StatusBadge>
+                        ) : isApproved ? (
+                          <StatusBadge status="Reserved">Reserved &amp; Confirmed</StatusBadge>
+                        ) : isPending ? (
+                          <StatusBadge status="Pending">Reserved (Pending)</StatusBadge>
+                        ) : hasShortfall ? (
+                          <StatusBadge status="Out of Stock">
+                            Shortfall: {item.shortfallQuantity.toFixed(2)} {item.uomAbbr}
+                          </StatusBadge>
+                        ) : (
+                          <StatusBadge status="Available">Available</StatusBadge>
+                        )}
                       </td>
                     </tr>
-                  )}
-              </tbody>
-            </table>
-          </div>
+                  );
+                })}
+
+              {(!lotSuggestions ||
+                lotSuggestions.ingredients.length === 0 ||
+                (!isViewMode && (!productId || !recipeId))) && (
+                  <tr>
+                    <td
+                      colSpan={hasExpiryColumn ? 8 : 7}
+                      className="py-8 text-center type-body-secondary text-ink-muted"
+                    >
+                      {loadingSuggestions
+                        ? "Calculating available lots..."
+                        : "Select a product and recipe to preview bill of materials and suggested lots."}
+                    </td>
+                  </tr>
+                )}
+            </tbody>
+          </table>
         </div>
       </section>
 
@@ -1623,6 +1675,13 @@ export default function ProductionRequestPage({
         open={Boolean(prSummaryData)}
         onClose={() => setPrSummaryData(null)}
         prData={prSummaryData}
+      />
+
+      {/* Batch Lifecycle Summary & PDF Modal (On-demand from header button) */}
+      <BatchLifecycleSummaryModal
+        open={Boolean(summaryBatchId)}
+        onClose={() => setSummaryBatchId(null)}
+        batchId={summaryBatchId}
       />
     </div>
   );

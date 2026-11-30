@@ -147,15 +147,6 @@ export default function ProductionRequestsTab({
   };
 
   const handleViewRequest = (req: ProductionRequestEntity) => {
-    const isCompletedRow =
-      req.status === "Completed" ||
-      req.status === "For Stock-in" ||
-      req.status === "Stocked In";
-    const batchId = req.batches?.[0]?.batchId;
-    if (isCompletedRow && batchId) {
-      setSummaryBatchId(batchId);
-      return;
-    }
     openRequestDetail(req.prodReqId);
   };
 
