@@ -4,14 +4,12 @@ import { listBatches as productionListBatches } from "@/app/actions/production/b
 import { commitBatchInventory as productionCommitBatchInventory } from "@/app/actions/production/batch-add-to-inventory";
 
 import React, { useState, useEffect, useCallback, useMemo } from "react";
-import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { listItems } from "@/app/actions/production/lookups";
 import { actionResponse } from "@/lib/resources/action-response";
 import { toast } from "sonner";
-import { Plus, MoreHorizontal, Eye, ArrowDownToLine, X, AlertTriangle } from "lucide-react";
+import { Plus, MoreHorizontal, Eye, ArrowDownToLine, AlertTriangle, ChevronDown } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -19,8 +17,11 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { SearchInput } from "@/components/shared/SearchInput";
+import { StatusBadge } from "@/components/shared/StatusBadge";
+import ModalWrapper from "@/components/resources-suppliers/ModalWrapper";
+import { ModalNativeCloseButton } from "@/components/shared/ModalCloseContext";
+import NestedDialog from "@/components/receiving/NestedDialog";
 import { useIsAdmin } from "@/context/StaffContext";
-import { useConfirmedClose } from "@/components/shared/ModalCloseContext";
 
 interface ProductionStockInTabProps {
   initialRows: any[];
@@ -30,7 +31,6 @@ interface ProductionStockInTabProps {
 
 export default function ProductionStockInTab({ initialRows, initialItems, currentUser = "Inventory Manager" }: ProductionStockInTabProps) {
   const isAdmin = useIsAdmin();
-  const [mounted, setMounted] = useState<boolean>(false);
   const [batches, setBatches] = useState<any[]>(initialRows);
   const [inventoryItems, setInventoryItems] = useState<any[]>(initialItems);
   const [loading, setLoading] = useState<boolean>(false);
@@ -43,16 +43,16 @@ export default function ProductionStockInTab({ initialRows, initialItems, curren
   // Dropdown row action state
   const [activeDropdownId, setActiveDropdownId] = useState<number | null>(null);
 
-  // Modal State: "Create Stock-In Report"
+  // Modal State: "Create & Commit Stock-In"
   const [isStockInModalOpen, setIsStockInModalOpen] = useState<boolean>(false);
   const [modalSelectedBatchId, setModalSelectedBatchId] = useState<number | "">("");
   const [stockInNotes, setStockInNotes] = useState<string>("");
   const [committing, setCommitting] = useState<boolean>(false);
   const [confirmCommitModal, setConfirmCommitModal] = useState<boolean>(false);
 
-  useEffect(() => {
-    setMounted(true);
-  }, []);
+  // Modal State: "Stock-In Details" (Viewing Modal)
+  const [viewingBatch, setViewingBatch] = useState<any | null>(null);
+  const [isDetailsModalOpen, setIsDetailsModalOpen] = useState<boolean>(false);
 
   // Close row dropdown on outside click
   useEffect(() => {
@@ -142,17 +142,30 @@ export default function ProductionStockInTab({ initialRows, initialItems, curren
     return batches.find((b) => b.batchId === Number(modalSelectedBatchId)) || null;
   }, [batches, modalSelectedBatchId]);
 
-  // Get current stock for the selected batch product
-  const currentStockForSelected = useMemo(() => {
-    if (!selectedBatchInModal) return 0;
-    const match = inventoryItems.find(
-      (i) => i.itemName?.toLowerCase() === selectedBatchInModal.productName?.toLowerCase()
-    );
-    return match ? Number(match.currentStock ?? 0) : 0;
-  }, [selectedBatchInModal, inventoryItems]);
+  // Get current stock for a given batch product
+  const getCurrentStockForBatch = useCallback(
+    (batch: any | null) => {
+      if (!batch) return 0;
+      const match = inventoryItems.find(
+        (i) => i.itemName?.toLowerCase() === batch.productName?.toLowerCase()
+      );
+      return match ? Number(match.currentStock ?? 0) : 0;
+    },
+    [inventoryItems]
+  );
+
+  const currentStockForSelected = useMemo(
+    () => getCurrentStockForBatch(selectedBatchInModal),
+    [getCurrentStockForBatch, selectedBatchInModal]
+  );
+
+  const currentStockForViewing = useMemo(
+    () => getCurrentStockForBatch(viewingBatch),
+    [getCurrentStockForBatch, viewingBatch]
+  );
 
   // Eligible finished goods lots for the dropdown:
-  // Strictly finished batches ready for stock in (plus the active one if viewing details)
+  // Strictly finished batches ready for stock in (plus the active one if pre-selected)
   const availableLotsForDropdown = useMemo(() => {
     if (selectedBatchInModal && !pendingBatches.some((b) => b.batchId === selectedBatchInModal.batchId)) {
       return [selectedBatchInModal, ...pendingBatches];
@@ -160,22 +173,43 @@ export default function ProductionStockInTab({ initialRows, initialItems, curren
     return pendingBatches;
   }, [pendingBatches, selectedBatchInModal]);
 
-  const { requestClose: requestCloseStockInModal, confirmModal: stockInCloseConfirm } = useConfirmedClose(() =>
-    setIsStockInModalOpen(false)
-  );
+  const formatModalDate = (raw?: string | null) => {
+    if (!raw) return "—";
+    const d = new Date(raw);
+    return isNaN(d.getTime())
+      ? raw
+      : d.toLocaleDateString("en-US", {
+          month: "short",
+          day: "numeric",
+          year: "numeric",
+        });
+  };
 
-  // Open modal from Header button: start empty (not pre-filled)
+  const formatLotDisplay = (batch: any) =>
+    (batch?.fgLotCode || "").replace(/^FG-/i, "") || batch?.batchNumber || "Pending Lot";
+
+  // Open Create modal from Header button: start empty (not pre-filled)
   const handleOpenCreateModal = () => {
     setModalSelectedBatchId("");
     setStockInNotes("");
+    setConfirmCommitModal(false);
     setIsStockInModalOpen(true);
   };
 
-  // Open modal from row "View Details" or "Commit"
-  const handleOpenForBatch = (b: any) => {
+  // Open Create/Commit modal pre-selected for a specific batch
+  const handleOpenCommitForBatch = (b: any) => {
+    setIsDetailsModalOpen(false);
     setModalSelectedBatchId(b.batchId);
     setStockInNotes("");
+    setConfirmCommitModal(false);
     setIsStockInModalOpen(true);
+    setActiveDropdownId(null);
+  };
+
+  // Open read-only Stock-In Details viewing modal
+  const handleOpenViewDetails = (b: any) => {
+    setViewingBatch(b);
+    setIsDetailsModalOpen(true);
     setActiveDropdownId(null);
   };
 
@@ -359,7 +393,11 @@ export default function ProductionStockInTab({ initialRows, initialItems, curren
               </thead>
               <tbody className="divide-y divide-divider">
                 {displayedBatches.map((b) => (
-                  <tr key={b.batchId} className="group hover:bg-page transition-colors">
+                  <tr
+                    key={b.batchId}
+                    onClick={() => handleOpenViewDetails(b)}
+                    className="group hover:bg-page transition-colors cursor-pointer"
+                  >
                     <td className="sticky left-0 z-10 bg-surface group-hover:bg-page transition-colors py-3 pr-4 type-body font-medium text-primary whitespace-nowrap tabular-nums min-w-[160px]">
                       {(b.fgLotCode || "").replace(/^FG-/i, "") || "Pending Lot"}
                     </td>
@@ -395,7 +433,7 @@ export default function ProductionStockInTab({ initialRows, initialItems, curren
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end" className="w-44">
                           <DropdownMenuItem
-                            onClick={() => handleOpenForBatch(b)}
+                            onClick={() => handleOpenViewDetails(b)}
                             className="cursor-pointer type-body-secondary"
                           >
                             <Eye size={14} className="shrink-0" />
@@ -403,7 +441,7 @@ export default function ProductionStockInTab({ initialRows, initialItems, curren
                           </DropdownMenuItem>
                           {!isAdmin && b.status === "For Stock-in" && (
                             <DropdownMenuItem
-                              onClick={() => handleOpenForBatch(b)}
+                              onClick={() => handleOpenCommitForBatch(b)}
                               className="cursor-pointer type-body-secondary font-medium"
                             >
                               <ArrowDownToLine size={14} className="shrink-0" />
@@ -421,213 +459,477 @@ export default function ProductionStockInTab({ initialRows, initialItems, curren
         )}
       </div>
 
-      {/* ── Modal: Create Stock-In Report ── */}
-      {mounted && isStockInModalOpen && typeof document !== "undefined" && createPortal(
-        <div
-          className="font-sans fixed inset-0 z-[200] flex items-center justify-center bg-black/60 p-4 sm:p-6 animate-in fade-in duration-150"
-        >
-          {stockInCloseConfirm}
-          <div
-            style={{ width: "100%", maxWidth: "980px" }}
-            className="w-full max-h-[90vh] p-6 rounded-2xl border border-border bg-card flex flex-col shadow-2xl shrink-0 overflow-y-auto"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {/* Modal Header */}
-            <div className="flex items-center justify-between border-b border-border pb-3 mb-4 flex-shrink-0">
-              <h2 className="text-lg font-semibold text-foreground">Create Stock-In Report</h2>
-              <button
-                type="button"
-                onClick={requestCloseStockInModal}
-                className="text-foreground/60 hover:text-foreground hover:bg-muted p-1 rounded-lg transition-colors cursor-pointer"
-                title="Close"
+      {/* ── Modal: Create & Commit Stock-In (Matching Inbound Processing CreateStockInModal UI) ── */}
+      <ModalWrapper
+        open={isStockInModalOpen}
+        title="Create & Commit Stock-In"
+        subtitle={
+          selectedBatchInModal
+            ? "Review finished goods lot details, verify stock quantities, and commit completed units to inventory."
+            : "Select an eligible finished goods lot to review quantities and commit to inventory."
+        }
+        onClose={() => setIsStockInModalOpen(false)}
+        maxWidthPx={selectedBatchInModal ? 820 : 620}
+        bodyClassName="flex min-h-0 w-full min-w-0 flex-1 flex-col overflow-hidden"
+      >
+        {/* Scrollable Modal Body */}
+        <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-6 py-5 space-y-4 custom-scrollbar text-ink">
+          {/* Finished Goods Lot Selection */}
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <label
+                htmlFor="production-stockin-lot-select"
+                className="flex items-center gap-1 type-label-field text-ink-strong"
               >
-                <X size={20} />
-              </button>
+                <span>Select Finished Goods Lot</span>
+                <span className="text-destructive">*</span>
+              </label>
+              <span className="type-caption text-ink-muted tabular-nums">
+                {pendingBatches.length} eligible {pendingBatches.length === 1 ? "lot" : "lots"}
+              </span>
             </div>
+            <div className="relative">
+              <select
+                id="production-stockin-lot-select"
+                value={modalSelectedBatchId}
+                onChange={(e) => setModalSelectedBatchId(e.target.value ? Number(e.target.value) : "")}
+                className={`w-full h-[38px] appearance-none rounded-control border border-input bg-surface pl-3 pr-9 type-body focus:outline-none focus:border-primary focus:ring-2 focus:ring-focus/30 transition-colors cursor-pointer ${
+                  modalSelectedBatchId ? "text-ink" : "text-ink-disabled"
+                }`}
+              >
+                <option value="">
+                  Select Finished Goods Lot...
+                </option>
+                {availableLotsForDropdown.map((b) => (
+                  <option key={b.batchId} value={b.batchId} className="text-ink">
+                    {formatLotDisplay(b)} — {b.productName} ({Number(b.finalQuantity || b.actualQuantity).toLocaleString()} {b.yieldUom || "jars"})
+                  </option>
+                ))}
+              </select>
+              <ChevronDown className="w-4 h-4 text-ink-muted pointer-events-none absolute right-3 top-1/2 -translate-y-1/2" />
+            </div>
+          </div>
 
-            {/* Modal Body */}
-            <div className="space-y-5">
-              {/* Select Finished Goods Lot (Not pre-filled) */}
-              <div className="space-y-1.5">
-                <label className="block text-xs font-semibold text-foreground">
-                  Select Finished Goods Lot
-                </label>
-                <div>
-                  <select
-                    value={modalSelectedBatchId}
-                    onChange={(e) => setModalSelectedBatchId(e.target.value ? Number(e.target.value) : "")}
-                    className="w-full sm:w-96 rounded-xl border border-border bg-card px-3.5 py-2 text-sm font-medium text-foreground focus:outline-none focus:ring-1 focus:ring-foreground"
+          {/* Phase 1: Empty State (before a lot is selected) */}
+          {!selectedBatchInModal && (
+            <div className="rounded-inner border border-dashed border-input bg-page px-6 py-9 flex flex-col items-center justify-center text-center gap-2">
+              <div className="size-10 rounded-pill bg-status-purple-bg text-primary flex items-center justify-center type-caption font-semibold">
+                LOT
+              </div>
+              <p className="type-body-strong text-ink">
+                {pendingBatches.length === 0
+                  ? "No eligible finished goods lots"
+                  : "No finished goods lot selected yet"}
+              </p>
+              <p className="type-body-secondary text-ink-muted max-w-md">
+                {pendingBatches.length === 0
+                  ? "There are currently no Quality Assurance cleared production batches awaiting stock-in."
+                  : "Choose an eligible finished goods lot above to review units to stock, current inventory, and lot details."}
+              </p>
+            </div>
+          )}
+
+          {/* Phase 2: Selected Batch Summary Strip, Items Table & Notes */}
+          {selectedBatchInModal && (
+            <div className="space-y-4">
+              {/* Batch Summary Strip */}
+              <div className="rounded-inner border border-topbar bg-page px-4 py-3 grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
+                <div className="min-w-0 space-y-1">
+                  <span className="block type-caption text-ink-muted">Batch No.</span>
+                  <span
+                    className="block type-body-strong text-ink tabular-nums truncate"
+                    title={selectedBatchInModal.batchNumber || "—"}
                   >
-                    <option value="">
-                      Select Finished Goods Lot
-                    </option>
-                    {availableLotsForDropdown.map((b) => (
-                      <option key={b.batchId} value={b.batchId}>
-                        {(b.fgLotCode || "").replace(/^FG-/i, "") || b.batchNumber} — {b.productName} ({b.finalQuantity || b.actualQuantity} {b.yieldUom || "jars"})
-                      </option>
-                    ))}
-                  </select>
+                    {selectedBatchInModal.batchNumber || "—"}
+                  </span>
+                </div>
+
+                <div className="min-w-0 space-y-1">
+                  <span className="block type-caption text-ink-muted">
+                    Status &amp; expiry date
+                  </span>
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <StatusBadge status={selectedBatchInModal.status} />
+                    <span className="type-caption text-ink-muted tabular-nums">
+                      {formatModalDate(selectedBatchInModal.expiryDate)}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="min-w-0 space-y-1 sm:text-right">
+                  <span className="block type-caption text-ink-muted">Production request ref.</span>
+                  <span className="block type-body-strong text-ink tabular-nums">
+                    {selectedBatchInModal.reqNumber || "—"}
+                  </span>
                 </div>
               </div>
 
-              {/* Items Table when batch selected (Matching User Image 2: No variant under product name) */}
-              {selectedBatchInModal && (
-                <div className="space-y-3 animate-in fade-in">
-                  <span className="font-semibold text-xs uppercase text-muted-foreground block">
-                    Items
-                  </span>
+              {/* Items Section */}
+              <div className="space-y-2">
+                <div className="space-y-0.5">
+                  <div className="flex items-center gap-2">
+                    <span className="type-label-field text-ink-strong">
+                      Items to commit to inventory
+                    </span>
+                    <span className="inline-flex items-center rounded-pill bg-status-purple-bg px-2 py-0.5 type-badge-compact text-primary tabular-nums">
+                      1 item
+                    </span>
+                  </div>
+                  <p className="type-caption text-ink-muted">
+                    Finished goods batch cleared by Quality Assurance and ready to commit.
+                  </p>
+                </div>
 
-                  <div className="rounded-xl border border-border bg-card overflow-x-auto">
-                    <table className="w-full text-left text-sm border-collapse">
-                      <thead className="border-b border-border bg-muted/30">
-                        <tr className="text-left text-xs uppercase text-muted-foreground whitespace-nowrap">
-                          <th className="px-4 py-4 whitespace-nowrap">Supply Name</th>
-                          <th className="px-4 py-4 text-center whitespace-nowrap">Unit of Measure</th>
-                          <th className="px-4 py-4 text-right whitespace-nowrap">Stock to Put In</th>
-                          <th className="px-4 py-4 text-right whitespace-nowrap">Current Stock</th>
-                          <th className="px-4 py-4 whitespace-nowrap">Lot No.</th>
-                          <th className="px-4 py-4 text-center whitespace-nowrap">Expiry Date</th>
+                <div className="rounded-inner border border-input bg-surface overflow-hidden">
+                  <div className="overflow-x-auto custom-scrollbar">
+                    <table className="w-full border-collapse text-left">
+                      <thead>
+                        <tr className="bg-page border-b border-topbar whitespace-nowrap">
+                          <th className="px-3 py-2.5 type-table-header text-ink-muted">
+                            Supply Name
+                          </th>
+                          <th className="px-3 py-2.5 type-table-header text-ink-muted">UOM</th>
+                          <th className="px-3 py-2.5 type-table-header font-semibold text-ink-strong text-right">
+                            Stock to Put In
+                          </th>
+                          <th className="px-3 py-2.5 type-table-header text-ink-muted text-right">
+                            Current Stock
+                          </th>
+                          <th className="px-3 py-2.5 type-table-header text-ink-muted">Lot No.</th>
+                          {selectedBatchInModal.expiryDate && (
+                            <th className="px-3 py-2.5 type-table-header text-ink-muted">
+                              Expiry Date
+                            </th>
+                          )}
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-border">
-                        <tr className="hover:bg-muted/10 transition-colors">
-                          <td className="px-4 py-4 text-sm font-semibold text-foreground whitespace-nowrap">
+                      <tbody className="divide-y divide-divider">
+                        <tr className="bg-surface hover:bg-page transition-colors">
+                          <td className="px-3 py-2.5 type-table-cell font-medium text-ink whitespace-nowrap">
                             {selectedBatchInModal.productName}
                           </td>
-                          <td className="px-4 py-4 text-sm text-center text-muted-foreground whitespace-nowrap">
+                          <td className="px-3 py-2.5 type-table-cell text-ink-muted whitespace-nowrap">
                             {selectedBatchInModal.yieldUom || "jars"}
                           </td>
-                          <td className="px-4 py-4 text-sm text-right font-semibold text-foreground whitespace-nowrap">
+                          <td className="px-3 py-2.5 type-table-cell text-right font-semibold text-ink whitespace-nowrap tabular-nums">
                             {Number(
                               selectedBatchInModal.finalQuantity || selectedBatchInModal.actualQuantity
                             ).toLocaleString()}
                           </td>
-                          <td className="px-4 py-4 text-sm text-right text-muted-foreground whitespace-nowrap">
+                          <td className="px-3 py-2.5 type-table-cell text-right text-ink-muted whitespace-nowrap tabular-nums">
                             {currentStockForSelected.toLocaleString()}
                           </td>
-                          <td className="px-4 py-4 text-sm text-muted-foreground whitespace-nowrap">
-                            {(selectedBatchInModal.fgLotCode || "").replace(/^FG-/i, "") || selectedBatchInModal.batchNumber}
+                          <td className="px-3 py-2.5 whitespace-nowrap">
+                            <span className="inline-flex items-center rounded-sm border border-divider bg-page px-2 py-0.5 font-mono type-caption text-ink-strong tabular-nums">
+                              {formatLotDisplay(selectedBatchInModal)}
+                            </span>
                           </td>
-                          <td className="px-4 py-4 text-sm text-center text-muted-foreground whitespace-nowrap">
-                            {selectedBatchInModal.expiryDate
-                              ? new Date(selectedBatchInModal.expiryDate).toLocaleDateString("en-GB", {
-                                day: "2-digit",
-                                month: "short",
+                          {selectedBatchInModal.expiryDate && (
+                            <td className="px-3 py-2.5 type-caption text-ink-muted whitespace-nowrap tabular-nums">
+                              {new Date(selectedBatchInModal.expiryDate).toLocaleDateString("en-US", {
                                 year: "numeric",
-                              })
-                              : "—"}
-                          </td>
+                                month: "2-digit",
+                                day: "2-digit",
+                              })}
+                            </td>
+                          )}
                         </tr>
                       </tbody>
                     </table>
                   </div>
-
-                  {/* Stock-In Notes / Storage Instructions */}
-                  <div className="space-y-1.5 pt-2">
-                    <label className="text-xs font-semibold text-foreground block">
-                      Stock-In Notes / Storage Instructions
-                    </label>
-                    <Textarea
-                      rows={2}
-                      value={stockInNotes}
-                      onChange={(e) => setStockInNotes(e.target.value)}
-                      placeholder="Specify designated warehouse aisle, refrigeration, or special storage notes..."
-                      className="w-full rounded-xl border border-border bg-card px-3 py-2 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-foreground"
-                    />
-                  </div>
                 </div>
-              )}
+              </div>
 
-              {/* Footer Actions */}
-              <div className="flex items-center justify-end gap-3 border-t border-border pt-4">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={requestCloseStockInModal}
-                  className="rounded-xl border border-border bg-card px-5 py-2.5 text-sm font-semibold text-foreground hover:bg-muted transition-colors cursor-pointer"
-                >
-                  Cancel
-                </Button>
-                {selectedBatchInModal && !isAdmin && (
-                  <Button
-                    type="button"
-                    disabled={committing || selectedBatchInModal.status !== "For Stock-in"}
-                    onClick={() => setConfirmCommitModal(true)}
-                    className="rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground hover:bg-primary/85 transition-colors shadow-sm cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+              {/* Stock-In Notes / Storage Instructions */}
+              <div className="space-y-1.5">
+                <div className="flex items-center gap-1.5">
+                  <label
+                    htmlFor="production-stockin-notes"
+                    className="type-label-field text-ink-strong"
                   >
-                    {committing
-                      ? "Committing..."
-                      : selectedBatchInModal.status === "For Stock-in"
-                        ? "Commit to Inventory"
-                        : "Already Stocked In"}
-                  </Button>
-                )}
+                    Stock-In Notes / Storage Instructions
+                  </label>
+                  <span className="type-caption text-ink-disabled">(optional)</span>
+                </div>
+                <textarea
+                  id="production-stockin-notes"
+                  rows={2}
+                  value={stockInNotes}
+                  onChange={(e) => setStockInNotes(e.target.value)}
+                  placeholder="Specify designated warehouse aisle, refrigeration, or special storage notes..."
+                  className="w-full rounded-control border border-input bg-surface px-3 py-2.5 type-body-secondary text-ink placeholder:text-ink-disabled focus:outline-none focus:border-primary focus:ring-2 focus:ring-focus/30 transition-colors resize-none"
+                />
               </div>
             </div>
-          </div>
-        </div>,
-        document.body
-      )}
+          )}
+        </div>
 
-      {/* ── Confirmation Modal for Commit to Inventory (Matching PO / PR Confirmation Format) ── */}
-      {mounted && confirmCommitModal && selectedBatchInModal && typeof document !== "undefined" && createPortal(
-        <div
-          className="pointer-events-auto font-sans fixed inset-0 z-[100002] flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150"
+        {/* Pinned Modal Footer */}
+        <div className="shrink-0 flex flex-wrap items-center justify-between gap-3 border-t border-topbar bg-page px-6 py-3.5">
+          <p className="type-caption text-ink-muted tabular-nums">
+            {!selectedBatchInModal
+              ? "Step 1 of 2 · Select a finished goods lot to continue."
+              : `Step 2 of 2 · 1 item · ${Number(
+                  selectedBatchInModal.finalQuantity || selectedBatchInModal.actualQuantity || 0
+                ).toLocaleString()} ${selectedBatchInModal.yieldUom || "jars"} ready to commit.`}
+          </p>
+          <div className="flex items-center gap-2 ml-auto">
+            <ModalNativeCloseButton
+              fallbackOnClose={() => setIsStockInModalOpen(false)}
+              disabled={committing}
+              className="h-9 px-3.5 rounded-control border border-border bg-surface type-label-button-sm text-ink hover:bg-subtle transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+            >
+              Cancel
+            </ModalNativeCloseButton>
+            {!isAdmin && (
+              <button
+                type="button"
+                disabled={!selectedBatchInModal || committing || selectedBatchInModal.status !== "For Stock-in"}
+                onClick={() => setConfirmCommitModal(true)}
+                className="h-9 px-4 rounded-control bg-primary type-label-button-sm text-on-brand hover:bg-primary-hover disabled:opacity-45 disabled:cursor-not-allowed transition-colors cursor-pointer"
+              >
+                {committing
+                  ? "Committing…"
+                  : selectedBatchInModal && selectedBatchInModal.status !== "For Stock-in"
+                    ? "Already Stocked In"
+                    : "Commit to Inventory"}
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Confirmation Modal (Nested Radix Dialog matching Inbound Processing) */}
+        <NestedDialog
+          open={confirmCommitModal}
+          title="Commit Stock-In to Inventory"
+          onClose={() => setConfirmCommitModal(false)}
+          maxWidth={440}
         >
-          <div
-            role="alertdialog"
-            aria-modal="true"
-            style={{ width: "100%", maxWidth: "480px" }}
-            className="w-full max-w-[480px] bg-surface rounded-card shadow-modal border border-divider overflow-hidden flex flex-col p-6 text-text-primary shrink-0"
-            onClick={(e) => e.stopPropagation()}
-          >
+          {selectedBatchInModal && (
             <div className="flex flex-col items-center justify-center text-center">
-              {/* Circular Alert Icon */}
-              <div className="w-12 h-12 rounded-full bg-surface-secondary flex items-center justify-center mb-4 text-text-primary">
-                <AlertTriangle className="w-6 h-6" />
+              <div className="size-12 rounded-pill bg-subtle flex items-center justify-center mb-4 text-status-amber-fg">
+                <AlertTriangle className="size-6" />
               </div>
 
-              {/* Title */}
-              <h2 className="type-section-title text-text-primary mb-1">
-                Confirm Stock-In
+              <h2 className="type-modal-title text-ink mb-1">
+                Commit Stock-In to Inventory
               </h2>
 
-              {/* Subtitle */}
-              <p className="type-caption font-semibold text-text-muted mb-3">
-                Lot: {(selectedBatchInModal.fgLotCode || "").replace(/^FG-/i, "") || selectedBatchInModal.batchNumber}
+              <p className="type-caption font-medium text-ink-muted mb-3 tabular-nums">
+                Lot Reference: {formatLotDisplay(selectedBatchInModal)}
               </p>
 
-              {/* Message */}
-              <p className="type-body text-text-muted mb-6 leading-relaxed">
-                You are about to commit <strong className="text-text-primary">{Number(selectedBatchInModal.finalQuantity || selectedBatchInModal.actualQuantity).toLocaleString()} {selectedBatchInModal.yieldUom || "jars"}</strong> of <strong className="text-text-primary">{selectedBatchInModal.productName}</strong> to active inventory. This action is permanent.
+              <p className="type-body text-ink-secondary mb-6 leading-relaxed">
+                Are you sure you want to commit{" "}
+                <strong className="text-ink">
+                  {Number(selectedBatchInModal.finalQuantity || selectedBatchInModal.actualQuantity).toLocaleString()}{" "}
+                  {selectedBatchInModal.yieldUom || "jars"}
+                </strong>{" "}
+                of <strong className="text-ink">{selectedBatchInModal.productName}</strong> directly to
+                active inventory? Stock balances and traceability lots will be updated immediately.
               </p>
 
-              {/* Buttons matching PO / PR Confirmation format */}
               <div className="flex justify-center gap-3 w-full">
                 <button
                   type="button"
                   onClick={() => setConfirmCommitModal(false)}
                   disabled={committing}
-                  className="flex-1 px-5 py-2.5 type-body font-semibold text-text-primary border border-divider bg-surface hover:bg-surface-hover rounded-control transition-colors disabled:opacity-50 cursor-pointer"
+                  className="flex-1 h-10 px-4 type-label-button text-ink border border-input bg-surface hover:bg-subtle rounded-control transition-colors disabled:opacity-50 cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="button"
+                  disabled={committing}
                   onClick={async () => {
                     setConfirmCommitModal(false);
                     await handleCommitStockIn();
                   }}
-                  disabled={committing}
-                  className="flex-1 px-5 py-2.5 type-body font-semibold text-text-inverse bg-button-primary hover:bg-button-primary-hover rounded-control transition-colors disabled:opacity-50 cursor-pointer shadow-card"
+                  className="flex-1 h-10 px-4 type-label-button bg-primary text-on-brand hover:bg-primary-hover rounded-control transition-colors disabled:opacity-50 cursor-pointer"
                 >
-                  {committing ? "Committing..." : "Confirm & Commit"}
+                  {committing ? "Committing…" : "Confirm & Commit"}
                 </button>
               </div>
             </div>
+          )}
+        </NestedDialog>
+      </ModalWrapper>
+
+      {/* ── Modal: Stock-In Details Viewing Modal (Matching Inbound Processing StockInDetailsModal UI) ── */}
+      {viewingBatch && (
+        <ModalWrapper
+          open={isDetailsModalOpen}
+          title={`Stock-In Details — ${formatLotDisplay(viewingBatch)}`}
+          titleBadge={<StatusBadge status={viewingBatch.status} />}
+          subtitle="Review finished goods traceability lot, stock snapshot, and batch reference."
+          onClose={() => setIsDetailsModalOpen(false)}
+          maxWidthPx={820}
+          bodyClassName="flex min-h-0 w-full min-w-0 flex-1 flex-col overflow-hidden"
+        >
+          {/* Scrollable Modal Body */}
+          <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-6 py-5 space-y-5 custom-scrollbar text-ink">
+            {/* Summary Strip */}
+            <div className="rounded-inner border border-topbar bg-page px-4 py-3.5 grid grid-cols-2 sm:grid-cols-4 gap-x-5 gap-y-3">
+              <div className="min-w-0 space-y-1">
+                <span className="block type-caption text-ink-muted">Batch Reference</span>
+                <span
+                  className="block type-body-strong text-ink tabular-nums truncate"
+                  title={viewingBatch.batchNumber || "—"}
+                >
+                  {viewingBatch.batchNumber || "—"}
+                </span>
+              </div>
+
+              <div className="min-w-0 space-y-1">
+                <span className="block type-caption text-ink-muted">Request Ref.</span>
+                <span
+                  className="block type-body-strong text-ink tabular-nums truncate"
+                  title={viewingBatch.reqNumber || "—"}
+                >
+                  {viewingBatch.reqNumber || "—"}
+                </span>
+              </div>
+
+              <div className="min-w-0 space-y-1">
+                <span className="block type-caption text-ink-muted">Packaged By</span>
+                <span
+                  className="block type-body-strong text-ink truncate"
+                  title={viewingBatch.packagedBy || viewingBatch.assignedCook || "—"}
+                >
+                  {viewingBatch.packagedBy || viewingBatch.assignedCook || "—"}
+                </span>
+              </div>
+
+              <div className="min-w-0 space-y-1 sm:text-right">
+                <span className="block type-caption text-ink-muted">
+                  {viewingBatch.status === "For Stock-in" ? "Completed On" : "Stocked In On"}
+                </span>
+                <span className="block type-body-strong text-ink tabular-nums">
+                  {formatModalDate(viewingBatch.completedDate || viewingBatch.packagedAt || viewingBatch.productionDate)}
+                </span>
+              </div>
+            </div>
+
+            {/* Items & Traceability Lots Section */}
+            <div className="space-y-2.5">
+              <div className="space-y-0.5">
+                <div className="flex items-center gap-2">
+                  <span className="type-label-field text-ink-strong">
+                    {viewingBatch.status === "For Stock-in" ? "Item ready for stock-in" : "Committed items"}
+                  </span>
+                  <span className="inline-flex items-center rounded-pill bg-status-purple-bg px-2 py-0.5 type-badge-compact text-primary tabular-nums">
+                    1 item
+                  </span>
+                </div>
+                <p className="type-caption text-ink-muted">
+                  {viewingBatch.status === "For Stock-in"
+                    ? "Finished goods lot cleared by Quality Assurance and awaiting inventory commit."
+                    : "Finished goods traceability lot recorded in active inventory."}
+                </p>
+              </div>
+
+              <div className="rounded-inner border border-input bg-surface overflow-hidden">
+                <div className="overflow-x-auto custom-scrollbar">
+                  <table className="w-full border-collapse text-left">
+                    <thead>
+                      <tr className="bg-page border-b border-topbar whitespace-nowrap">
+                        <th className="px-3 py-2.5 type-table-header text-ink-muted">
+                          Supply Name
+                        </th>
+                        <th className="px-3 py-2.5 type-table-header text-ink-muted">
+                          UOM
+                        </th>
+                        <th className="px-3 py-2.5 type-table-header font-semibold text-ink-strong text-right">
+                          {viewingBatch.status === "For Stock-in" ? "Stock to Put In" : "Stock Put In"}
+                        </th>
+                        <th className="px-3 py-2.5 type-table-header text-ink-muted text-right">
+                          Current Stock
+                        </th>
+                        <th className="px-3 py-2.5 type-table-header text-ink-muted">
+                          Lot No.
+                        </th>
+                        {viewingBatch.expiryDate && (
+                          <th className="px-3 py-2.5 type-table-header text-ink-muted">
+                            Expiry Date
+                          </th>
+                        )}
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-divider">
+                      <tr className="bg-surface hover:bg-page transition-colors">
+                        <td className="px-3 py-2.5 type-table-cell font-medium text-ink whitespace-nowrap">
+                          {viewingBatch.productName}
+                        </td>
+                        <td className="px-3 py-2.5 type-table-cell text-ink-muted whitespace-nowrap">
+                          {viewingBatch.yieldUom || "jars"}
+                        </td>
+                        <td className="px-3 py-2.5 type-table-cell text-right font-semibold text-ink whitespace-nowrap tabular-nums">
+                          {Number(viewingBatch.finalQuantity || viewingBatch.actualQuantity || 0).toLocaleString()}
+                        </td>
+                        <td className="px-3 py-2.5 type-table-cell text-right text-ink-muted whitespace-nowrap tabular-nums">
+                          {currentStockForViewing.toLocaleString()}
+                        </td>
+                        <td className="px-3 py-2.5 whitespace-nowrap">
+                          <span className="inline-flex items-center rounded-sm border border-divider bg-page px-2 py-0.5 font-mono type-caption text-ink-strong tabular-nums">
+                            {formatLotDisplay(viewingBatch)}
+                          </span>
+                        </td>
+                        {viewingBatch.expiryDate && (
+                          <td className="px-3 py-2.5 type-caption text-ink-muted whitespace-nowrap tabular-nums">
+                            {new Date(viewingBatch.expiryDate).toLocaleDateString("en-US", {
+                              year: "numeric",
+                              month: "2-digit",
+                              day: "2-digit",
+                            })}
+                          </td>
+                        )}
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+
+            {/* Notes (if recorded) */}
+            {viewingBatch.notes?.trim() && (
+              <div className="space-y-1.5">
+                <span className="block type-label-field text-ink-strong">
+                  Stock-In Notes / Storage Instructions
+                </span>
+                <div className="rounded-control border border-topbar bg-page px-3.5 py-2.5 type-body-secondary text-ink whitespace-pre-wrap">
+                  {viewingBatch.notes}
+                </div>
+              </div>
+            )}
           </div>
-        </div>,
-        document.body
+
+          {/* Pinned Modal Footer */}
+          <div className="shrink-0 flex flex-wrap items-center justify-between gap-3 border-t border-topbar bg-page px-6 py-3.5">
+            <p className="type-caption text-ink-muted tabular-nums">
+              1 item ·{" "}
+              {Number(viewingBatch.finalQuantity || viewingBatch.actualQuantity || 0).toLocaleString()}{" "}
+              {viewingBatch.yieldUom || "jars"}{" "}
+              {viewingBatch.status === "For Stock-in" ? "ready for stock-in" : "committed"}
+            </p>
+            <div className="flex items-center gap-2 ml-auto">
+              <ModalNativeCloseButton
+                fallbackOnClose={() => setIsDetailsModalOpen(false)}
+                className="h-9 px-4 rounded-control border border-border bg-surface type-label-button-sm text-ink hover:bg-subtle transition-colors cursor-pointer"
+              >
+                Close
+              </ModalNativeCloseButton>
+              {!isAdmin && viewingBatch.status === "For Stock-in" && (
+                <button
+                  type="button"
+                  onClick={() => handleOpenCommitForBatch(viewingBatch)}
+                  className="h-9 px-4 rounded-control bg-primary type-label-button-sm text-on-brand hover:bg-primary-hover transition-colors cursor-pointer"
+                >
+                  Commit Stock-In
+                </button>
+              )}
+            </div>
+          </div>
+        </ModalWrapper>
       )}
     </div>
   );
