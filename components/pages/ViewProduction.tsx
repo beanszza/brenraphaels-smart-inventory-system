@@ -61,11 +61,11 @@ export default function ProductionPage({ area, activeTab, initialRows, initialIt
     navigate(`${PRODUCTION_AREAS.kitchen.basePath}?tab=tracking&batch=${batchId}`);
   };
 
-  const isKitchenArea = area === "kitchen";
+  const hideAreaChrome = area === "kitchen" || area === "quality";
 
   return (
     <div className="page-container px-4 sm:px-8 w-full min-h-full space-y-5 animate-page-in">
-      {!isKitchenArea && (
+      {!hideAreaChrome && (
         <>
           <PageHeader
             title={title}
