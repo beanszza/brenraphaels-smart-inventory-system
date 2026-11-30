@@ -21,6 +21,7 @@ import {
   Wrench,
   SlidersHorizontal,
   ArrowLeftRight,
+  Sparkles,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { Module } from "@/lib/portal/config";
@@ -59,7 +60,8 @@ export const navGroups: NavGroup[] = [
   {
     label: "Overview",
     items: [
-      { name: "Dashboard", href: "/", icon: LayoutDashboard, module: "Dashboard" },
+      { name: "Dashboard",   href: "/",            icon: LayoutDashboard, module: "Dashboard" },
+      { name: "AI Insights", href: "/ai-insights", icon: Sparkles,        module: "Dashboard", adminOnly: true },
     ],
   },
   {

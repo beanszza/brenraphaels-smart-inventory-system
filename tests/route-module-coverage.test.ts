@@ -9,6 +9,10 @@ const routes = import.meta.glob("../app/**/route.{ts,tsx,js,jsx}");
 it("only Portal plumbing remains as route handlers", () => {
   expect(Object.keys(routes).sort()).toEqual([
     "../app/api/StockTransfers/[transferId]/status/route.ts",
+    "../app/api/ai-insights/chat/route.ts",
+    "../app/api/ai-insights/cron/route.ts",
+    "../app/api/ai-insights/evidence/route.ts",
+    "../app/api/ai-insights/route.ts",
     "../app/api/portal/callback/route.ts",
     "../app/api/portal/login/route.ts",
     "../app/api/portal/logout/route.ts",

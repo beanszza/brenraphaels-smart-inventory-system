@@ -9,6 +9,7 @@ export const IMS_ACTIONS = [
   "production_request.submitted", "production_request.approved", "production_request.rejected",
   "material.issued", "production_batch.stage_changed", "production_batch.qa_approved", "production_batch.qa_rejected",
   "stock_transfer.requested", "stock_transfer.approved", "stock_transfer.rejected", "stock_transfer.dispatched", "stock_transfer.received",
+  "ai_insight.refreshed", "ai_insight.dismissed", "ai_insight.advisor_asked",
   "ims.signed_in", "ims.access_denied",
 ] as const;
 export type ImsAuditAction = typeof IMS_ACTIONS[number];

@@ -1439,3 +1439,43 @@ model StockWriteOffPhotos {
 
   @@index([WriteOffItemId], map: "IX_StockWriteOffPhotos_WriteOffItemId")
 }
+
+model AiInsightRuns {
+  RunId      Int      @id @default(autoincrement())
+  CreatedAt  DateTime @default(now()) @db.Timestamptz(6)
+  PeriodDays Int
+  EnoughData Boolean  @default(false)
+  Summary    String?
+  Confidence String?  @db.VarChar(16)
+  Model      String?  @db.VarChar(128)
+  Stats      Json
+  Insights   Json
+  FactsJson  Json
+
+  @@index([PeriodDays, CreatedAt(sort: Desc)], map: "IX_AiInsightRuns_PeriodDays_CreatedAt")
+}
+
+model AiInsightFeedback {
+  FeedbackId Int      @id @default(autoincrement())
+  RunId      Int
+  InsightKey String   @db.VarChar(192)
+  StaffId    String   @db.VarChar(128)
+  StaffName  String   @default("") @db.VarChar(256)
+  Helpful    Boolean?
+  Dismissed  Boolean  @default(false)
+  SeenNums   Json?
+  UpdatedAt  DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+
+  @@unique([StaffId, InsightKey], map: "UQ_AiInsightFeedback_StaffId_InsightKey")
+  @@index([RunId], map: "IX_AiInsightFeedback_RunId")
+}
+
+model AiAdvisorUsage {
+  UsageId   Int      @id @default(autoincrement())
+  StaffId   String   @db.VarChar(128)
+  DayKey    String   @db.VarChar(16)
+  Count     Int      @default(0)
+  UpdatedAt DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+
+  @@unique([StaffId, DayKey], map: "UQ_AiAdvisorUsage_StaffId_DayKey")
+}
