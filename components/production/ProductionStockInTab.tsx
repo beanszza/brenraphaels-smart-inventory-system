@@ -21,6 +21,7 @@ import { StatusBadge } from "@/components/shared/StatusBadge";
 import ModalWrapper from "@/components/resources-suppliers/ModalWrapper";
 import { ModalNativeCloseButton } from "@/components/shared/ModalCloseContext";
 import NestedDialog from "@/components/receiving/NestedDialog";
+import { resolveStaffName } from "@/lib/orders/dto";
 import { useIsAdmin } from "@/context/StaffContext";
 
 interface ProductionStockInTabProps {
@@ -187,6 +188,21 @@ export default function ProductionStockInTab({ initialRows, initialItems, curren
 
   const formatLotDisplay = (batch: any) =>
     (batch?.fgLotCode || "").replace(/^FG-/i, "") || batch?.batchNumber || "Pending Lot";
+
+  // Strip internal [STAGE:...] / [ACTIVITY:...] / auto-generated batch timeline lines from batch.notes
+  const extractUserNotes = (raw?: string | null): string => {
+    if (!raw) return "";
+    return raw
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(
+        (line) =>
+          line.length > 0 &&
+          !/^\[(STAGE|ACTIVITY):/i.test(line) &&
+          !/^Started from Request\b/i.test(line)
+      )
+      .join("\n");
+  };
 
   // Open Create modal from Header button: start empty (not pre-filled)
   const handleOpenCreateModal = () => {
@@ -794,9 +810,9 @@ export default function ProductionStockInTab({ initialRows, initialItems, curren
                 <span className="block type-caption text-ink-muted">Packaged By</span>
                 <span
                   className="block type-body-strong text-ink truncate"
-                  title={viewingBatch.packagedBy || viewingBatch.assignedCook || "—"}
+                  title={resolveStaffName(viewingBatch.packagedBy || viewingBatch.assignedCook) || "—"}
                 >
-                  {viewingBatch.packagedBy || viewingBatch.assignedCook || "—"}
+                  {resolveStaffName(viewingBatch.packagedBy || viewingBatch.assignedCook) || "—"}
                 </span>
               </div>
 
@@ -890,14 +906,14 @@ export default function ProductionStockInTab({ initialRows, initialItems, curren
               </div>
             </div>
 
-            {/* Notes (if recorded) */}
-            {viewingBatch.notes?.trim() && (
+            {/* Notes (if user-entered notes exist; internal [STAGE]/[ACTIVITY] logs are excluded) */}
+            {extractUserNotes(viewingBatch.notes) && (
               <div className="space-y-1.5">
                 <span className="block type-label-field text-ink-strong">
                   Stock-In Notes / Storage Instructions
                 </span>
                 <div className="rounded-control border border-topbar bg-page px-3.5 py-2.5 type-body-secondary text-ink whitespace-pre-wrap">
-                  {viewingBatch.notes}
+                  {extractUserNotes(viewingBatch.notes)}
                 </div>
               </div>
             )}
