@@ -8,6 +8,8 @@ import {
   Clock,
   Download,
   Factory,
+  FileSpreadsheet,
+  FileText,
   Info,
   Package,
   RefreshCw,
@@ -20,7 +22,12 @@ import {
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
+import {
+  downloadAiInsightsExcel,
+  downloadAiInsightsPdf,
+} from "./exportAiInsightsReport";
 import {
   CATEGORY_LABELS,
   CONFIDENCE_LABELS,
@@ -89,6 +96,8 @@ export function AiInsightsClient({ initialRun, initialAnswers, initialQuota }: P
   const [answers, setAnswers] = useState<Record<string, boolean>>(initialAnswers);
   const [tab, setTab] = useState<(typeof TABS)[number]>("all");
   const [basisOpen, setBasisOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
+  const [exportingPdf, setExportingPdf] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [bannerError, setBannerError] = useState<string | null>(null);
 
@@ -261,37 +270,52 @@ export function AiInsightsClient({ initialRun, initialAnswers, initialQuota }: P
 
   const quotaPct = quota.limit > 0 ? Math.round((quota.remaining / quota.limit) * 100) : 0;
 
+  async function handleExportPdf() {
+    setExportOpen(false);
+    setExportingPdf(true);
+    try {
+      await downloadAiInsightsPdf(run, cards);
+    } finally {
+      setExportingPdf(false);
+    }
+  }
+
+  function handleExportExcel() {
+    setExportOpen(false);
+    downloadAiInsightsExcel(run, cards);
+  }
+
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-6 py-5 pb-24">
-      {/* Page Header */}
-      <header className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex flex-col gap-1">
+    <div className="page-container px-4 sm:px-8 w-full min-h-full space-y-5 pb-24 animate-page-in">
+      {/* Page Header (aligned with Dashboard layout & toolbar controls) */}
+      <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <h1 className="text-2xl font-semibold tracking-tight text-foreground">AI Insights</h1>
-            <span className="rounded-full bg-badge-purple px-2.5 py-0.5 text-xs font-semibold text-badge-purple-foreground">
+            <h1 className="type-page-title text-ink tracking-tight">AI Insights</h1>
+            <span className="rounded-pill bg-badge-purple px-2.5 py-0.5 type-caption font-semibold text-badge-purple-foreground">
               Admin only
             </span>
           </div>
-          <p className="text-sm text-muted-foreground">
+          <p className="mt-0.5 type-body-secondary text-ink-muted">
             Daily brief across inventory, expiry, procurement, production, and branches.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           <div
             role="group"
             aria-label="Time period"
-            className="flex items-center rounded-lg border border-input bg-card p-0.5"
+            className="h-8 inline-flex items-center rounded-control border border-input bg-surface p-0.5"
           >
             {([7, 30] as PeriodDays[]).map((d) => (
               <button
                 key={d}
                 type="button"
                 onClick={() => switchPeriod(d)}
-                className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                className={`h-7 px-2.5 rounded-control type-caption font-medium transition-colors cursor-pointer ${
                   run.days === d
-                    ? "bg-primary text-primary-foreground"
-                    : "text-muted-foreground hover:text-foreground"
+                    ? "bg-primary text-on-brand"
+                    : "text-ink-secondary hover:text-ink"
                 }`}
               >
                 {d} days
@@ -303,20 +327,43 @@ export function AiInsightsClient({ initialRun, initialAnswers, initialQuota }: P
             type="button"
             onClick={handleRefresh}
             disabled={refreshing}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-input bg-card px-3 py-1.5 text-xs font-medium text-foreground hover:bg-muted disabled:opacity-50"
+            className="h-8 px-3 rounded-control border border-input bg-surface text-ink type-label-button-sm hover:bg-page transition-colors inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer disabled:opacity-50"
           >
-            <RefreshCw className={`size-3.5 ${refreshing ? "animate-spin" : ""}`} aria-hidden />
-            {refreshing ? "Refreshing..." : "Refresh"}
+            <RefreshCw className={`size-3.5 text-ink-secondary shrink-0 ${refreshing ? "animate-spin" : ""}`} aria-hidden />
+            <span>{refreshing ? "Refreshing..." : "Refresh"}</span>
           </button>
 
-          <button
-            type="button"
-            onClick={() => window.print()}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-input bg-card px-3 py-1.5 text-xs font-medium text-foreground hover:bg-muted"
-          >
-            <Download className="size-3.5" aria-hidden />
-            Export
-          </button>
+          <Popover open={exportOpen} onOpenChange={setExportOpen}>
+            <PopoverTrigger asChild>
+              <button
+                type="button"
+                disabled={exportingPdf}
+                className="h-8 px-3 rounded-control border border-input bg-surface text-ink type-label-button-sm hover:bg-page transition-colors inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer disabled:opacity-50"
+              >
+                <Download className="size-3.5 text-ink-secondary shrink-0" aria-hidden />
+                <span>{exportingPdf ? "Exporting..." : "Export"}</span>
+                <ChevronDown className="size-3.5 text-ink-muted shrink-0" aria-hidden />
+              </button>
+            </PopoverTrigger>
+            <PopoverContent align="end" className="w-52 p-1.5 space-y-1">
+              <button
+                type="button"
+                onClick={handleExportPdf}
+                className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-control type-body-secondary text-ink hover:bg-page transition-colors text-left cursor-pointer"
+              >
+                <FileText className="size-4 text-primary shrink-0" aria-hidden />
+                <span>PDF Report (.pdf)</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleExportExcel}
+                className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-control type-body-secondary text-ink hover:bg-page transition-colors text-left cursor-pointer"
+              >
+                <FileSpreadsheet className="size-4 text-primary shrink-0" aria-hidden />
+                <span>Excel Report (.xls)</span>
+              </button>
+            </PopoverContent>
+          </Popover>
         </div>
       </header>
 
@@ -421,32 +468,38 @@ export function AiInsightsClient({ initialRun, initialAnswers, initialQuota }: P
       </ul>
 
       {/* Insights Section */}
-      <section aria-label="Insights to look at" className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-base font-semibold text-foreground">Insights to look at</h2>
-          <span className="text-xs text-muted-foreground">
-            {cards.length} active {cards.length === 1 ? "insight" : "insights"} · sorted by priority
-          </span>
-        </div>
+      <section aria-label="Insights to look at" className="space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <h2 className="text-base font-semibold text-ink">Insights to look at</h2>
+            <span className="type-caption text-ink-muted">
+              {cards.length} active {cards.length === 1 ? "insight" : "insights"} · sorted by priority
+            </span>
+          </div>
 
-        <div role="tablist" aria-label="Insight categories" className="flex flex-wrap gap-1.5">
-          {TABS.map((t) => (
-            <button
-              key={t}
-              type="button"
-              role="tab"
-              aria-selected={tab === t}
-              onClick={() => setTab(t)}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
-                tab === t
-                  ? "bg-accent text-accent-foreground"
-                  : "border border-border bg-card text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              {t === "all" ? "All" : CATEGORY_LABELS[t]}
-              <span className="opacity-70">{countFor(t)}</span>
-            </button>
-          ))}
+          <div
+            role="tablist"
+            aria-label="Insight categories"
+            className="inline-flex flex-wrap items-center gap-1 rounded-control border border-input bg-surface p-0.5"
+          >
+            {TABS.map((t) => (
+              <button
+                key={t}
+                type="button"
+                role="tab"
+                aria-selected={tab === t}
+                onClick={() => setTab(t)}
+                className={`h-7 inline-flex items-center gap-1.5 rounded-control px-2.5 type-caption font-medium transition-colors cursor-pointer ${
+                  tab === t
+                    ? "bg-primary text-on-brand"
+                    : "text-ink-secondary hover:bg-page hover:text-ink"
+                }`}
+              >
+                <span>{t === "all" ? "All" : CATEGORY_LABELS[t]}</span>
+                <span className={tab === t ? "opacity-80" : "text-ink-muted"}>{countFor(t)}</span>
+              </button>
+            ))}
+          </div>
         </div>
 
         {shownCards.length === 0 ? (
@@ -507,22 +560,22 @@ export function AiInsightsClient({ initialRun, initialAnswers, initialQuota }: P
                       <button
                         type="button"
                         onClick={() => openEvidence(card)}
-                        className="rounded-lg border border-input bg-card px-2.5 py-1.5 text-xs font-medium text-foreground hover:bg-muted"
+                        className="h-8 rounded-control border border-input bg-surface px-3 type-label-button-sm text-ink hover:bg-page transition-colors cursor-pointer"
                       >
                         See evidence
                       </button>
                       <Link
                         href={card.action.href}
-                        className="inline-flex items-center gap-1 rounded-lg bg-primary px-2.5 py-1.5 text-xs font-medium text-primary-foreground hover:opacity-90"
+                        className="h-8 inline-flex items-center gap-1.5 rounded-control bg-primary px-3 type-label-button-sm text-on-brand hover:bg-primary-hover transition-colors"
                       >
-                        {card.action.label}
+                        <span>{card.action.label}</span>
                         <ArrowRight className="size-3.5" aria-hidden />
                       </Link>
                     </div>
                     <button
                       type="button"
                       onClick={() => handleDismiss(card)}
-                      className="text-xs font-medium text-muted-foreground hover:text-foreground"
+                      className="h-8 px-2 rounded-control type-caption font-medium text-ink-muted hover:text-ink hover:bg-page transition-colors cursor-pointer"
                     >
                       Dismiss
                     </button>
