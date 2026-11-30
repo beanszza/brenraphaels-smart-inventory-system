@@ -1,6 +1,6 @@
 "use server";
 import type { Prisma } from "@prisma/client";
-import { lotSelect, sizeFigures } from "@/lib/shop/inventory";
+import { lotSelect, sizeFigures, unlinkedLotWhere } from "@/lib/shop/inventory";
 import { prisma } from "@/lib/prisma";
 import { requireModule } from "@/lib/portal/staff";
 import { resourceResult } from "@/lib/resources/result";
@@ -165,6 +165,11 @@ export async function listInventory(query = "") {
                     select: {
                       MinStockLevel: true,
                       MaxStockLevel: true,
+                      _count: { select: { FinishedProducts: true } },
+                      InventoryLots: {
+                        where: unlinkedLotWhere,
+                        select: lotSelect,
+                      },
                     },
                   },
                   ProductionBatches: {
@@ -200,7 +205,12 @@ export async function listInventory(query = "") {
     > = {};
     for (const fp of finishedProductRows) {
       if (!variantsMap[fp.ItemId]) variantsMap[fp.ItemId] = [];
-      const { quantity: variantStock, reserved: variantReserved } = sizeFigures(fp.ProductionBatches);
+      const unlinkedLots =
+        fp.Items?._count?.FinishedProducts === 1 ? fp.Items.InventoryLots : undefined;
+      const { quantity: variantStock, reserved: variantReserved } = sizeFigures(
+        fp.ProductionBatches,
+        unlinkedLots
+      );
 
       variantsMap[fp.ItemId].push({
         productId: fp.ProductId,

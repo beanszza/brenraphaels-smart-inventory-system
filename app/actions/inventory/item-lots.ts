@@ -41,7 +41,7 @@ export async function listItemLots(itemIdInput: number, productIdInput?: number)
       delete whereClause.ItemId;
       if (variantCount <= 1) {
         whereClause.OR = [
-          { ItemId: itemId },
+          { ItemId: itemId, ProductionBatches: { none: {} } },
           { ProductionBatches: { some: { ProductId: productId } } },
         ];
       } else {

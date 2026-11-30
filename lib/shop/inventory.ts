@@ -9,22 +9,34 @@ export const lotSelect = { LotId: true, LotCode: true, QuantityRemaining: true, 
 
 type BatchLot = { LotCode: string; QuantityRemaining: unknown; ReservedQuantity: unknown; Status: string; LotId: number } | null;
 
+/** Select clause for unlinked lots of a single-Size Item, matching belongsToSize in stock.ts. */
+export const unlinkedLotWhere = {
+  Status: { in: COUNTED_LOT_STATUSES },
+  QuantityRemaining: { gt: 0 },
+  ProductionBatches: { none: {} },
+};
+
 /**
- * What the Finished Goods tab shows for one Size: the lots its production batches made, in any location, still
- * Active or Available, less the seeded test lots. The shop and CREOMS count the same lots, but only in the shop Warehouse.
+ * What the Finished Goods tab shows for one Size: the lots its production batches made — plus, for an Item with only
+ * one Size, unlinked lots with no batch record — in any location, still Active or Available, less the seeded test lots.
+ * The shop and CREOMS count the same lots, but only in the shop Warehouse.
  */
-export function sizeFigures(batches: { InventoryLots: BatchLot }[] | undefined): { quantity: number; reserved: number } {
+export function sizeFigures(
+  batches: { InventoryLots: BatchLot }[] | undefined,
+  unlinkedLots?: BatchLot[] | undefined
+): { quantity: number; reserved: number } {
   let quantity = 0, reserved = 0;
   const seen = new Set<number>();
-  for (const batch of batches ?? []) {
-    const lot = batch.InventoryLots;
+  const count = (lot: BatchLot) => {
     const seeded = !!lot && isSeededTestLot(lot.LotCode);
     if (lot && !seeded && COUNTED_LOT_STATUSES.includes(lot.Status) && !seen.has(lot.LotId)) {
       seen.add(lot.LotId);
       quantity += Number(lot.QuantityRemaining || 0);
       reserved += Number(lot.ReservedQuantity || 0);
     }
-  }
+  };
+  for (const batch of batches ?? []) count(batch.InventoryLots);
+  for (const lot of unlinkedLots ?? []) count(lot);
   return { quantity, reserved };
 }
 
@@ -42,11 +54,23 @@ export async function readTabFigures(ids: number[]) {
     where: { ProductId: { in: ids } },
     select: {
       ProductId: true,
+      Items: {
+        select: {
+          _count: { select: { FinishedProducts: true } },
+          InventoryLots: { where: unlinkedLotWhere, select: lotSelect },
+        },
+      },
       ProductionBatches: { select: { InventoryLots: { select: lotSelect } } },
     },
     orderBy: { ProductId: "asc" },
   });
-  return rows.map(row => ({ productId: row.ProductId, ...sizeFigures(row.ProductionBatches) }));
+  return rows.map(row => ({
+    productId: row.ProductId,
+    ...sizeFigures(
+      row.ProductionBatches,
+      row.Items?._count?.FinishedProducts === 1 ? row.Items.InventoryLots : undefined
+    ),
+  }));
 }
 
 /**

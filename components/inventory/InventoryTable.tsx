@@ -52,8 +52,8 @@ function getExpiryDisplay(lot: LotItem) {
 
   if (diffDays < 0) {
     return (
-      <span className="font-semibold text-foreground">
-        {formattedDate} <span className="type-caption text-muted-foreground">(Expired)</span>
+      <span className="font-semibold text-destructive">
+        {formattedDate} <span className="type-caption text-destructive">(Expired)</span>
       </span>
     );
   }
@@ -166,6 +166,7 @@ export default function InventoryTable({
                 (lot) =>
                   lot.status === "Available" ||
                   lot.status === "Active" ||
+                  (lot.status === "Expired" && lot.quantityRemaining > 0) ||
                   (lot.reservedQuantity && lot.reservedQuantity > 0)
               );
               const isLoading = !!loadingLots[rowKey];
@@ -304,7 +305,7 @@ export default function InventoryTable({
                               {item.variantName ? ` - ${item.variantName}` : ""})
                             </span>
                             <span className="type-caption text-ink-muted">
-                              Showing active lots and reserved quantities
+                              Showing active, reserved, and expired lots pending write-off
                             </span>
                           </div>
 
@@ -420,7 +421,7 @@ export default function InventoryTable({
                                             </div>
                                             <div className="h-1.5 w-full bg-subtle rounded-pill overflow-hidden">
                                               <div
-                                                className="h-full bg-primary rounded-pill transition-all duration-300"
+                                                className={`h-full ${lot.status === "Expired" ? "bg-destructive" : "bg-primary"} rounded-pill transition-all duration-300`}
                                                 style={{
                                                   width: `${Math.min(
                                                     sharePercent,

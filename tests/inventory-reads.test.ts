@@ -2,6 +2,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { listInventory } from "@/app/actions/inventory/balances";
 import { listLots } from "@/app/actions/inventory/lots";
 import { listItemLots } from "@/app/actions/inventory/item-lots";
+import { sizeFigures } from "@/lib/shop/inventory";
 import { listCycleCounts } from "@/app/actions/inventory/counts";
 import { listCycleCountItems } from "@/app/actions/inventory/count-items";
 import { traceForward } from "@/app/actions/inventory/forward";
@@ -9,7 +10,7 @@ import { traceBackward } from "@/app/actions/inventory/backward";
 import { simulateRecall } from "@/app/actions/inventory/recall-simulation";
 import { getValuation } from "@/app/actions/inventory/valuation";
 
-const fake = vi.hoisted(() => ({ missing: false, databaseFails: false, extraLot: false }));
+const fake = vi.hoisted(() => ({ missing: false, databaseFails: false, extraLot: false, lastLotWhere: null as unknown }));
 vi.mock("@/lib/portal/staff", () => ({ requireModule: async () => ({ id: "staff-1", username: "ada", name: "Ada" }) }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/prisma", () => {
@@ -32,10 +33,10 @@ vi.mock("@/lib/prisma", () => {
   const db = <T,>(value: T): T => { if (fake.databaseFails) throw new Error("Private DB details"); return value; };
   return { prisma: {
     inventories: { count: async () => db(1), findMany: async () => db([{ InventoryId: 1, ItemId: 1, CurrentStock: "8", Items: item, Locations: lot.Locations, LocationId: 1 }]) },
-    inventoryLots: { count: async () => db(1), findMany: async () => db(fake.extraLot ? [lot, { ...lot, LotId: 2, QuantityRemaining: "2", UnitCost: "20", ReceivedDate: new Date("2026-09-01") }] : [lot]),
+    inventoryLots: { count: async () => db(1), findMany: async (args?: { where?: unknown }) => { fake.lastLotWhere = args?.where ?? null; return db(fake.extraLot ? [lot, { ...lot, LotId: 2, QuantityRemaining: "2", UnitCost: "20", ReceivedDate: new Date("2026-09-01") }] : [lot]); },
       findFirst: async () => db(fake.missing ? null : lot),
       groupBy: async () => db([{ ItemId: 1, _sum: { ReservedQuantity: "3" } }]) },
-    finishedProducts: { findMany: async () => db([{ ItemId: 1, ProductId: 1, Variant: "Large", Sku: "LARGE", ProductionBatches: [
+    finishedProducts: { count: async () => db(1), findMany: async () => db([{ ItemId: 1, ProductId: 1, Variant: "Large", Sku: "LARGE", ProductionBatches: [
       { InventoryLots: { LotId: 101, LotCode: "LOT-FG-1", QuantityRemaining: "5", ReservedQuantity: "1", Status: "Available" } },
       { InventoryLots: { LotId: 102, LotCode: "LOT-FG-2", QuantityRemaining: "100", ReservedQuantity: "0", Status: "OnHold" } },
     ] }]) },
@@ -48,7 +49,7 @@ vi.mock("@/lib/prisma", () => {
   } };
 });
 
-beforeEach(() => { fake.missing = false; fake.databaseFails = false; fake.extraLot = false; });
+beforeEach(() => { fake.missing = false; fake.databaseFails = false; fake.extraLot = false; fake.lastLotWhere = null; });
 
 it("preserves inventory pagination, stock units, reservations and finished-product variants", async () => {
   expect(await listInventory("pageSize=1000")).toMatchObject({ success: true, data: {
@@ -113,4 +114,25 @@ it("does not expose database errors to Staff", async () => {
     const result = await listInventory();
     expect(result.success).toBe(false); expect(result.message).not.toContain("Private DB details"); expect(log).toHaveBeenCalled();
   } finally { log.mockRestore(); }
+});
+
+it("aligns single-variant finished-product totals and lot breakdown on unlinked vs batch-linked lots", async () => {
+  expect(
+    sizeFigures(
+      [{ InventoryLots: { LotId: 18, LotCode: "FG-UJH-261120-01", QuantityRemaining: "99", ReservedQuantity: "2", Status: "Available" } }],
+      [
+        { LotId: 11, LotCode: "FG-UJE-261030-01", QuantityRemaining: "27", ReservedQuantity: "24", Status: "Active" },
+        { LotId: 18, LotCode: "FG-UJH-261120-01", QuantityRemaining: "99", ReservedQuantity: "2", Status: "Available" },
+        { LotId: 99, LotCode: "LOT-UJH-2026-01", QuantityRemaining: "50", ReservedQuantity: "0", Status: "Active" },
+      ]
+    )
+  ).toEqual({ quantity: 126, reserved: 26 });
+
+  await listItemLots(11, 6);
+  expect(fake.lastLotWhere).toMatchObject({
+    OR: [
+      { ItemId: 11, ProductionBatches: { none: {} } },
+      { ProductionBatches: { some: { ProductId: 6 } } },
+    ],
+  });
 });
