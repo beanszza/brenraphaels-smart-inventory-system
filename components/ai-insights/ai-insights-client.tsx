@@ -252,6 +252,7 @@ export function AiInsightsClient({ initialRun, initialAnswers, initialQuota }: P
   ];
 
   const updatedLabel = new Date(run.createdAt).toLocaleString("en-PH", {
+    timeZone: "Asia/Manila",
     month: "short",
     day: "numeric",
     hour: "numeric",
@@ -786,6 +787,8 @@ export function AiInsightsClient({ initialRun, initialAnswers, initialQuota }: P
           >
             <div className="flex items-center gap-2 rounded-lg border border-input bg-muted/40 p-1.5 pl-3">
               <input
+                id="ims-advisor-question"
+                name="question"
                 type="text"
                 value={question}
                 maxLength={500}

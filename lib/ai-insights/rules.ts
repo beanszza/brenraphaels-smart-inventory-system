@@ -148,7 +148,7 @@ export function buildInsights(facts: InsightFacts): Insight[] {
         priority,
         confidence: "high",
         confidenceReason: "High because expiry dates and remaining quantities come directly from active InventoryLots.",
-        headline: `${plural(group.length, `${first.itemName} lot`)} expire within ${plural(Math.max(1, soonest), "day")}`,
+        headline: `${plural(group.length, `${first.itemName} lot`)} ${group.length === 1 ? "expires" : "expire"} within ${plural(Math.max(1, soonest), "day")}`,
         basedOn: `${lotCodes} · ${totalQty} ${first.unit} (${fmtPeso(totalValue)}); kitchen uses ~${first.usedPerDay} ${first.unit}/day`,
         steps: [
           `Scanned active InventoryLots for ${first.itemName} expiring within ${RULES.expiryWatchDays} days.`,
