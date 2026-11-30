@@ -256,6 +256,7 @@ export default function MaterialIssuanceTab({ initialRows, initialIssuanceId }: 
           setSelectedIssuanceId(null);
         }}
         issuanceId={selectedIssuanceId}
+        initialIssuance={issuances.find((i) => i.issuanceId === selectedIssuanceId) ?? null}
         onSuccess={fetchIssuances}
       />
     </div>

@@ -53,13 +53,8 @@ export const ISSUANCE_INCLUDE = {
         },
       },
       Recipes: {
-        include: {
-          RecipeIngredients: {
-            include: {
-              Items: true,
-              Uom: true,
-            },
-          },
+        select: {
+          RecipeName: true,
         },
       },
       ProductionReqLotReservations: {
@@ -70,10 +65,5 @@ export const ISSUANCE_INCLUDE = {
       },
     },
   },
-  MaterialIssuanceScans: {
-    include: {
-      Items: true,
-      InventoryLots: true,
-    },
-  },
+  MaterialIssuanceScans: true,
 };

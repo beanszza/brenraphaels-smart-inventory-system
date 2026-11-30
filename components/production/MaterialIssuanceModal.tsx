@@ -29,6 +29,7 @@ interface MaterialIssuanceModalProps {
   open: boolean;
   onClose: () => void;
   issuanceId: number | null;
+  initialIssuance?: MaterialIssuanceDTO | null;
   onSuccess: () => void;
 }
 
@@ -89,11 +90,12 @@ export default function MaterialIssuanceModal({
   open,
   onClose,
   issuanceId,
+  initialIssuance = null,
   onSuccess,
 }: MaterialIssuanceModalProps) {
   const isAdmin = useIsAdmin();
-  const [issuance, setIssuance] = useState<MaterialIssuanceDTO | null>(null);
-  const [loading, setLoading] = useState<boolean>(true);
+  const [issuance, setIssuance] = useState<MaterialIssuanceDTO | null>(initialIssuance);
+  const [loading, setLoading] = useState<boolean>(!initialIssuance);
   const [issuing, setIssuing] = useState<boolean>(false);
   const [confirmIssueOpen, setConfirmIssueOpen] = useState<boolean>(false);
 
@@ -122,28 +124,35 @@ export default function MaterialIssuanceModal({
   const [manualLotInput, setManualLotInput] = useState<string>("");
 
   // Fetch Issuance Details
-  const fetchDetails = async () => {
+  const fetchDetails = async (silent = false) => {
     if (!issuanceId) return;
-    setLoading(true);
+    if (!silent) setLoading(true);
     try {
       const res = await actionResponse(productionGetIssuance(issuanceId));
       if (res.data?.success && res.data.data) {
         const issData: MaterialIssuanceDTO = res.data.data;
         setIssuance(issData);
-
-        // Loaded issuance details
       }
     } catch (err: any) {
       console.error(err);
-      toast.error("Failed to load material issuance.");
+      if (!silent) toast.error("Failed to load material issuance.");
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
   useEffect(() => {
     if (open && issuanceId) {
-      fetchDetails();
+      const hasInitial = Boolean(initialIssuance && initialIssuance.issuanceId === issuanceId);
+      if (hasInitial) {
+        setIssuance(initialIssuance);
+        setLoading(false);
+        // Quietly refresh in the background so the modal opens instantaneously with zero spinner
+        void fetchDetails(true);
+      } else {
+        setIssuance(null);
+        void fetchDetails(false);
+      }
       setCameraVisible(true);
     } else {
       stopCamera();
@@ -231,12 +240,12 @@ export default function MaterialIssuanceModal({
     }
   }, [stream]);
 
-  // Auto-start camera when modal opens with unverified lots
+  // Auto-start camera when modal opens with unverified lots (never while still loading or already issued)
   useEffect(() => {
-    if (open && cameraVisible && !allVerified && !isAlreadyIssued && !stream && !isTimedOut) {
+    if (open && !loading && issuance && cameraVisible && !allVerified && !isAlreadyIssued && !stream && !isTimedOut) {
       startCamera();
     }
-  }, [open, cameraVisible, allVerified, isAlreadyIssued, stream, isTimedOut, startCamera]);
+  }, [open, loading, issuance, cameraVisible, allVerified, isAlreadyIssued, stream, isTimedOut, startCamera]);
 
   // 1-minute (60 seconds) auto-close countdown timer
   useEffect(() => {
