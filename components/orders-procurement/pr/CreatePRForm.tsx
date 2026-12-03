@@ -6,7 +6,7 @@ import { actionResponse } from "@/lib/resources/action-response";
 
 import React, { useState, useEffect, useMemo } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronLeft, ChevronDown, Plus, Trash2, Calendar } from "lucide-react";
+import { ChevronDown, Plus, Trash2, Calendar } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
@@ -486,27 +486,49 @@ function PRFormBody({
   return (
     <>
       <div className={containerClasses}>
-        {/* Top Back Link & Page Title (Page Mode) */}
+        {/* Page Title & Top-Right Action Bar (Page Mode) */}
         {variant === "page" && (
-          <div className="space-y-2">
-            <button
-              type="button"
-              onClick={handleRequestCancel}
-              className="inline-flex items-center gap-1 type-breadcrumb text-ink-muted hover:text-ink transition-colors cursor-pointer"
-            >
-              <ChevronLeft className="w-4 h-4" />
-              <span>Purchase requisitions</span>
-            </button>
-
-            <div className="flex flex-wrap items-center gap-3">
-              <h1 className="type-page-title text-ink">
-                {isEdit ? "Edit purchase requisition" : "New purchase requisition"}
-              </h1>
-              {isEdit && <StatusBadge status={statusText} />}
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-3">
+                <h1 className="type-page-title text-ink">
+                  {isEdit ? "Edit purchase requisition" : "New purchase requisition"}
+                </h1>
+                {isEdit && <StatusBadge status={statusText} />}
+              </div>
+              <p className="type-body text-ink-muted">
+                Request raw materials, ingredients, or tools to replenish warehouse stock.
+              </p>
             </div>
-            <p className="type-body text-ink-muted">
-              Request raw materials, ingredients, or tools to replenish warehouse stock.
-            </p>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={handleRequestCancel}
+                disabled={submitting}
+                className="rounded-control border border-border bg-surface px-4 h-9 type-label-button text-ink hover:bg-subtle shadow-none cursor-pointer"
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={submitting || !isFormValid}
+                onClick={() => handleRequestAction("draft")}
+                className="rounded-control border border-border bg-surface px-4 h-9 type-label-button text-ink hover:bg-subtle shadow-none disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
+              >
+                Save as Draft
+              </Button>
+              <Button
+                type="button"
+                disabled={submitting || !isFormValid}
+                onClick={() => handleRequestAction("submit")}
+                className="rounded-control bg-primary text-on-brand px-4 h-9 type-label-button hover:bg-primary-hover shadow-none disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
+              >
+                {submitting ? "Submitting..." : "Submit for Approval"}
+              </Button>
+            </div>
           </div>
         )}
 
@@ -1014,48 +1036,39 @@ function PRFormBody({
           )}
         </div>
 
-        {/* Bottom Action Bar (Non-sticky, matching RecipeFormPage so it never blocks form fields) */}
-        <div
-          className={
-            variant === "page"
-              ? "flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-t border-divider pt-4"
-              : "flex flex-wrap justify-end gap-3 pt-5 pb-3 border-t border-divider mt-4"
-          }
-        >
-          {variant === "page" && (
-            <p className="type-caption text-ink-muted">
-              Submitted requisitions are sent to Admin for approval before a Purchase Order can be created.
-            </p>
-          )}
-          <div className="flex flex-wrap items-center gap-2.5 ml-auto">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={handleRequestCancel}
-              disabled={submitting}
-              className="rounded-control border border-border bg-surface px-5 h-9 type-label-button text-ink hover:bg-subtle shadow-none cursor-pointer"
-            >
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              disabled={submitting || !isFormValid}
-              onClick={() => handleRequestAction("draft")}
-              className="rounded-control border border-border bg-surface px-5 h-9 type-label-button text-ink hover:bg-subtle shadow-none disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
-            >
-              Save as Draft
-            </Button>
-            <Button
-              type="button"
-              disabled={submitting || !isFormValid}
-              onClick={() => handleRequestAction("submit")}
-              className="rounded-control bg-primary text-on-brand px-5 h-9 type-label-button hover:bg-primary-hover shadow-none disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
-            >
-              {submitting ? "Submitting..." : "Submit for Approval"}
-            </Button>
+        {/* Bottom Action Bar (Modal Mode only; Page Mode renders actions in the top-right header) */}
+        {variant === "modal" && (
+          <div className="flex flex-wrap justify-end gap-3 pt-5 pb-3 border-t border-divider mt-4">
+            <div className="flex flex-wrap items-center gap-2.5 ml-auto">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={handleRequestCancel}
+                disabled={submitting}
+                className="rounded-control border border-border bg-surface px-5 h-9 type-label-button text-ink hover:bg-subtle shadow-none cursor-pointer"
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={submitting || !isFormValid}
+                onClick={() => handleRequestAction("draft")}
+                className="rounded-control border border-border bg-surface px-5 h-9 type-label-button text-ink hover:bg-subtle shadow-none disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
+              >
+                Save as Draft
+              </Button>
+              <Button
+                type="button"
+                disabled={submitting || !isFormValid}
+                onClick={() => handleRequestAction("submit")}
+                className="rounded-control bg-primary text-on-brand px-5 h-9 type-label-button hover:bg-primary-hover shadow-none disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
+              >
+                {submitting ? "Submitting..." : "Submit for Approval"}
+              </Button>
+            </div>
           </div>
-        </div>
+        )}
       </div>
 
       {/* Discard Confirmation Modal */}

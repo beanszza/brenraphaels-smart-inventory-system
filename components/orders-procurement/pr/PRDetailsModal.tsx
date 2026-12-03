@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { AlertCircle, ChevronLeft, Download } from "lucide-react";
+import { AlertCircle, Download } from "lucide-react";
 import { PurchaseRequisition } from "../types";
 import { Button } from "@/components/ui/button";
 import ModalWrapper from "@/components/resources-suppliers/ModalWrapper";
@@ -98,94 +98,98 @@ function PRDetailsBody({
 
   return (
     <div className={containerClasses}>
-      {/* Top Back Link, Page Title, Status Badge & Conditional Export Button (Approved Only) */}
+      {/* Page Title, Status Badge & Top-Right Action Bar */}
       {variant === "page" && (
-        <div className="space-y-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="inline-flex items-center gap-1 type-breadcrumb text-ink-muted hover:text-ink transition-colors cursor-pointer"
-          >
-            <ChevronLeft className="w-4 h-4" />
-            <span>Purchase requisitions</span>
-          </button>
-
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="space-y-1">
-              <div className="flex flex-wrap items-center gap-3">
-                <h1 className="type-page-title text-ink tabular-nums">{pr.prNumber}</h1>
-                <StatusBadge status={pr.status} />
-              </div>
-              <p className="type-body text-ink-muted">
-                {isAdmin && isPending ? "Review purchase requisition" : "Purchase requisition details"} &middot;{" "}
-                {department} &middot; {displayPriority} Priority
-              </p>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-3">
+              <h1 className="type-page-title text-ink tabular-nums">{pr.prNumber}</h1>
+              <StatusBadge status={pr.status} />
             </div>
+            <p className="type-body text-ink-muted">
+              {isAdmin && isPending ? "Review purchase requisition" : "Purchase requisition details"} &middot;{" "}
+              {department} &middot; {displayPriority} Priority
+            </p>
+          </div>
 
-            {(isApproved ||
-              (!isAdmin && isPending && onCancel) ||
-              (isAdmin && isPending && (onReturn || onReject || onApprove))) && (
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
-                {!isAdmin && isPending && onCancel && (
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={onClose}
+              className="rounded-control border border-border bg-surface px-4 h-9 type-label-button text-ink hover:bg-subtle shadow-none cursor-pointer"
+            >
+              Close
+            </Button>
+
+            {!isAdmin && isPending && onCancel && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => onCancel(pr)}
+                className="rounded-control border border-border bg-surface px-4 h-9 type-label-button text-destructive hover:bg-notice-danger-bg shadow-none cursor-pointer"
+              >
+                Cancel Requisition
+              </Button>
+            )}
+
+            {isAdmin && isPending && (
+              <>
+                {onReturn && (
                   <Button
                     type="button"
                     variant="outline"
-                    onClick={() => onCancel(pr)}
+                    onClick={() => onReturn(pr)}
+                    className="rounded-control border border-border bg-surface px-4 h-9 type-label-button text-ink hover:bg-subtle shadow-none cursor-pointer"
+                  >
+                    Return for Revision
+                  </Button>
+                )}
+
+                {onReject && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => onReject(pr)}
                     className="rounded-control border border-border bg-surface px-4 h-9 type-label-button text-destructive hover:bg-notice-danger-bg shadow-none cursor-pointer"
                   >
-                    Cancel Requisition
+                    Reject
                   </Button>
                 )}
 
-                {isAdmin && isPending && (
-                  <>
-                    {onReturn && (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        onClick={() => onReturn(pr)}
-                        className="rounded-control border border-border bg-surface px-4 h-9 type-label-button text-ink hover:bg-subtle shadow-none cursor-pointer"
-                      >
-                        Return for Revision
-                      </Button>
-                    )}
-
-                    {onReject && (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        onClick={() => onReject(pr)}
-                        className="rounded-control border border-border bg-surface px-4 h-9 type-label-button text-destructive hover:bg-notice-danger-bg shadow-none cursor-pointer"
-                      >
-                        Reject
-                      </Button>
-                    )}
-
-                    {onApprove && (
-                      <Button
-                        type="button"
-                        onClick={() => onApprove(pr)}
-                        className="rounded-control bg-primary text-on-brand px-4 h-9 type-label-button hover:bg-primary-hover shadow-none cursor-pointer"
-                      >
-                        Approve
-                      </Button>
-                    )}
-                  </>
-                )}
-
-                {isApproved && (
+                {onApprove && (
                   <Button
                     type="button"
-                    variant="outline"
-                    onClick={handleExportPdf}
-                    disabled={exporting}
-                    className="rounded-control border border-border bg-surface px-4 h-9 type-label-button-sm text-ink hover:bg-subtle shadow-none cursor-pointer inline-flex items-center gap-1.5"
+                    onClick={() => onApprove(pr)}
+                    className="rounded-control bg-primary text-on-brand px-4 h-9 type-label-button hover:bg-primary-hover shadow-none cursor-pointer"
                   >
-                    <Download className="w-4 h-4 text-primary" />
-                    <span>{exporting ? "Exporting..." : "Export"}</span>
+                    Approve
                   </Button>
                 )}
-              </div>
+              </>
+            )}
+
+            {isApproved && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={handleExportPdf}
+                disabled={exporting}
+                className="rounded-control border border-border bg-surface px-4 h-9 type-label-button-sm text-ink hover:bg-subtle shadow-none cursor-pointer inline-flex items-center gap-1.5"
+              >
+                <Download className="w-4 h-4 text-primary" />
+                <span>{exporting ? "Exporting..." : "Export"}</span>
+              </Button>
+            )}
+
+            {!isAdmin && isApproved && !pr.isFullyConvertedToPo && onCreatePo && (
+              <Button
+                type="button"
+                onClick={() => onCreatePo(pr)}
+                className="rounded-control bg-primary text-on-brand px-4 h-9 type-label-button hover:bg-primary-hover shadow-none cursor-pointer"
+              >
+                Create Purchase Order
+              </Button>
             )}
           </div>
         </div>
@@ -506,32 +510,25 @@ function PRDetailsBody({
         )}
       </div>
 
-      {/* Bottom Action Bar (Matching CreatePRForm) */}
-      <div
-        className={
-          variant === "page"
-            ? "flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-t border-divider pt-4"
-            : "flex flex-col sm:flex-row items-center justify-between gap-3 pt-4 border-t border-divider"
-        }
-      >
-        <div className="type-caption text-ink-muted">
-          {pr.updatedAt ? `Last modified: ${new Date(pr.updatedAt).toLocaleString()}` : ""}
-        </div>
+      {/* Bottom Action Bar (Modal Mode only; Page Mode renders all actions in the top-right header) */}
+      {variant === "modal" && (
+        <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-4 border-t border-divider">
+          <div className="type-caption text-ink-muted">
+            {pr.updatedAt ? `Last modified: ${new Date(pr.updatedAt).toLocaleString()}` : ""}
+          </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 ml-auto">
-          {/* Modal-only Cancel action (Page Mode renders Cancel in the top header bar, matching PODetailsView) */}
-          {variant === "modal" && !isAdmin && isPending && onCancel && (
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => onCancel(pr)}
-              className="rounded-control border border-border bg-surface px-5 h-9 type-label-button text-destructive hover:bg-notice-danger-bg shadow-none cursor-pointer"
-            >
-              Cancel Requisition
-            </Button>
-          )}
+          <div className="flex flex-wrap items-center gap-2.5 ml-auto">
+            {!isAdmin && isPending && onCancel && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => onCancel(pr)}
+                className="rounded-control border border-border bg-surface px-5 h-9 type-label-button text-destructive hover:bg-notice-danger-bg shadow-none cursor-pointer"
+              >
+                Cancel Requisition
+              </Button>
+            )}
 
-          {variant === "modal" ? (
             <ModalCloseButton
               type="button"
               variant="outline"
@@ -540,66 +537,56 @@ function PRDetailsBody({
             >
               Close
             </ModalCloseButton>
-          ) : (
-            <Button
-              type="button"
-              variant="outline"
-              onClick={onClose}
-              className="rounded-control border border-border bg-surface px-5 h-9 type-label-button text-ink hover:bg-subtle shadow-none cursor-pointer"
-            >
-              Close
-            </Button>
-          )}
 
-          {/* Modal-only Admin Operations for Pending PRs (Page Mode renders them in the top-right header bar) */}
-          {variant === "modal" && isAdmin && isPending && (
-            <>
-              {onReturn && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => onReturn(pr)}
-                  className="rounded-control border border-border bg-surface px-5 h-9 type-label-button text-ink hover:bg-subtle shadow-none cursor-pointer"
-                >
-                  Return for Revision
-                </Button>
-              )}
+            {isAdmin && isPending && (
+              <>
+                {onReturn && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => onReturn(pr)}
+                    className="rounded-control border border-border bg-surface px-5 h-9 type-label-button text-ink hover:bg-subtle shadow-none cursor-pointer"
+                  >
+                    Return for Revision
+                  </Button>
+                )}
 
-              {onReject && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => onReject(pr)}
-                  className="rounded-control border border-border bg-surface px-5 h-9 type-label-button text-destructive hover:bg-notice-danger-bg shadow-none cursor-pointer"
-                >
-                  Reject
-                </Button>
-              )}
+                {onReject && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => onReject(pr)}
+                    className="rounded-control border border-border bg-surface px-5 h-9 type-label-button text-destructive hover:bg-notice-danger-bg shadow-none cursor-pointer"
+                  >
+                    Reject
+                  </Button>
+                )}
 
-              {onApprove && (
-                <Button
-                  type="button"
-                  onClick={() => onApprove(pr)}
-                  className="rounded-control bg-primary text-on-brand px-5 h-9 type-label-button hover:bg-primary-hover shadow-none cursor-pointer"
-                >
-                  Approve
-                </Button>
-              )}
-            </>
-          )}
+                {onApprove && (
+                  <Button
+                    type="button"
+                    onClick={() => onApprove(pr)}
+                    className="rounded-control bg-primary text-on-brand px-5 h-9 type-label-button hover:bg-primary-hover shadow-none cursor-pointer"
+                  >
+                    Approve
+                  </Button>
+                )}
+              </>
+            )}
 
-          {/* Create PO for Approved PRs with remaining items */}
-          {!isAdmin && isApproved && !pr.isFullyConvertedToPo && onCreatePo && (
-            <Button
-              type="button"
-              onClick={() => onCreatePo(pr)}
-              className="rounded-control bg-primary text-on-brand px-5 h-9 type-label-button hover:bg-primary-hover shadow-none cursor-pointer"
-            >
-              Create Purchase Order
-            </Button>
-          )}
+            {/* Create PO for Approved PRs with remaining items */}
+            {!isAdmin && isApproved && !pr.isFullyConvertedToPo && onCreatePo && (
+              <Button
+                type="button"
+                onClick={() => onCreatePo(pr)}
+                className="rounded-control bg-primary text-on-brand px-5 h-9 type-label-button hover:bg-primary-hover shadow-none cursor-pointer"
+              >
+                Create Purchase Order
+              </Button>
+            )}
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }

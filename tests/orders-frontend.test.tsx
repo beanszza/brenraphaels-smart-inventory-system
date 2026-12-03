@@ -105,19 +105,26 @@ it("removes Converted to PO tab, sorts High priority PRs on top, and exposes Exp
   const approvedViewHtml = renderToStaticMarkup(
     <PRDetailsView pr={highPr} onClose={() => {}} onCancel={() => {}} onCreatePo={() => {}} />
   );
-  expect(approvedViewHtml).toContain("Purchase requisitions");
+  expect(approvedViewHtml).not.toContain("Purchase requisitions");
   expect(approvedViewHtml).toContain("Requisition details");
   expect(approvedViewHtml).toContain("Requisition summary");
+  expect(approvedViewHtml).toContain("Close");
   expect(approvedViewHtml).toContain("Export");
   expect(approvedViewHtml).toContain("Create Purchase Order");
+  expect(approvedViewHtml.indexOf(">Close<")).toBeLessThan(approvedViewHtml.indexOf("Requisition details"));
+  expect(approvedViewHtml.indexOf("Create Purchase Order")).toBeLessThan(approvedViewHtml.indexOf("Requisition details"));
   expect(approvedViewHtml).not.toContain("Cancel Requisition");
 
   const pendingPr = { ...highPr, status: "Pending Approval" } as unknown as PurchaseRequisition;
   const staffPendingViewHtml = renderToStaticMarkup(
     <PRDetailsView pr={pendingPr} isAdmin={false} onClose={() => {}} onCancel={() => {}} />
   );
+  expect(staffPendingViewHtml).not.toContain("Purchase requisitions");
   expect(staffPendingViewHtml).not.toContain(">Export<");
+  expect(staffPendingViewHtml).toContain("Close");
   expect(staffPendingViewHtml).toContain("Cancel Requisition");
+  expect(staffPendingViewHtml.indexOf(">Close<")).toBeLessThan(staffPendingViewHtml.indexOf("Requisition details"));
+  expect(staffPendingViewHtml.indexOf("Cancel Requisition")).toBeLessThan(staffPendingViewHtml.indexOf("Requisition details"));
 
   const pendingViewHtml = renderToStaticMarkup(
     <PRDetailsView pr={pendingPr} isAdmin onClose={() => {}} onApprove={() => {}} onReject={() => {}} onReturn={() => {}} onCancel={() => {}} />
@@ -205,7 +212,7 @@ it("renders remodeled full-page CreatePRForm with all PR fields and Requisition 
     />
   );
 
-  expect(html).toContain("Purchase requisitions");
+  expect(html).not.toContain("Purchase requisitions");
   expect(html).toContain("New purchase requisition");
   expect(html).toContain("Requisition details");
   expect(html).toContain("Requested items");
@@ -213,7 +220,9 @@ it("renders remodeled full-page CreatePRForm with all PR fields and Requisition 
   expect(html).toContain("PR-2026-0018");
   expect(html).toContain("Purple yam (ube)");
   expect(html).toContain("SPL-2026-0001");
+  expect(html).toContain("Cancel");
   expect(html).toContain("Save as Draft");
   expect(html).toContain("Submit for Approval");
+  expect(html.indexOf("Submit for Approval")).toBeLessThan(html.indexOf("Requisition details"));
   expect(html).toContain("1 item");
 });
