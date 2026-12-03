@@ -384,7 +384,7 @@ function PRDetailsBody({
                 <thead>
                   <tr className="border-b border-divider">
                     <th className="pb-2.5 pt-1 pr-3 type-table-header text-ink-muted font-medium">
-                      Supply Name
+                      Supply name
                     </th>
                     <th className="pb-2.5 pt-1 px-3 type-table-header text-ink-muted font-medium whitespace-nowrap">
                       Supply No.
@@ -393,10 +393,10 @@ function PRDetailsBody({
                       Unit
                     </th>
                     <th className="pb-2.5 pt-1 px-3 text-right type-table-header text-ink-muted font-medium whitespace-nowrap">
-                      Actual Inv.
+                      Actual inv.
                     </th>
                     <th className="pb-2.5 pt-1 pl-3 text-right type-table-header text-ink-muted font-medium whitespace-nowrap">
-                      Qty (To Order)
+                      Qty (To order)
                     </th>
                   </tr>
                 </thead>

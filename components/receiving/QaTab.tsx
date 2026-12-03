@@ -4,15 +4,10 @@ import { receiving } from "@/lib/receiving/client";
 
 import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { RefreshCw, Plus } from "lucide-react";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { SearchInput } from "@/components/shared/SearchInput";
+import { FilterSelect } from "@/components/shared/FilterSelect";
+import { FilterRow, StatusTabs } from "@/components/shared/StatusTabs";
 import QaTable from "./QaTable";
 import QaInspectionModal from "./QaInspectionModal";
 import AddQaModal from "./AddQaModal";
@@ -174,92 +169,37 @@ export default function QaTab() {
         </div>
       </div>
 
-      {/* Search & Filters */}
-      <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center rounded-card border border-divider bg-surface p-3">
-        <div className="flex flex-1 items-center gap-2">
+      {/* Sub-tabs with the search & filter row */}
+      <StatusTabs
+        label="Inspection view"
+        active={activeSubTab}
+        onSelect={(id) => {
+          setActiveSubTab(id as typeof activeSubTab);
+          setPage(1);
+        }}
+        tabs={tabs.map((t) => ({ key: t.id, label: t.label, count: t.count }))}
+      >
+        <FilterRow>
           <SearchInput
-            containerClassName="flex-1"
-            placeholder="Search by inspection, Goods Receipt Note, Purchase Order, Purchase Requisition, or supplier..."
+            aria-label="Search records"
+            placeholder="Search inspection, GRN, PO, PR, or supplier..."
             value={search}
             onChange={(e) => {
               setSearch(e.target.value);
               setPage(1);
             }}
           />
-          {search && (
-            <button
-              type="button"
-              onClick={() => {
-                setSearch("");
-                setPage(1);
-              }}
-              className="type-caption text-text-muted hover:text-text-primary font-medium px-2"
-            >
-              Clear
-            </button>
-          )}
-        </div>
-
-        {/* Filters */}
-        <div className="flex items-center gap-3">
-          <div className="flex items-center">
-            <Select
-              value={supplierFilter}
-              onValueChange={(val) => {
-                setSupplierFilter(val);
-                setPage(1);
-              }}
-            >
-              <SelectTrigger className="h-10 w-[180px] rounded-control border border-divider bg-surface px-3 type-body text-text-primary shadow-sm focus:ring-1 focus:ring-ring">
-                <SelectValue placeholder="All Suppliers" />
-              </SelectTrigger>
-              <SelectContent align="end" className="type-body bg-surface border-divider z-[9999]">
-                <SelectItem value="All">All Suppliers</SelectItem>
-                {uniqueSuppliers.map((supp) => (
-                  <SelectItem key={supp} value={supp}>
-                    {supp}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-        </div>
-      </div>
-
-      {/* Subtab Pill Navigation: All, Ready to Quality Assurance, Completed Quality Assurance */}
-      <div className="border-b border-divider overflow-x-auto">
-        <div className="flex items-center gap-1.5 min-w-max pb-2">
-          {tabs.map((t) => {
-            const isActive = activeSubTab === t.id;
-            return (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => {
-                  setActiveSubTab(t.id);
-                  setPage(1);
-                }}
-                className={`flex items-center gap-2 px-3 py-1.5 rounded-control type-caption font-semibold transition-all cursor-pointer ${
-                  isActive
-                    ? "bg-button-primary text-text-inverse shadow-sm"
-                    : "text-text-muted hover:text-text-primary hover:bg-surface-hover"
-                }`}
-              >
-                <span>{t.label}</span>
-                {t.count > 0 && (
-                  <span
-                    className={`px-1.5 py-0.5 rounded-pill type-caption font-mono font-medium ${
-                      isActive ? "bg-surface text-text-primary" : "bg-surface-muted text-text-muted"
-                    }`}
-                  >
-                    {t.count}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
-      </div>
+          <FilterSelect
+            label="Supplier"
+            value={supplierFilter}
+            onChange={(val) => {
+              setSupplierFilter(val);
+              setPage(1);
+            }}
+            options={[{ value: "All", label: "All suppliers" }, ...uniqueSuppliers.map((supp) => ({ value: supp, label: supp }))]}
+          />
+        </FilterRow>
+      </StatusTabs>
 
       {/* Table */}
       <QaTable

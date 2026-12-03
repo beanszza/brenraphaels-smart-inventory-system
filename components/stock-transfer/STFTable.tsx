@@ -39,12 +39,12 @@ export function STFTable({
           <thead className="border-b border-divider">
             <tr>
               <th className="sticky left-0 z-20 bg-surface py-3 pr-4 text-left type-table-header text-ink-muted whitespace-nowrap">Transfer No.</th>
-              <th className="px-4 py-3 text-left type-table-header text-ink-muted whitespace-nowrap">STR Ref</th>
+              <th className="px-4 py-3 text-left type-table-header text-ink-muted whitespace-nowrap">STR ref</th>
               <th className="px-4 py-3 text-left type-table-header text-ink-muted whitespace-nowrap">Product &amp; Variant</th>
               <th className="px-4 py-3 text-left type-table-header text-ink-muted whitespace-nowrap">Destination</th>
-              <th className="pl-4 pr-6 py-3 text-right type-table-header text-ink-muted whitespace-nowrap">Transfer Qty</th>
-              <th className="px-4 py-3 text-left type-table-header text-ink-muted whitespace-nowrap">Scheduled Date</th>
-              <th className="px-4 py-3 text-left type-table-header text-ink-muted whitespace-nowrap">Driver / Courier</th>
+              <th className="pl-4 pr-6 py-3 text-right type-table-header text-ink-muted whitespace-nowrap">Transfer qty</th>
+              <th className="px-4 py-3 text-left type-table-header text-ink-muted whitespace-nowrap">Scheduled date</th>
+              <th className="px-4 py-3 text-left type-table-header text-ink-muted whitespace-nowrap">Driver / courier</th>
               <th className="px-4 py-3 text-left type-table-header text-ink-muted whitespace-nowrap">Status</th>
               <th className="pl-4 py-3 text-right type-table-header text-ink-muted whitespace-nowrap">Actions</th>
             </tr>

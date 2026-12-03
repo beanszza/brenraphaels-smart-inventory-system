@@ -1,5 +1,6 @@
 "use client";
 
+import { StatusTabs } from "@/components/shared/StatusTabs";
 import {
   ArrowLeftRight,
   ArrowRight,
@@ -477,30 +478,15 @@ export function AiInsightsClient({ initialRun, initialAnswers, initialQuota }: P
             </span>
           </div>
 
-          <div
-            role="tablist"
-            aria-label="Insight categories"
-            className="inline-flex flex-wrap items-center gap-1 rounded-control border border-input bg-surface p-0.5"
-          >
-            {TABS.map((t) => (
-              <button
-                key={t}
-                type="button"
-                role="tab"
-                aria-selected={tab === t}
-                onClick={() => setTab(t)}
-                className={`h-7 inline-flex items-center gap-1.5 rounded-control px-2.5 type-caption font-medium transition-colors cursor-pointer ${
-                  tab === t
-                    ? "bg-primary text-on-brand"
-                    : "text-ink-secondary hover:bg-page hover:text-ink"
-                }`}
-              >
-                <span>{t === "all" ? "All" : CATEGORY_LABELS[t]}</span>
-                <span className={tab === t ? "opacity-80" : "text-ink-muted"}>{countFor(t)}</span>
-              </button>
-            ))}
-          </div>
         </div>
+
+        <StatusTabs
+          plain
+          label="Insight categories"
+          active={tab}
+          onSelect={setTab}
+          tabs={TABS.map((t) => ({ key: t, label: t === "all" ? "All" : CATEGORY_LABELS[t], count: countFor(t) }))}
+        />
 
         {shownCards.length === 0 ? (
           <div className="rounded-xl border border-border bg-card px-5 py-8 text-center text-sm text-muted-foreground">

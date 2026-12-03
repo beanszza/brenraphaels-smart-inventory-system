@@ -35,12 +35,12 @@ export default function CategoryTable({
         <thead>
           <tr className="border-b border-divider">
             <th className="sticky left-0 z-20 bg-surface w-12 pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">No.</th>
-            <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap min-w-[180px]">Category Name</th>
+            <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap min-w-[180px]">Category name</th>
             <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">Description</th>
-            <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">Linked Items</th>
+            <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">Linked items</th>
             <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">Expiry</th>
             <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">Status</th>
-            {canConfigure && <th className="w-16 pb-2.5 pt-1 pl-4 type-table-header text-ink-muted text-center whitespace-nowrap">Actions</th>}
+            {canConfigure && <th className="w-16 pb-2.5 pt-1 pl-4 type-table-header text-ink-muted text-right whitespace-nowrap">Actions</th>}
           </tr>
         </thead>
         <tbody className="divide-y divide-divider">
@@ -77,7 +77,7 @@ export default function CategoryTable({
                   <StatusBadge status={item.isActive !== false ? "Active" : "Inactive"} />
                 </td>
                 {canConfigure && (
-                  <td className="w-16 py-3 pl-4 text-center whitespace-nowrap">
+                  <td className="w-16 py-3 pl-4 text-right whitespace-nowrap">
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
                         <button

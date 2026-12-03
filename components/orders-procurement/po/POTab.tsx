@@ -1,5 +1,7 @@
 "use client";
 
+import { FilterRow, StatusTabs } from "@/components/shared/StatusTabs";
+import { FilterSelect } from "@/components/shared/FilterSelect";
 import { useTrackedTransition } from "@/hooks/use-loading-bar";
 import React, { useState, useMemo } from "react";
 import Link from "next/link";
@@ -10,13 +12,6 @@ import {
   RefreshCw,
   History,
 } from "lucide-react";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { SearchInput } from "@/components/shared/SearchInput";
 import { ActionConfirmModal } from "@/components/shared/ActionConfirmModal";
@@ -344,78 +339,38 @@ export function POTab({ initialOrders }: { initialOrders: PurchaseOrderPO[] }) {
         </div>
       </div>
 
-      {/* Status Sub-tabs */}
-      <div className="overflow-x-auto">
-        <div className="flex items-center gap-1 min-w-max">
-          {STATUS_TABS.map((tab) => {
-            const count = counts[tab] || 0;
-            const isSelected = activeTab === tab;
-            return (
-              <button
-                key={tab}
-                type="button"
-                onClick={() => {
-                  setActiveTab(tab);
-                  setPage(1);
-                }}
-                aria-pressed={isSelected}
-                className={`flex items-center gap-1.5 px-3.5 py-2 rounded-control type-label-tab transition-colors cursor-pointer whitespace-nowrap ${isSelected
-                  ? "bg-status-purple-bg text-primary"
-                  : "text-ink-muted hover:text-ink hover:bg-subtle"
-                  }`}
-              >
-                <span>{tab}</span>
-                <span className="tabular-nums">{count}</span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
+      {/* Status tabs with the search & filter row */}
+      <StatusTabs
+        label="Purchase order status"
+        active={activeTab}
+        onSelect={(tab) => {
+          setActiveTab(tab as typeof activeTab);
+          setPage(1);
+        }}
+        tabs={STATUS_TABS.map((tab) => ({ key: tab as string, label: tab, count: counts[tab] || 0 }))}
+      >
+        <FilterRow>
+          <SearchInput
+            placeholder="Search PO No., PR ref, or supplier..."
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(1);
+            }}
+          />
+          <FilterSelect
+            label="Supplier"
+            prefix="Supplier:"
+            value={supplierFilter === "" ? "all" : supplierFilter}
+            onChange={(val) => {
+              setSupplierFilter(val === "all" ? "" : val);
+              setPage(1);
+            }}
+            options={[{ value: "all", label: "All suppliers" }, ...uniqueSuppliers.map((sup) => ({ value: sup, label: sup }))]}
+          />
+        </FilterRow>
+      </StatusTabs>
 
-      {/* Standalone Filters & Search Row */}
-      <div className="flex flex-wrap items-center gap-2">
-        <Select
-          value={supplierFilter === "" ? "all" : supplierFilter}
-          onValueChange={(val) => {
-            setSupplierFilter(val === "all" ? "" : val);
-            setPage(1);
-          }}
-        >
-          <SelectTrigger className="h-[38px] w-full sm:w-auto sm:min-w-[230px] rounded-control border border-input bg-surface px-3 type-body text-ink shadow-none focus:ring-1 focus:ring-ring">
-            <span className="truncate">
-              <span className="text-ink-muted font-normal mr-1.5">Supplier:</span>
-              <span className="font-medium text-ink">
-                <SelectValue placeholder="All Suppliers" />
-              </span>
-            </span>
-          </SelectTrigger>
-          <SelectContent
-            position="popper"
-            side="bottom"
-            align="start"
-            sideOffset={4}
-            avoidCollisions={false}
-            className="min-w-[230px] max-h-72"
-          >
-            <SelectItem value="all">All Suppliers</SelectItem>
-            {uniqueSuppliers.map((sup) => (
-              <SelectItem key={sup} value={sup}>
-                {sup}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-
-        <SearchInput
-          containerClassName="flex-none w-full sm:w-[300px] h-[38px]"
-          placeholder="Search PO No., PR ref, or supplier..."
-          value={search}
-          onChange={(e) => {
-            setSearch(e.target.value);
-            setPage(1);
-          }}
-        />
-      </div>
 
       {/* Padded Table Card */}
       {loading ? (

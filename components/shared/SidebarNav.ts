@@ -183,8 +183,8 @@ export const systems: SystemItem[] = [
   {
     fullName: "Inventory Management System",
     portalName: "IMS",
-    desc: "Inventory & logistics",
-    icon: Truck,
+    desc: "Inventory & stock management",
+    icon: Package,
     active: true,
   },
 ];

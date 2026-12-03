@@ -1,3 +1,4 @@
+import { StatusTabs } from "@/components/shared/StatusTabs";
 import Link from "next/link";
 import { History } from "lucide-react";
 import type { ReactNode } from "react";
@@ -18,31 +19,23 @@ export default function ViewGoodsReceiving({
         title="Goods Receiving & Inbound Logistics"
         description="Receive inbound supplier deliveries, verify batch counts, and conduct Quality Assurance inspections."
       />
-      <div className="flex items-center justify-between border-b border-divider gap-2">
-        <nav aria-label="Goods Receiving" className="min-w-0">
-          <div className="flex items-center gap-2 overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-            <Link
-              href="/goods-receiving?tab=grn"
-              prefetch={true}
-              aria-current="page"
-              className="flex items-center gap-2 px-4 py-2.5 type-label-tab font-semibold uppercase border-b-2 transition-all cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-primary border-primary text-primary"
-            >
-              <span>Goods receipt notes / Receive</span>
-            </Link>
-          </div>
-        </nav>
-        {isAdmin && (
-          <div className="pb-1.5 shrink-0">
-            <Link
-              href="/goods-receiving/logs"
-              className="inline-flex items-center gap-1.5 h-9 rounded-control border border-border bg-surface px-3.5 py-2 type-label-button text-ink hover:bg-subtle transition-colors cursor-pointer"
-            >
-              <History size={15} />
-              <span>Transaction History</span>
-            </Link>
-          </div>
-        )}
-      </div>
+      <StatusTabs
+        plain
+        label="Goods Receiving"
+        active="grn"
+        tabs={[{ key: "grn", label: "Goods Receipt Notes / Receive", href: "/goods-receiving?tab=grn" }]}
+        actions={
+          isAdmin && (
+              <Link
+                href="/goods-receiving/logs"
+                className="inline-flex items-center gap-1.5 h-9 rounded-control border border-border bg-surface px-3.5 type-label-button-sm text-ink hover:bg-subtle transition-colors cursor-pointer"
+              >
+                <History size={15} />
+                <span>Transaction History</span>
+              </Link>
+          )
+        }
+      />
     </>
   );
 

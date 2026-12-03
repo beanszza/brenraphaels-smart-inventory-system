@@ -134,13 +134,13 @@ export default function ProductionSummaryModal({
             </h4>
             <div className="border border-divider rounded-control overflow-hidden">
               <table className="w-full type-body text-left border-collapse">
-                <thead className="bg-surface-secondary text-text-muted font-semibold uppercase tracking-wider type-caption border-b border-divider">
+                <thead className="bg-surface text-text-muted font-medium type-caption border-b border-divider">
                   <tr className="table-head-row text-left whitespace-nowrap">
                     <th className="table-th py-2.5 px-3">Ingredient</th>
                     <th className="table-th py-2.5 px-3">Supplier</th>
-                    <th className="table-th py-2.5 px-3">Lot Number</th>
+                    <th className="table-th py-2.5 px-3">Lot number</th>
                     <th className="table-th py-2.5 px-3">Quantity</th>
-                    <th className="table-th py-2.5 px-3 text-right">Lot Expiry</th>
+                    <th className="table-th py-2.5 px-3 text-right">Lot expiry</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-divider">

@@ -1,4 +1,5 @@
 "use client";
+import { FilterRow, StatusTabs } from "@/components/shared/StatusTabs";
 import { useTrackedTransition } from "@/hooks/use-loading-bar";
 import { actionResponse } from "@/lib/resources/action-response";
 import { listTransfers, getTransfer } from "@/app/actions/stock-transfer/transfers";
@@ -269,105 +270,49 @@ export default function StockTransferModule({
       <StockTransferSummaryCards metrics={metrics} />
 
       {/* Primary Section Tabs (Stock Transfers vs Locations) */}
-      <div className="border-b border-divider">
-        <div className="flex items-center gap-2 overflow-x-auto">
-          <button
-            type="button"
-            onClick={() => startTransition(() => router.push("/stock-transfer"))}
-            className={`flex items-center gap-2 px-4 py-2.5 type-label-tab border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
-              activeMainTab === "transfers"
-                ? "border-primary text-primary"
-                : "border-transparent text-ink-muted hover:text-ink"
-            }`}
-          >
-            <span>STOCK TRANSFERS</span>
-            {statusCounts.All > 0 && (
-              <span className="px-1.5 py-0.5 rounded-full type-caption tabular-nums bg-subtle text-ink-muted">
-                {statusCounts.All}
-              </span>
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => startTransition(() => router.push("/stock-transfer?tab=locations"))}
-            className={`flex items-center gap-2 px-4 py-2.5 type-label-tab border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
-              activeMainTab === "locations"
-                ? "border-primary text-primary"
-                : "border-transparent text-ink-muted hover:text-ink"
-            }`}
-          >
-            <span>LOCATIONS</span>
-          </button>
-        </div>
-      </div>
+      <StatusTabs
+        plain
+        label="Stock transfer sections"
+        active={activeMainTab}
+        onSelect={(key) =>
+          startTransition(() => router.push(key === "locations" ? "/stock-transfer?tab=locations" : "/stock-transfer"))
+        }
+        tabs={[
+          { key: "transfers", label: "Stock Transfers", count: statusCounts.All > 0 ? statusCounts.All : undefined },
+          { key: "locations", label: "Locations" },
+        ]}
+      />
 
       {/* Content based on Primary Tab */}
       {activeMainTab === "locations" ? (
         <LocationsTab locations={locations} loading={loading} onRefresh={refreshAll} />
       ) : (
         <div className="space-y-4">
-          {/* Sub-status Tabs Row (Admin Requests tab + Status Tabs) */}
-          <div className="overflow-x-auto custom-scrollbar">
-            <div className="flex items-center gap-1 min-w-max">
-              {/* Admin Requests Tab (Visible ONLY to Admin) */}
-              {isAdmin && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveStatusTab("Requests");
-                    setPage(1);
-                  }}
-                  className={`flex items-center gap-1.5 px-3.5 py-2 rounded-control type-label-tab transition-colors cursor-pointer whitespace-nowrap ${
-                    activeStatusTab === "Requests"
-                      ? "bg-status-purple-bg text-primary"
-                      : "text-ink-muted hover:text-ink hover:bg-subtle"
-                  }`}
-                >
-                  <span>Requests</span>
-                  <span className="tabular-nums">{statusCounts.Requests || 0}</span>
-                </button>
-              )}
+          {/* Status tabs with the search row */}
+          <StatusTabs
+            label="Transfer status"
+            active={activeStatusTab}
+            onSelect={(tab) => {
+              setActiveStatusTab(tab);
+              setPage(1);
+            }}
+            tabs={[
+              ...(isAdmin ? [{ key: "Requests", label: "Requests", count: statusCounts.Requests || 0 }] : []),
+              ...STATUS_TABS.map((tab) => ({ key: tab as string, label: tab, count: statusCounts[tab] || 0 })),
+            ]}
+          >
+            <FilterRow>
+              <SearchInput
+                placeholder="Search request, branch, or product..."
+                value={search}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setPage(1);
+                }}
+              />
+            </FilterRow>
+          </StatusTabs>
 
-              {/* Standard Status Tabs */}
-              {STATUS_TABS.map((tab) => {
-                const count = statusCounts[tab] || 0;
-                const isSelected = activeStatusTab === tab;
-
-                return (
-                  <button
-                    key={tab}
-                    type="button"
-                    onClick={() => {
-                      setActiveStatusTab(tab);
-                      setPage(1);
-                    }}
-                    className={`flex items-center gap-1.5 px-3.5 py-2 rounded-control type-label-tab transition-colors cursor-pointer whitespace-nowrap ${
-                      isSelected
-                        ? "bg-status-purple-bg text-primary"
-                        : "text-ink-muted hover:text-ink hover:bg-subtle"
-                    }`}
-                  >
-                    <span>{tab}</span>
-                    <span className="tabular-nums">{count}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Standalone Search Row */}
-          <div className="flex flex-wrap items-center gap-2">
-            <SearchInput
-              containerClassName="flex-none w-full sm:w-[320px] h-[38px]"
-              placeholder="Search request, branch, or product..."
-              value={search}
-              onChange={(e) => {
-                setSearch(e.target.value);
-                setPage(1);
-              }}
-            />
-          </div>
 
           {/* Unified Table Section with Embedded Pagination */}
           <STRTable

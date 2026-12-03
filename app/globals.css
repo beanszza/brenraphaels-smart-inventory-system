@@ -431,3 +431,15 @@ nav::-webkit-scrollbar { display: none; }
     transform: scaleX(0.85);
   }
 }
+
+/* Table headers everywhere: small, muted, medium weight, never uppercase (utilities on a <th> still win). */
+@layer base {
+  thead th {
+    font-size: 12px;
+    line-height: 16px;
+    font-weight: 500;
+    color: var(--ink-muted);
+    text-transform: none;
+    letter-spacing: normal;
+  }
+}

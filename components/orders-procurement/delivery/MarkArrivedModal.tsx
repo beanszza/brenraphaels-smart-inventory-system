@@ -253,10 +253,10 @@ function MarkArrivedBody({
               <thead>
                 <tr className="border-b border-divider text-ink-muted type-table-header">
                   <th className="py-1.5 pr-3 font-medium">Item</th>
-                  <th className="py-1.5 px-3 font-medium whitespace-nowrap">Supply Number</th>
-                  <th className="py-1.5 px-3 font-medium whitespace-nowrap">Unit of Measure</th>
+                  <th className="py-1.5 px-3 font-medium whitespace-nowrap">Supply number</th>
+                  <th className="py-1.5 px-3 font-medium whitespace-nowrap">Unit of measure</th>
                   <th className="py-1.5 pl-3 text-right font-medium whitespace-nowrap">
-                    Shipment Quantity
+                    Shipment quantity
                   </th>
                 </tr>
               </thead>

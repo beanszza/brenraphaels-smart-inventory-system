@@ -1,4 +1,6 @@
 "use client";
+import { FilterRow, StatusTabs } from "@/components/shared/StatusTabs";
+import { FilterSelect } from "@/components/shared/FilterSelect";
 import { useTrackedTransition } from "@/hooks/use-loading-bar";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -8,13 +10,6 @@ import { useStaff } from "@/context/StaffContext";
 import { isAdminStaff } from "@/lib/auth-roles";
 
 import React, { useState, useMemo } from "react";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { SearchInput } from "@/components/shared/SearchInput";
 import DiscrepancyTable from "./DiscrepancyTable";
@@ -122,33 +117,7 @@ export default function DiscrepancyTab({ initialDiscrepancies }: { initialDiscre
     <div className="space-y-5 animate-page-in">
       {/* Top action & subtab row */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        {/* Subtab Pill Navigation */}
-        <div className="overflow-x-auto">
-          <div className="flex items-center gap-1 min-w-max">
-            {tabs.map((t) => {
-              const isActive = activeSubTab === t.id;
-              return (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => {
-                    setActiveSubTab(t.id);
-                    setPage(1);
-                  }}
-                  aria-pressed={isActive}
-                  className={`flex items-center gap-1.5 px-3.5 py-2 rounded-control type-label-tab transition-colors cursor-pointer whitespace-nowrap ${
-                    isActive
-                      ? "bg-status-purple-bg text-primary"
-                      : "text-ink-muted hover:text-ink hover:bg-subtle"
-                  }`}
-                >
-                  <span>{t.label}</span>
-                  <span className="tabular-nums">{t.count}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
+        <div />
 
         <div className="flex flex-wrap items-center gap-2">
           <Button
@@ -177,63 +146,38 @@ export default function DiscrepancyTab({ initialDiscrepancies }: { initialDiscre
         </div>
       </div>
 
-      {/* Standalone Filters & Search Row */}
-      <div className="flex flex-wrap items-center gap-2">
-        <Select
-          value={supplierFilter}
-          onValueChange={(val) => {
-            setSupplierFilter(val);
-            setPage(1);
-          }}
-        >
-          <SelectTrigger aria-label="Filter by supplier" className="h-[38px] w-full sm:w-auto sm:min-w-[230px] rounded-control border border-input bg-surface px-3 type-body text-ink shadow-none focus:ring-1 focus:ring-ring">
-            <span className="truncate">
-              <span className="text-ink-muted font-normal mr-1.5">Supplier:</span>
-              <span className="font-medium text-ink">
-                <SelectValue placeholder="All Suppliers" />
-              </span>
-            </span>
-          </SelectTrigger>
-          <SelectContent
-            position="popper"
-            side="bottom"
-            align="start"
-            sideOffset={4}
-            avoidCollisions={false}
-            className="min-w-[230px] max-h-72"
-          >
-            <SelectItem value="All">All Suppliers</SelectItem>
-            {uniqueSuppliers.map((supp) => (
-              <SelectItem key={supp} value={supp}>
-                {supp}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-
-        <SearchInput
-          aria-label="Search records"
-          containerClassName="flex-none w-full sm:w-[300px] h-[38px]"
-          placeholder="Search discrepancy, GRN, or item..."
-          value={search}
-          onChange={(e) => {
-            setSearch(e.target.value);
-            setPage(1);
-          }}
-        />
-        {search && (
-          <button
-            type="button"
-            onClick={() => {
-              setSearch("");
+      {/* Sub-tabs with the search & filter row */}
+      <StatusTabs
+        label="Discrepancy status"
+        active={activeSubTab}
+        onSelect={(id) => {
+          setActiveSubTab(id as typeof activeSubTab);
+          setPage(1);
+        }}
+        tabs={tabs.map((t) => ({ key: t.id, label: t.label, count: t.count }))}
+      >
+        <FilterRow>
+          <SearchInput
+            aria-label="Search records"
+            placeholder="Search discrepancy, GRN, or item..."
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
               setPage(1);
             }}
-            className="type-caption text-ink-muted hover:text-ink font-medium px-2 cursor-pointer"
-          >
-            Clear
-          </button>
-        )}
-      </div>
+          />
+          <FilterSelect
+            label="Supplier"
+            prefix="Supplier:"
+            value={supplierFilter}
+            onChange={(val) => {
+              setSupplierFilter(val);
+              setPage(1);
+            }}
+            options={[{ value: "All", label: "All suppliers" }, ...uniqueSuppliers.map((supp) => ({ value: supp, label: supp }))]}
+          />
+        </FilterRow>
+      </StatusTabs>
 
       {/* Padded Table Card */}
       <div className="rounded-card border border-border bg-surface p-5">

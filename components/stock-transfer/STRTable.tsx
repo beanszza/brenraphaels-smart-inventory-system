@@ -59,10 +59,10 @@ export function STRTable({
               <th className="px-4 py-3 text-left type-table-header text-ink-muted whitespace-nowrap">Variant</th>
               <th className="pl-4 pr-6 py-3 text-right type-table-header text-ink-muted whitespace-nowrap">Qty</th>
               {showCourier && (
-                <th className="px-4 py-3 text-left type-table-header text-ink-muted whitespace-nowrap">Courier / Driver</th>
+                <th className="px-4 py-3 text-left type-table-header text-ink-muted whitespace-nowrap">Courier / driver</th>
               )}
               <th className="px-4 py-3 text-left type-table-header text-ink-muted whitespace-nowrap">Status</th>
-              <th className="pl-4 py-3 text-center type-table-header text-ink-muted whitespace-nowrap w-16">Actions</th>
+              <th className="pl-4 py-3 text-right type-table-header text-ink-muted whitespace-nowrap w-16">Actions</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-divider">
@@ -152,7 +152,7 @@ export function STRTable({
 
                   {/* Actions (Three dots Menu - View Details only) */}
                   <td
-                    className="pl-4 py-3 text-center whitespace-nowrap"
+                    className="pl-4 py-3 text-right whitespace-nowrap"
                     onClick={(e) => e.stopPropagation()}
                   >
                     <DropdownMenu>

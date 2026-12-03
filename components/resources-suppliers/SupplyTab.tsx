@@ -3,7 +3,6 @@
 import React from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Plus, FileText, RefreshCw } from "lucide-react";
 import { SearchInput } from "@/components/shared/SearchInput";
 import Link from "next/link";
@@ -11,7 +10,8 @@ import Pagination from "@/components/Pagination";
 import { useIsAdmin } from "@/context/StaffContext";
 import { SupplyItem } from "./types";
 import SupplyTable from "./SupplyTable";
-import ResourceStatusTabs from "./ResourceStatusTabs";
+import { FilterSelect } from "@/components/shared/FilterSelect";
+import { FilterRow, StatusTabs } from "@/components/shared/StatusTabs";
 
 interface SupplyTabProps {
   supplies: SupplyItem[];
@@ -125,58 +125,46 @@ export default function SupplyTab({
         </div>
       </div>
 
-      <ResourceStatusTabs
-        value={statusFilter}
-        counts={statusCounts}
-        onChange={(status) => {
-          onStatusFilterChange(status);
+      <StatusTabs
+        label="Status"
+        active={statusFilter}
+        onSelect={(status) => {
+          onStatusFilterChange(status as "All" | "Active" | "Inactive");
           onPageChange(1);
         }}
-      />
-
-      <div className="flex flex-wrap items-center gap-2">
-        <Select
-          value={categoryFilter}
-          onValueChange={(val) => {
-            onCategoryFilterChange(val);
-            onPageChange(1);
-          }}
-        >
-          <SelectTrigger className="h-[38px] w-full sm:w-auto sm:min-w-[230px] rounded-control border border-input bg-surface px-3 type-body text-ink shadow-none focus:ring-1 focus:ring-ring">
-            <span className="truncate">
-              <span className="text-ink-muted font-normal mr-1.5">Category:</span>
-              <span className="font-medium text-ink">
-                <SelectValue placeholder="All Categories" />
-              </span>
-            </span>
-          </SelectTrigger>
-          <SelectContent
-            position="popper"
-            side="bottom"
-            align="start"
-            sideOffset={4}
-            avoidCollisions={false}
-            className="min-w-[230px] max-h-72"
-          >
-            <SelectItem value="All">All Categories</SelectItem>
-            {categories.map((c) => (
-              <SelectItem key={c.categoryId} value={c.categoryName}>
-                {c.categoryName === "Tools and Supplies" ? "Tools & Supplies" : c.categoryName}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-
-        <SearchInput
-          containerClassName="flex-none w-full sm:w-[300px] h-[38px]"
-          placeholder="Search supply name or code..."
-          value={searchQuery}
-          onChange={(e) => {
-            onSearchChange(e.target.value);
-            onPageChange(1);
-          }}
-        />
-      </div>
+        tabs={[
+          { key: "All", label: "All", count: statusCounts.all || 0 },
+          { key: "Active", label: "Active", count: statusCounts.active || 0 },
+          { key: "Inactive", label: "Inactive", count: statusCounts.inactive || 0 },
+        ]}
+      >
+        <FilterRow>
+          <SearchInput
+            placeholder="Search supply name or code..."
+            value={searchQuery}
+            onChange={(e) => {
+              onSearchChange(e.target.value);
+              onPageChange(1);
+            }}
+          />
+          <FilterSelect
+            label="Category"
+            prefix="Category:"
+            value={categoryFilter}
+            onChange={(val) => {
+              onCategoryFilterChange(val);
+              onPageChange(1);
+            }}
+            options={[
+              { value: "All", label: "All categories" },
+              ...categories.map((c) => ({
+                value: c.categoryName,
+                label: c.categoryName === "Tools and Supplies" ? "Tools & Supplies" : c.categoryName,
+              })),
+            ]}
+          />
+        </FilterRow>
+      </StatusTabs>
 
       <div className="rounded-card border border-border bg-surface p-5">
         <SupplyTable

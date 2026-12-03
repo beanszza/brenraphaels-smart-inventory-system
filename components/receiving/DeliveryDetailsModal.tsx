@@ -148,11 +148,11 @@ export default function DeliveryDetailsModal({
               </div>
               <div className="overflow-x-auto rounded-control border border-divider bg-surface shadow-card">
                 <table className="w-full border-collapse">
-                  <thead className="table-head-row border-b border-divider bg-surface-muted/30">
+                  <thead className="table-head-row border-b border-divider bg-surface">
                     <tr className="text-left table-th text-text-muted whitespace-nowrap">
-                      <th className="px-4 py-4">Item Name</th>
-                      <th className="px-4 py-4 text-right">Declared Qty</th>
-                      <th className="px-4 py-4">Unit of Measure</th>
+                      <th className="px-4 py-4">Item name</th>
+                      <th className="px-4 py-4 text-right">Declared qty</th>
+                      <th className="px-4 py-4">Unit of measure</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-divider">

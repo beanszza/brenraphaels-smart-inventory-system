@@ -1,4 +1,6 @@
 "use client";
+import { FilterRow, StatusTabs } from "@/components/shared/StatusTabs";
+import { FilterSelect } from "@/components/shared/FilterSelect";
 import { useTrackedTransition } from "@/hooks/use-loading-bar";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -6,13 +8,6 @@ import dynamic from "next/dynamic";
 
 import React, { useState, useEffect, useMemo } from "react";
 import { RefreshCw, Plus, History } from "lucide-react";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { SearchInput } from "@/components/shared/SearchInput";
 import GrnTable from "./GrnTable";
@@ -274,106 +269,46 @@ export default function GrnTab({ initialReceipts, initialDeliveries }: GrnTabPro
         </div>
       </div>
 
-      {/* Subtab Pill Navigation */}
-      <div className="overflow-x-auto">
-        <div className="flex items-center gap-1 min-w-max">
-          <button
-            type="button"
-            onClick={() => {
-              setActiveSubTab("pending");
-              setPage(1);
-            }}
-            aria-pressed={activeSubTab === "pending"}
-            className={`flex items-center gap-1.5 px-3.5 py-2 rounded-control type-label-tab transition-colors cursor-pointer whitespace-nowrap ${
-              activeSubTab === "pending"
-                ? "bg-status-purple-bg text-primary"
-                : "text-ink-muted hover:text-ink hover:bg-subtle"
-            }`}
-          >
-            <span>Pending Receiving</span>
-            <span className="tabular-nums">{counts.pending}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setActiveSubTab("posted");
-              setPage(1);
-            }}
-            aria-pressed={activeSubTab === "posted"}
-            className={`flex items-center gap-1.5 px-3.5 py-2 rounded-control type-label-tab transition-colors cursor-pointer whitespace-nowrap ${
-              activeSubTab === "posted"
-                ? "bg-status-purple-bg text-primary"
-                : "text-ink-muted hover:text-ink hover:bg-subtle"
-            }`}
-          >
-            <span>Posted GRNs</span>
-            <span className="tabular-nums">{counts.posted}</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Standalone Filters & Search Row */}
-      <div className="flex flex-wrap items-center gap-2">
-        <Select
-          value={supplierFilter}
-          onValueChange={(val) => {
-            setSupplierFilter(val);
-            setPage(1);
-          }}
-        >
-          <SelectTrigger aria-label="Filter by supplier" className="h-[38px] w-full sm:w-auto sm:min-w-[230px] rounded-control border border-input bg-surface px-3 type-body text-ink shadow-none focus:ring-1 focus:ring-ring">
-            <span className="truncate">
-              <span className="text-ink-muted font-normal mr-1.5">Supplier:</span>
-              <span className="font-medium text-ink">
-                <SelectValue placeholder="All Suppliers" />
-              </span>
-            </span>
-          </SelectTrigger>
-          <SelectContent
-            position="popper"
-            side="bottom"
-            align="start"
-            sideOffset={4}
-            avoidCollisions={false}
-            className="min-w-[230px] max-h-72"
-          >
-            <SelectItem value="All">All Suppliers</SelectItem>
-            {uniqueSuppliers.map((supp) => (
-              <SelectItem key={supp} value={supp}>
-                {supp}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-
-        <SearchInput
-          aria-label="Search records"
-          containerClassName="flex-none w-full sm:w-[300px] h-[38px]"
-          placeholder={
+      {/* Sub-tabs with the search & filter row */}
+      <StatusTabs
+        label="Receiving view"
+        active={activeSubTab}
+        onSelect={(id) => {
+          setActiveSubTab(id as typeof activeSubTab);
+          setPage(1);
+        }}
+        tabs={[
+          { key: "pending", label: "Pending Receiving", count: counts.pending },
+          { key: "posted", label: "Posted GRNs", count: counts.posted },
+        ]}
+      >
+        <FilterRow>
+          <SearchInput
+            aria-label="Search records"
+            placeholder={
             activeSubTab === "pending"
               ? "Search delivery or supplier..."
               : "Search GRN, delivery, or supplier..."
           }
-          value={search}
-          onChange={(e) => {
-            setSearch(e.target.value);
-            setPage(1);
-          }}
-        />
-        {search && (
-          <button
-            type="button"
-            onClick={() => {
-              setSearch("");
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
               setPage(1);
             }}
-            className="type-caption text-ink-muted hover:text-ink font-medium px-2 cursor-pointer"
-          >
-            Clear
-          </button>
-        )}
-      </div>
+          />
+          <FilterSelect
+            label="Supplier"
+            prefix="Supplier:"
+            value={supplierFilter}
+            onChange={(val) => {
+              setSupplierFilter(val);
+              setPage(1);
+            }}
+            options={[{ value: "All", label: "All suppliers" }, ...uniqueSuppliers.map((supp) => ({ value: supp, label: supp }))]}
+          />
+        </FilterRow>
+      </StatusTabs>
+
 
       {/* Padded Table Card */}
       <div className="rounded-card border border-border bg-surface p-5">

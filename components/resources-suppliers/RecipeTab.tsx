@@ -11,7 +11,7 @@ import { useIsAdmin } from "@/context/StaffContext";
 import { Recipe } from "./types";
 
 import RecipeTable from "./RecipeTable";
-import ResourceStatusTabs from "./ResourceStatusTabs";
+import { FilterRow, StatusTabs } from "@/components/shared/StatusTabs";
 
 interface RecipeTabProps {
   recipes: Recipe[];
@@ -113,26 +113,30 @@ export default function RecipeTab({
         </div>
       </div>
 
-      <ResourceStatusTabs
-        value={statusFilter}
-        counts={statusCounts}
-        onChange={(status) => {
-          onStatusFilterChange(status);
+      <StatusTabs
+        label="Status"
+        active={statusFilter}
+        onSelect={(status) => {
+          onStatusFilterChange(status as "All" | "Active" | "Inactive");
           onPageChange(1);
         }}
-      />
-
-      <div className="flex flex-wrap items-center gap-2">
-        <SearchInput
-          containerClassName="flex-none w-full sm:w-[300px] h-[38px]"
-          placeholder="Search recipe or product name..."
-          value={searchQuery}
-          onChange={(e) => {
-            onSearchChange(e.target.value);
-            onPageChange(1);
-          }}
-        />
-      </div>
+        tabs={[
+          { key: "All", label: "All", count: statusCounts.all || 0 },
+          { key: "Active", label: "Active", count: statusCounts.active || 0 },
+          { key: "Inactive", label: "Inactive", count: statusCounts.inactive || 0 },
+        ]}
+      >
+        <FilterRow>
+          <SearchInput
+            placeholder="Search recipe or product name..."
+            value={searchQuery}
+            onChange={(e) => {
+              onSearchChange(e.target.value);
+              onPageChange(1);
+            }}
+          />
+        </FilterRow>
+      </StatusTabs>
 
       <div className="rounded-card border border-border bg-surface p-5">
         <RecipeTable

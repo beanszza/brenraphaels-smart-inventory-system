@@ -15,15 +15,15 @@ export default function LocationTable({ locations, onEdit, onView }: LocationTab
   const [activeDropdownId, setActiveDropdownId] = useState<string | null>(null);
 
   return (
-    <div className="overflow-x-auto custom-scrollbar rounded-panel border border-divider bg-surface">
+    <div className="overflow-x-auto custom-scrollbar rounded-card border border-border bg-surface">
       <table className="w-full border-collapse">
         <thead>
-          <tr className="border-b border-divider bg-surface-hover">
-            <th className="sticky left-0 z-20 min-w-[160px] w-48 px-3 py-3 text-left font-semibold text-text-muted type-table-header tracking-wider whitespace-nowrap bg-surface-hover backdrop-blur-xs border-r border-divider shadow-[2px_0_5px_-2px_rgba(0,0,0,0.06)]">LOCATION NAME</th>
-            <th className="px-3 py-3 text-left font-semibold text-text-muted type-table-header tracking-wider whitespace-nowrap">TYPE</th>
-            <th className="px-3 py-3 text-left font-semibold text-text-muted type-table-header tracking-wider whitespace-nowrap">ADDRESS</th>
-            <th className="px-3 py-3 text-left font-semibold text-text-muted type-table-header tracking-wider whitespace-nowrap">STATUS</th>
-            <th className="px-3 py-3 text-center font-semibold text-text-muted type-table-header tracking-wider whitespace-nowrap">ACTIONS</th>
+          <tr className="border-b border-divider bg-surface">
+            <th className="sticky left-0 z-20 min-w-[160px] w-48 px-3 py-3 text-left font-medium text-text-muted type-table-header whitespace-nowrap bg-surface backdrop-blur-xs shadow-[2px_0_5px_-2px_rgba(0,0,0,0.06)]">Location name</th>
+            <th className="px-3 py-3 text-left font-medium text-text-muted type-table-header whitespace-nowrap">Type</th>
+            <th className="px-3 py-3 text-left font-medium text-text-muted type-table-header whitespace-nowrap">Address</th>
+            <th className="px-3 py-3 text-left font-medium text-text-muted type-table-header whitespace-nowrap">Status</th>
+            <th className="px-3 py-3 text-right font-medium text-text-muted type-table-header whitespace-nowrap">Actions</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-divider">
@@ -36,13 +36,13 @@ export default function LocationTable({ locations, onEdit, onView }: LocationTab
           ) : (
             locations.map((loc) => (
               <tr key={loc.id} className="hover:bg-surface-hover/60 transition-colors group">
-                <td className="sticky left-0 z-10 min-w-[160px] w-48 px-3 py-3 font-semibold text-text-primary type-table-cell whitespace-nowrap bg-surface group-hover:bg-surface-hover transition-colors border-r border-divider shadow-[2px_0_5px_-2px_rgba(0,0,0,0.06)]">{loc.name}</td>
+                <td className="sticky left-0 z-10 min-w-[160px] w-48 px-3 py-3 font-semibold text-text-primary type-table-cell whitespace-nowrap bg-surface group-hover:bg-surface-hover transition-colors shadow-[2px_0_5px_-2px_rgba(0,0,0,0.06)]">{loc.name}</td>
                 <td className="px-3 py-3 text-text-muted type-table-cell whitespace-nowrap">{loc.type}</td>
                 <td className="px-3 py-3 text-text-muted type-table-cell">{loc.address}</td>
                 <td className="px-3 py-3">
                   <StatusBadge status={loc.status} />
                 </td>
-                <td className="px-3 py-3 text-center relative">
+                <td className="px-3 py-3 text-right relative">
                   <button
                     type="button"
                     onClick={() => setActiveDropdownId(activeDropdownId === loc.id ? null : loc.id)}

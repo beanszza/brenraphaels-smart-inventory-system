@@ -223,7 +223,7 @@ function SupplyDetailsModalContent({
                 <table className="w-full">
                   <thead className="table-head-row">
                     <tr>
-                      <th className="table-th">Purchase Order No.</th>
+                      <th className="table-th">Purchase order No.</th>
                       <th className="table-th">Date</th>
                       <th className="table-th">Status</th>
                       <th className="table-th text-right">Qty</th>

@@ -12,20 +12,14 @@ import {
 import { Button } from "@/components/ui/button";
 import { SearchInput } from "@/components/shared/SearchInput";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import Pagination from "@/components/Pagination";
-import ResourceStatusTabs from "@/components/resources-suppliers/ResourceStatusTabs";
+import { FilterSelect } from "@/components/shared/FilterSelect";
+import { FilterRow, StatusTabs } from "@/components/shared/StatusTabs";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { ProductionSkeleton } from "./ProductionSkeleton";
 import { FinishedProductItem } from "./types";
@@ -258,93 +252,50 @@ export default function ConfigurationTab({
         </div>
       </div>
 
-      {/* Status Tabs */}
-      <ResourceStatusTabs
-        value={statusFilter}
-        counts={statusCounts}
-        onChange={(status) => {
-          setStatusFilter(status);
+      <StatusTabs
+        label="Status"
+        active={statusFilter}
+        onSelect={(status) => {
+          setStatusFilter(status as "All" | "Active" | "Inactive");
           setCurrentPage(1);
         }}
-      />
-
-      {/* Standalone Filters & Search Row */}
-      <div className="flex flex-wrap items-center gap-2">
-        {/* Product Filter */}
-        <Select
-          value={productFilter}
-          onValueChange={(val) => {
-            setProductFilter(val);
-            setCurrentPage(1);
-          }}
-        >
-          <SelectTrigger className="h-[38px] w-full sm:w-auto sm:min-w-[230px] rounded-control border border-input bg-surface px-3 type-body text-ink shadow-none focus:ring-1 focus:ring-ring">
-            <span className="truncate">
-              <span className="text-ink-muted font-normal mr-1.5">Product:</span>
-              <span className="font-medium text-ink">
-                <SelectValue placeholder="All Products" />
-              </span>
-            </span>
-          </SelectTrigger>
-          <SelectContent
-            position="popper"
-            side="bottom"
-            align="start"
-            sideOffset={4}
-            avoidCollisions={false}
-            className="min-w-[230px] max-h-72"
-          >
-            <SelectItem value="All">All Products</SelectItem>
-            {distinctProductNames.map((prodName) => (
-              <SelectItem key={prodName} value={prodName}>
-                {prodName}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-
-        {/* Packaging Type Filter */}
-        <Select
-          value={packagingFilter}
-          onValueChange={(val) => {
-            setPackagingFilter(val);
-            setCurrentPage(1);
-          }}
-        >
-          <SelectTrigger className="h-[38px] w-full sm:w-auto sm:min-w-[210px] rounded-control border border-input bg-surface px-3 type-body text-ink shadow-none focus:ring-1 focus:ring-ring">
-            <span className="truncate">
-              <span className="text-ink-muted font-normal mr-1.5">Packaging:</span>
-              <span className="font-medium text-ink">
-                <SelectValue placeholder="All Packaging" />
-              </span>
-            </span>
-          </SelectTrigger>
-          <SelectContent
-            position="popper"
-            side="bottom"
-            align="start"
-            sideOffset={4}
-            avoidCollisions={false}
-            className="min-w-[210px] max-h-72"
-          >
-            {PACKAGING_FILTERS.map((pkg) => (
-              <SelectItem key={pkg} value={pkg}>
-                {pkg === "All" ? "All Packaging" : pkg}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-
-        <SearchInput
-          containerClassName="flex-none w-full sm:w-[300px] h-[38px]"
-          placeholder="Search by product name, variant, packaging, or SKU..."
-          value={searchQuery}
-          onChange={(e) => {
-            setSearchQuery(e.target.value);
-            setCurrentPage(1);
-          }}
-        />
-      </div>
+        tabs={[
+          { key: "All", label: "All", count: statusCounts.all || 0 },
+          { key: "Active", label: "Active", count: statusCounts.active || 0 },
+          { key: "Inactive", label: "Inactive", count: statusCounts.inactive || 0 },
+        ]}
+      >
+        <FilterRow>
+          <SearchInput
+            placeholder="Search product, variant, packaging, or SKU..."
+            value={searchQuery}
+            onChange={(e) => {
+              setSearchQuery(e.target.value);
+              setCurrentPage(1);
+            }}
+          />
+          <FilterSelect
+            label="Product"
+            prefix="Product:"
+            value={productFilter}
+            onChange={(val) => {
+              setProductFilter(val);
+              setCurrentPage(1);
+            }}
+            options={[{ value: "All", label: "All products" }, ...distinctProductNames.map((n) => ({ value: n, label: n }))]}
+          />
+          <FilterSelect
+            label="Packaging"
+            prefix="Packaging:"
+            value={packagingFilter}
+            onChange={(val) => {
+              setPackagingFilter(val);
+              setCurrentPage(1);
+            }}
+            options={PACKAGING_FILTERS.map((pkg) => ({ value: pkg, label: pkg === "All" ? "All packaging" : pkg }))}
+          />
+        </FilterRow>
+      </StatusTabs>
 
       {/* Products & Variants Table */}
       <div className="rounded-card border border-border bg-surface p-5">
@@ -356,12 +307,12 @@ export default function ConfigurationTab({
               <thead>
                 <tr className="border-b border-divider">
                   <th className="sticky left-0 z-20 bg-surface w-12 pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">No.</th>
-                  <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap min-w-[200px]">Product Name</th>
+                  <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap min-w-[200px]">Product name</th>
                   <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">Variant</th>
                   <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">Packaging</th>
                   <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">Variant SKU</th>
                   <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">Status</th>
-                  <th className="w-16 pb-2.5 pt-1 pl-4 type-table-header text-ink-muted text-center whitespace-nowrap">Actions</th>
+                  <th className="w-16 pb-2.5 pt-1 pl-4 type-table-header text-ink-muted text-right whitespace-nowrap">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-divider">
@@ -416,7 +367,7 @@ export default function ConfigurationTab({
                       </td>
 
                       {/* Actions: Edit / Delete Product */}
-                      <td className="w-16 py-3 pl-4 text-center whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                      <td className="w-16 py-3 pl-4 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
                             <button

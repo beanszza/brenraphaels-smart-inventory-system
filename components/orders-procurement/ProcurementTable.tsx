@@ -28,18 +28,18 @@ export default function ProcurementTable({
   const [dropdownPosition, setDropdownPosition] = useState<{ top: number; left: number } | null>(null);
 
   return (
-    <div className="overflow-x-auto custom-scrollbar rounded-card border border-divider bg-surface">
+    <div className="overflow-x-auto custom-scrollbar rounded-card border border-border bg-surface">
       <table className="w-full type-table-cell">
         <thead>
           <tr className="table-head-row border-b border-divider">
-            <th className="table-th sticky left-0 z-20 min-w-[140px] w-36 px-3 py-3 text-left font-semibold text-text-muted tracking-wider whitespace-nowrap bg-surface-muted backdrop-blur-xs border-r border-divider shadow-sticky">ORDER NO.</th>
-            <th className="table-th px-3 py-3 text-left font-semibold text-text-muted tracking-wider whitespace-nowrap">ITEM</th>
-            <th className="table-th px-3 py-3 text-left font-semibold text-text-muted tracking-wider whitespace-nowrap">SUPPLIER</th>
-            <th className="table-th px-3 py-3 text-left font-semibold text-text-muted tracking-wider whitespace-nowrap">QUANTITY</th>
-            <th className="table-th px-3 py-3 text-left font-semibold text-text-muted tracking-wider whitespace-nowrap">ORDER DATE</th>
-            <th className="table-th px-3 py-3 text-left font-semibold text-text-muted tracking-wider whitespace-nowrap">ETA</th>
-            <th className="table-th px-3 py-3 text-left font-semibold text-text-muted tracking-wider whitespace-nowrap">STATUS</th>
-            <th className="table-th px-3 py-3 text-center font-semibold text-text-muted tracking-wider whitespace-nowrap">ACTIONS</th>
+            <th className="table-th sticky left-0 z-20 min-w-[140px] w-36 px-3 py-3 text-left font-medium text-text-muted whitespace-nowrap bg-surface backdrop-blur-xs shadow-sticky">Order No.</th>
+            <th className="table-th px-3 py-3 text-left font-medium text-text-muted whitespace-nowrap">Item</th>
+            <th className="table-th px-3 py-3 text-left font-medium text-text-muted whitespace-nowrap">Supplier</th>
+            <th className="table-th px-3 py-3 text-left font-medium text-text-muted whitespace-nowrap">Quantity</th>
+            <th className="table-th px-3 py-3 text-left font-medium text-text-muted whitespace-nowrap">Order date</th>
+            <th className="table-th px-3 py-3 text-left font-medium text-text-muted whitespace-nowrap">ETA</th>
+            <th className="table-th px-3 py-3 text-left font-medium text-text-muted whitespace-nowrap">Status</th>
+            <th className="table-th px-3 py-3 text-right font-medium text-text-muted whitespace-nowrap">Actions</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-divider">
@@ -52,14 +52,14 @@ export default function ProcurementTable({
           ) : (
             orders.map((order) => (
               <tr key={order.id} className="hover:bg-surface-hover transition-colors group table-row">
-                <td className="table-td sticky left-0 z-10 min-w-[140px] w-36 px-3 py-3 font-semibold text-text-primary whitespace-nowrap bg-surface group-hover:bg-surface-hover transition-colors border-r border-divider shadow-sticky">{order.id}</td>
+                <td className="table-td sticky left-0 z-10 min-w-[140px] w-36 px-3 py-3 font-semibold text-text-primary whitespace-nowrap bg-surface group-hover:bg-surface-hover transition-colors shadow-sticky">{order.id}</td>
                 <td className="table-td px-3 py-3 font-medium text-text-primary whitespace-nowrap">{order.item}</td>
                 <td className="table-td px-3 py-3 text-text-muted whitespace-nowrap">{order.supplier}</td>
                 <td className="table-td px-3 py-3 text-text-muted whitespace-nowrap">{order.quantity}</td>
                 <td className="table-td px-3 py-3 text-text-muted whitespace-nowrap">{order.orderDate}</td>
                 <td className="table-td px-3 py-3 whitespace-nowrap text-text-muted">{order.eta}</td>
                 <td className="table-td px-3 py-3"><StatusBadge status={order.status} /></td>
-                <td className="table-td px-3 py-3 text-center relative">
+                <td className="table-td px-3 py-3 text-right relative">
                   <button
                     type="button"
                     onClick={(e) => {

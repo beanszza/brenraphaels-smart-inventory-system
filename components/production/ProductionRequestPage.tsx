@@ -1484,7 +1484,7 @@ export default function ProductionRequestPage({
                 <th className="pb-2.5 pt-1 pr-3 type-table-header text-ink-muted font-medium whitespace-nowrap">Supply No.</th>
                 <th className="pb-2.5 pt-1 px-3 type-table-header text-ink-muted font-medium whitespace-nowrap">Ingredient</th>
                 <th className="pb-2.5 pt-1 px-3 type-table-header text-ink-muted font-medium whitespace-nowrap">Unit</th>
-                <th className="pb-2.5 pt-1 px-3 type-table-header text-ink-muted font-medium text-right whitespace-nowrap">Required Qty</th>
+                <th className="pb-2.5 pt-1 px-3 type-table-header text-ink-muted font-medium text-right whitespace-nowrap">Required qty</th>
                 <th className="pb-2.5 pt-1 px-3 type-table-header text-ink-muted font-medium text-right whitespace-nowrap">Available</th>
                 <th className="pb-2.5 pt-1 px-3 type-table-header text-ink-muted font-medium whitespace-nowrap">
                   {isViewMode
@@ -1496,9 +1496,9 @@ export default function ProductionRequestPage({
                     : "Suggested Lots"}
                 </th>
                 {hasExpiryColumn && (
-                  <th className="pb-2.5 pt-1 px-3 type-table-header text-ink-muted font-medium whitespace-nowrap">Expiry Date</th>
+                  <th className="pb-2.5 pt-1 px-3 type-table-header text-ink-muted font-medium whitespace-nowrap">Expiry date</th>
                 )}
-                <th className="pb-2.5 pt-1 pl-3 type-table-header text-ink-muted font-medium text-center whitespace-nowrap">Stock Status</th>
+                <th className="pb-2.5 pt-1 pl-3 type-table-header text-ink-muted font-medium text-center whitespace-nowrap">Stock status</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-divider">

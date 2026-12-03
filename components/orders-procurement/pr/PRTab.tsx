@@ -1,4 +1,6 @@
 "use client";
+import { FilterRow, StatusTabs } from "@/components/shared/StatusTabs";
+import { FilterSelect } from "@/components/shared/FilterSelect";
 import { useTrackedTransition } from "@/hooks/use-loading-bar";
 import Link from "next/link";
 import { OrdersSkeleton } from "@/components/orders-procurement/OrdersSkeleton";
@@ -14,13 +16,6 @@ import {
   Inbox,
   History,
 } from "lucide-react";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { SearchInput } from "@/components/shared/SearchInput";
 import { PurchaseRequisition, PRStatus } from "../types";
@@ -264,103 +259,44 @@ export function PRTab({
         </div>
       </div>
 
-      {/* Status Sub-tabs */}
-      <div className="overflow-x-auto">
-        <div className="flex items-center gap-1 min-w-max">
-          {/* Requests Tab (Visible to Admin only) */}
-          {isAdmin && (
-            <button
-              type="button"
-              onClick={() => {
-                setActiveTab("Requests");
-                setPage(1);
-              }}
-              aria-pressed={activeTab === "Requests"}
-              className={`flex items-center gap-1.5 px-3.5 py-2 rounded-control type-label-tab transition-colors cursor-pointer whitespace-nowrap ${
-                activeTab === "Requests"
-                  ? "bg-status-purple-bg text-primary"
-                  : "text-ink-muted hover:text-ink hover:bg-subtle"
-              }`}
-            >
-              <span>Requests</span>
-              {counts.Requests > 0 && (
-                <span className="tabular-nums">{counts.Requests}</span>
-              )}
-            </button>
-          )}
+      {/* Status tabs with the search & filter row */}
+      <StatusTabs
+        label="Requisition status"
+        active={activeTab}
+        onSelect={(tab) => {
+          setActiveTab(tab as typeof activeTab);
+          setPage(1);
+        }}
+        tabs={[
+          ...(isAdmin ? [{ key: "Requests", label: "Requests", count: counts.Requests || 0 }] : []),
+          ...visibleStatusTabs.map((tab) => ({ key: tab as string, label: tab, count: counts[tab] || 0 })),
+        ]}
+      >
+        <FilterRow>
+          <SearchInput
+            placeholder="Search PR No., requester, or dept..."
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(1);
+            }}
+          />
+          <FilterSelect
+            label="Department"
+            prefix="Department:"
+            value={deptFilter === "" ? "all" : deptFilter}
+            onChange={(val) => {
+              setDeptFilter(val === "all" ? "" : val);
+              setPage(1);
+            }}
+            options={[
+              { value: "all", label: "All departments" },
+              ...["Inventory", "Production", "Warehouse", "Quality Assurance", "Administration"].map((d) => ({ value: d, label: d })),
+            ]}
+          />
+        </FilterRow>
+      </StatusTabs>
 
-          {/* Standard Status Tabs */}
-          {visibleStatusTabs.map((tab) => {
-            const count = counts[tab] || 0;
-            const isSelected = activeTab === tab;
-
-            return (
-              <button
-                key={tab}
-                type="button"
-                onClick={() => {
-                  setActiveTab(tab);
-                  setPage(1);
-                }}
-                aria-pressed={isSelected}
-                className={`flex items-center gap-1.5 px-3.5 py-2 rounded-control type-label-tab transition-colors cursor-pointer whitespace-nowrap ${
-                  isSelected
-                    ? "bg-status-purple-bg text-primary"
-                    : "text-ink-muted hover:text-ink hover:bg-subtle"
-                }`}
-              >
-                <span>{tab}</span>
-                <span className="tabular-nums">{count}</span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Standalone Filters & Search Row */}
-      <div className="flex flex-wrap items-center gap-2">
-        <Select
-          value={deptFilter === "" ? "all" : deptFilter}
-          onValueChange={(val) => {
-            setDeptFilter(val === "all" ? "" : val);
-            setPage(1);
-          }}
-        >
-          <SelectTrigger className="h-[38px] w-full sm:w-auto sm:min-w-[230px] rounded-control border border-input bg-surface px-3 type-body text-ink shadow-none focus:ring-1 focus:ring-ring">
-            <span className="truncate">
-              <span className="text-ink-muted font-normal mr-1.5">Department:</span>
-              <span className="font-medium text-ink">
-                <SelectValue placeholder="All Departments" />
-              </span>
-            </span>
-          </SelectTrigger>
-          <SelectContent
-            position="popper"
-            side="bottom"
-            align="start"
-            sideOffset={4}
-            avoidCollisions={false}
-            className="min-w-[230px] max-h-72"
-          >
-            <SelectItem value="all">All Departments</SelectItem>
-            <SelectItem value="Inventory">Inventory</SelectItem>
-            <SelectItem value="Production">Production</SelectItem>
-            <SelectItem value="Warehouse">Warehouse</SelectItem>
-            <SelectItem value="Quality Assurance">Quality Assurance</SelectItem>
-            <SelectItem value="Administration">Administration</SelectItem>
-          </SelectContent>
-        </Select>
-
-        <SearchInput
-          containerClassName="flex-none w-full sm:w-[300px] h-[38px]"
-          placeholder="Search PR No., requester, or dept..."
-          value={search}
-          onChange={(e) => {
-            setSearch(e.target.value);
-            setPage(1);
-          }}
-        />
-      </div>
 
       {/* Active Tab Subtitle for Requests tab */}
       {isAdmin && activeTab === "Requests" && (

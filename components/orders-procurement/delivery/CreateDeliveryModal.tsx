@@ -716,12 +716,12 @@ function CreateDeliveryBody({
                     <tr className="border-b border-divider text-ink-muted type-table-header">
                       <th className="py-1.5 pr-3 w-8 text-center font-medium">#</th>
                       <th className="py-1.5 px-3 font-medium">Supply</th>
-                      <th className="py-1.5 px-3 font-medium whitespace-nowrap">Supply Number</th>
-                      <th className="py-1.5 px-3 font-medium whitespace-nowrap">Unit of Measure</th>
+                      <th className="py-1.5 px-3 font-medium whitespace-nowrap">Supply number</th>
+                      <th className="py-1.5 px-3 font-medium whitespace-nowrap">Unit of measure</th>
                       <th className="py-1.5 px-3 text-right font-medium">Ordered</th>
                       <th className="py-1.5 px-3 text-right font-medium">Received</th>
                       <th className="py-1.5 px-3 text-right font-medium">Scheduled</th>
-                      <th className="py-1.5 pl-3 text-right font-semibold text-ink-strong">
+                      <th className="py-1.5 pl-3 text-right font-medium text-ink-muted">
                         Available
                       </th>
                     </tr>
@@ -789,16 +789,16 @@ function CreateDeliveryBody({
                 <table className="w-full type-table-cell text-left border-collapse">
                   <thead>
                     <tr className="border-b border-divider text-ink-muted type-table-header">
-                      <th className="py-1.5 pr-3 font-medium">Ingredient / Supply</th>
-                      <th className="py-1.5 px-3 font-medium whitespace-nowrap">Supply Number</th>
+                      <th className="py-1.5 pr-3 font-medium">Ingredient / supply</th>
+                      <th className="py-1.5 px-3 font-medium whitespace-nowrap">Supply number</th>
                       <th className="py-1.5 px-3 text-right font-medium whitespace-nowrap">
-                        Order Quantity
+                        Order quantity
                       </th>
                       <th className="py-1.5 px-3 text-right font-medium whitespace-nowrap">
-                        Left to Order
+                        Left to order
                       </th>
-                      <th className="py-1.5 pl-3 text-right w-40 font-semibold text-ink-strong whitespace-nowrap">
-                        Quantity to Order
+                      <th className="py-1.5 pl-3 text-right w-40 font-medium text-ink-muted whitespace-nowrap">
+                        Quantity to order
                       </th>
                     </tr>
                   </thead>

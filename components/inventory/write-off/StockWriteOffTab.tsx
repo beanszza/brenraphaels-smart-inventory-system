@@ -1,18 +1,13 @@
 "use client";
 
+import { FilterRow, StatusTabs } from "@/components/shared/StatusTabs";
+import { FilterSelect } from "@/components/shared/FilterSelect";
 import { useTrackedTransition } from "@/hooks/use-loading-bar";
 import React, { useState, useMemo } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Plus, RefreshCw, Inbox, History } from "lucide-react";
 import { toast } from "sonner";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { SearchInput } from "@/components/shared/SearchInput";
 import Pagination from "@/components/Pagination";
@@ -256,103 +251,41 @@ export function StockWriteOffTab({
         </div>
       </div>
 
-      {/* Status Sub-tabs */}
-      <div className="overflow-x-auto">
-        <div className="flex items-center gap-1 min-w-max">
-          {/* Requests Tab (Visible to Admin only) */}
-          {isAdmin && (
-            <button
-              type="button"
-              onClick={() => {
-                setActiveTab("Requests");
-                setPage(1);
-              }}
-              aria-pressed={activeTab === "Requests"}
-              className={`flex items-center gap-1.5 px-3.5 py-2 rounded-control type-label-tab transition-colors cursor-pointer whitespace-nowrap ${
-                activeTab === "Requests"
-                  ? "bg-status-purple-bg text-primary"
-                  : "text-ink-muted hover:text-ink hover:bg-subtle"
-              }`}
-            >
-              <span>Requests</span>
-              {counts.Requests > 0 && (
-                <span className="tabular-nums">{counts.Requests}</span>
-              )}
-            </button>
-          )}
+      {/* Status tabs with the search & filter row */}
+      <StatusTabs
+        label="Write-off status"
+        active={activeTab}
+        onSelect={(tab) => {
+          setActiveTab(tab as typeof activeTab);
+          setPage(1);
+        }}
+        tabs={[
+          ...(isAdmin ? [{ key: "Requests", label: "Requests", count: counts.Requests || 0 }] : []),
+          ...STATUS_TABS.map((tab) => ({ key: tab as string, label: tab, count: counts[tab] || 0 })),
+        ]}
+      >
+        <FilterRow>
+          <SearchInput
+            placeholder="Search SWO No., item, or lot..."
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(1);
+            }}
+          />
+          <FilterSelect
+            label="Write-off reason"
+            prefix="Reason:"
+            value={reasonFilter === "" ? "all" : reasonFilter}
+            onChange={(val) => {
+              setReasonFilter(val === "all" ? "" : val);
+              setPage(1);
+            }}
+            options={[{ value: "all", label: "All reasons" }, ...SWO_REASONS.map((r) => ({ value: r, label: r }))]}
+          />
+        </FilterRow>
+      </StatusTabs>
 
-          {/* Standard Status Tabs: All, Pending Approval, Approved, Removed, Rejected, Cancelled */}
-          {STATUS_TABS.map((tab) => {
-            const count = counts[tab] || 0;
-            const isSelected = activeTab === tab;
-
-            return (
-              <button
-                key={tab}
-                type="button"
-                onClick={() => {
-                  setActiveTab(tab);
-                  setPage(1);
-                }}
-                aria-pressed={isSelected}
-                className={`flex items-center gap-1.5 px-3.5 py-2 rounded-control type-label-tab transition-colors cursor-pointer whitespace-nowrap ${
-                  isSelected
-                    ? "bg-status-purple-bg text-primary"
-                    : "text-ink-muted hover:text-ink hover:bg-subtle"
-                }`}
-              >
-                <span>{tab}</span>
-                <span className="tabular-nums">{count}</span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Standalone Filters & Search Row */}
-      <div className="flex flex-wrap items-center gap-2">
-        <Select
-          value={reasonFilter === "" ? "all" : reasonFilter}
-          onValueChange={(val) => {
-            setReasonFilter(val === "all" ? "" : val);
-            setPage(1);
-          }}
-        >
-          <SelectTrigger className="h-[38px] w-full sm:w-auto sm:min-w-[240px] rounded-control border border-input bg-surface px-3 type-body text-ink shadow-none focus:ring-1 focus:ring-ring">
-            <span className="truncate">
-              <span className="text-ink-muted font-normal mr-1.5">Reason:</span>
-              <span className="font-medium text-ink">
-                <SelectValue placeholder="All Write-Off Reasons" />
-              </span>
-            </span>
-          </SelectTrigger>
-          <SelectContent
-            position="popper"
-            side="bottom"
-            sideOffset={4}
-            align="start"
-            avoidCollisions={false}
-            className="min-w-[240px] max-h-72"
-          >
-            <SelectItem value="all">All Write-Off Reasons</SelectItem>
-            {SWO_REASONS.map((r) => (
-              <SelectItem key={r} value={r}>
-                {r}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-
-        <SearchInput
-          containerClassName="flex-none w-full sm:w-[300px] h-[38px]"
-          placeholder="Search SWO No., item, or lot..."
-          value={search}
-          onChange={(e) => {
-            setSearch(e.target.value);
-            setPage(1);
-          }}
-        />
-      </div>
 
       {/* Active Tab Helper Banner */}
       {isAdmin && activeTab === "Requests" && (

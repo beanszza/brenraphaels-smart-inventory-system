@@ -1,11 +1,12 @@
 "use client";
+import { FilterRow, StatusTabs } from "@/components/shared/StatusTabs";
+import { FilterSelect } from "@/components/shared/FilterSelect";
 import { ProductionSkeleton } from "./ProductionSkeleton";
 import { listBatches as productionListBatches } from "@/app/actions/production/batches";
 import { commitBatchInventory as productionCommitBatchInventory } from "@/app/actions/production/batch-add-to-inventory";
 
 import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { Button } from "@/components/ui/button";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { listItems } from "@/app/actions/production/lookups";
 import { actionResponse } from "@/lib/resources/action-response";
 import { toast } from "sonner";
@@ -296,88 +297,37 @@ export default function ProductionStockInTab({ initialRows, initialItems, curren
         </div>
       </div>
 
-      {/* ── Status Sub-tabs ── */}
-      <div className="overflow-x-auto">
-        <div className="flex items-center gap-1 min-w-max">
-          <button
-            type="button"
-            onClick={() => setSubTab("all")}
-            aria-pressed={subTab === "all"}
-            className={`flex items-center gap-1.5 rounded-control px-3.5 py-2 type-label-tab transition-colors cursor-pointer whitespace-nowrap ${
-              subTab === "all"
-                ? "bg-status-purple-bg text-primary"
-                : "text-ink-muted hover:text-ink hover:bg-subtle"
-            }`}
-          >
-            <span>All</span>
-            <span className="tabular-nums">{allBatches.length}</span>
-          </button>
+      {/* Status tabs with the search & filter row */}
+      <StatusTabs
+        label="Stock-in view"
+        active={subTab}
+        onSelect={setSubTab}
+        tabs={[
+          { key: "all", label: "All", count: allBatches.length },
+          { key: "pending", label: "Ready for Stock-In", count: pendingBatches.length },
+          { key: "history", label: "Stock-In History", count: historyBatches.length },
+        ]}
+      >
+        <FilterRow>
+          <SearchInput
+            placeholder="Search lot, product, or batch..."
+            value={searchQuery}
+            onChange={(e) => {
+              setSearchQuery(e.target.value);
+            }}
+          />
+          <FilterSelect
+            label="Product"
+            prefix="Product:"
+            value={productFilter}
+            onChange={(val) => {
+              setProductFilter(val);
+            }}
+            options={[{ value: "All", label: "All products" }, ...uniqueProducts.map((p) => ({ value: p, label: p }))]}
+          />
+        </FilterRow>
+      </StatusTabs>
 
-          <button
-            type="button"
-            onClick={() => setSubTab("pending")}
-            aria-pressed={subTab === "pending"}
-            className={`flex items-center gap-1.5 rounded-control px-3.5 py-2 type-label-tab transition-colors cursor-pointer whitespace-nowrap ${
-              subTab === "pending"
-                ? "bg-status-purple-bg text-primary"
-                : "text-ink-muted hover:text-ink hover:bg-subtle"
-            }`}
-          >
-            <span>Ready for Stock-In</span>
-            <span className="tabular-nums">{pendingBatches.length}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setSubTab("history")}
-            aria-pressed={subTab === "history"}
-            className={`flex items-center gap-1.5 rounded-control px-3.5 py-2 type-label-tab transition-colors cursor-pointer whitespace-nowrap ${
-              subTab === "history"
-                ? "bg-status-purple-bg text-primary"
-                : "text-ink-muted hover:text-ink hover:bg-subtle"
-            }`}
-          >
-            <span>Stock-In History</span>
-            <span className="tabular-nums">{historyBatches.length}</span>
-          </button>
-        </div>
-      </div>
-
-      {/* ── Standalone Filters & Search Row ── */}
-      <div className="flex flex-wrap items-center gap-2">
-        <Select value={productFilter} onValueChange={setProductFilter}>
-          <SelectTrigger className="h-[38px] w-full sm:w-auto sm:min-w-[230px] rounded-control border border-input bg-surface px-3 type-body text-ink shadow-none focus:ring-1 focus:ring-ring">
-            <span className="truncate">
-              <span className="text-ink-muted font-normal mr-1.5">Product:</span>
-              <span className="font-medium text-ink">
-                <SelectValue placeholder="All Products" />
-              </span>
-            </span>
-          </SelectTrigger>
-          <SelectContent
-            position="popper"
-            side="bottom"
-            align="start"
-            sideOffset={4}
-            avoidCollisions={false}
-            className="min-w-[230px] max-h-72"
-          >
-            <SelectItem value="All">All Products</SelectItem>
-            {uniqueProducts.map((p) => (
-              <SelectItem key={p} value={p}>
-                {p}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-
-        <SearchInput
-          containerClassName="flex-none w-full sm:w-[300px] h-[38px]"
-          placeholder="Search lot, product, or batch..."
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-        />
-      </div>
 
       {/* ── Padded Table Card ── */}
       <div className="rounded-card border border-border bg-surface p-5">
@@ -399,12 +349,12 @@ export default function ProductionStockInTab({ initialRows, initialItems, curren
             <table className="w-full min-w-[760px] border-collapse">
               <thead>
                 <tr className="border-b border-divider">
-                  <th className="sticky left-0 z-20 bg-surface pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap min-w-[160px]">Finished Goods Lot</th>
-                  <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">Product Name</th>
-                  <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">Batch Number</th>
-                  <th className="pb-2.5 pt-1 pr-6 type-table-header text-ink-muted text-right whitespace-nowrap">Units to Stock</th>
-                  <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">Expiry Date</th>
-                  <th className="w-16 pb-2.5 pt-1 pl-4 type-table-header text-ink-muted text-center whitespace-nowrap">Actions</th>
+                  <th className="sticky left-0 z-20 bg-surface pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap min-w-[160px]">Finished goods lot</th>
+                  <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">Product name</th>
+                  <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">Batch number</th>
+                  <th className="pb-2.5 pt-1 pr-6 type-table-header text-ink-muted text-right whitespace-nowrap">Units to stock</th>
+                  <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">Expiry date</th>
+                  <th className="w-16 pb-2.5 pt-1 pl-4 type-table-header text-ink-muted text-right whitespace-nowrap">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-divider">
@@ -435,7 +385,7 @@ export default function ProductionStockInTab({ initialRows, initialItems, curren
                         })
                         : "—"}
                     </td>
-                    <td className="w-16 py-3 pl-4 text-center whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                    <td className="w-16 py-3 pl-4 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
                           <button
@@ -600,21 +550,21 @@ export default function ProductionStockInTab({ initialRows, initialItems, curren
                   <div className="overflow-x-auto custom-scrollbar">
                     <table className="w-full border-collapse text-left">
                       <thead>
-                        <tr className="bg-page border-b border-topbar whitespace-nowrap">
+                        <tr className="bg-surface border-b border-topbar whitespace-nowrap">
                           <th className="px-3 py-2.5 type-table-header text-ink-muted">
-                            Supply Name
+                            Supply name
                           </th>
                           <th className="px-3 py-2.5 type-table-header text-ink-muted">UOM</th>
-                          <th className="px-3 py-2.5 type-table-header font-semibold text-ink-strong text-right">
-                            Stock to Put In
+                          <th className="px-3 py-2.5 type-table-header font-medium text-ink-muted text-right">
+                            Stock to put in
                           </th>
                           <th className="px-3 py-2.5 type-table-header text-ink-muted text-right">
-                            Current Stock
+                            Current stock
                           </th>
                           <th className="px-3 py-2.5 type-table-header text-ink-muted">Lot No.</th>
                           {selectedBatchInModal.expiryDate && (
                             <th className="px-3 py-2.5 type-table-header text-ink-muted">
-                              Expiry Date
+                              Expiry date
                             </th>
                           )}
                         </tr>
@@ -848,25 +798,25 @@ export default function ProductionStockInTab({ initialRows, initialItems, curren
                 <div className="overflow-x-auto custom-scrollbar">
                   <table className="w-full border-collapse text-left">
                     <thead>
-                      <tr className="bg-page border-b border-topbar whitespace-nowrap">
+                      <tr className="bg-surface border-b border-topbar whitespace-nowrap">
                         <th className="px-3 py-2.5 type-table-header text-ink-muted">
-                          Supply Name
+                          Supply name
                         </th>
                         <th className="px-3 py-2.5 type-table-header text-ink-muted">
                           UOM
                         </th>
-                        <th className="px-3 py-2.5 type-table-header font-semibold text-ink-strong text-right">
+                        <th className="px-3 py-2.5 type-table-header font-medium text-ink-muted text-right">
                           {viewingBatch.status === "For Stock-in" ? "Stock to Put In" : "Stock Put In"}
                         </th>
                         <th className="px-3 py-2.5 type-table-header text-ink-muted text-right">
-                          Current Stock
+                          Current stock
                         </th>
                         <th className="px-3 py-2.5 type-table-header text-ink-muted">
                           Lot No.
                         </th>
                         {viewingBatch.expiryDate && (
                           <th className="px-3 py-2.5 type-table-header text-ink-muted">
-                            Expiry Date
+                            Expiry date
                           </th>
                         )}
                       </tr>

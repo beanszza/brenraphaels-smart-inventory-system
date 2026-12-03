@@ -1,4 +1,6 @@
 "use client";
+import { FilterRow, StatusTabs } from "@/components/shared/StatusTabs";
+import { FilterSelect } from "@/components/shared/FilterSelect";
 import { ProductionSkeleton } from "./ProductionSkeleton";
 import { listIssuances as productionListIssuances } from "@/app/actions/production/issuances";
 import { actionResponse } from "@/lib/resources/action-response";
@@ -12,13 +14,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { SearchInput } from "@/components/shared/SearchInput";
 import Pagination from "@/components/Pagination";
 import { toast } from "sonner";
@@ -135,83 +130,38 @@ export default function MaterialIssuanceTab({ initialRows, initialIssuanceId }: 
         </p>
       </div>
 
-      {/* Status Filter Tabs */}
-      <div className="overflow-x-auto">
-        <div
-          className="flex items-center gap-1 min-w-max"
-          role="tablist"
-          aria-label="Filter issuances by status"
-        >
-          {tabs.map((tab) => {
-            const isActive = statusFilter === tab.key;
-            return (
-              <button
-                key={tab.key}
-                type="button"
-                role="tab"
-                aria-selected={isActive}
-                onClick={() => {
-                  setStatusFilter(tab.key);
-                  setCurrentPage(1);
-                }}
-                className={`flex items-center gap-1.5 px-3.5 py-2 rounded-control type-label-tab transition-colors cursor-pointer whitespace-nowrap ${
-                  isActive
-                    ? "bg-status-purple-bg text-primary"
-                    : "text-ink-muted hover:text-ink hover:bg-subtle"
-                }`}
-              >
-                <span>{tab.label}</span>
-                <span className="tabular-nums">{tab.count}</span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
+      {/* Status tabs with the search & filter row */}
+      <StatusTabs
+        label="Issuance status"
+        active={statusFilter}
+        onSelect={(key) => {
+          setStatusFilter(key as typeof statusFilter);
+          setCurrentPage(1);
+        }}
+        tabs={tabs.map((tab) => ({ key: tab.key as string, label: tab.label, count: tab.count }))}
+      >
+        <FilterRow>
+          <SearchInput
+            placeholder="Search issuance, request, or product..."
+            value={searchQuery}
+            onChange={(e) => {
+              setSearchQuery(e.target.value);
+              setCurrentPage(1);
+            }}
+          />
+          <FilterSelect
+            label="Product"
+            prefix="Product:"
+            value={productFilter}
+            onChange={(val) => {
+              setProductFilter(val);
+              setCurrentPage(1);
+            }}
+            options={[{ value: "All", label: "All products" }, ...uniqueProducts.map((p) => ({ value: p, label: p }))]}
+          />
+        </FilterRow>
+      </StatusTabs>
 
-      {/* Standalone Filters & Search Row */}
-      <div className="flex flex-wrap items-center gap-2">
-        <Select
-          value={productFilter}
-          onValueChange={(val) => {
-            setProductFilter(val);
-            setCurrentPage(1);
-          }}
-        >
-          <SelectTrigger className="h-[38px] w-full sm:w-auto sm:min-w-[230px] rounded-control border border-input bg-surface px-3 type-body text-ink shadow-none focus:ring-1 focus:ring-ring">
-            <span className="truncate">
-              <span className="text-ink-muted font-normal mr-1.5">Product:</span>
-              <span className="font-medium text-ink">
-                <SelectValue placeholder="All Products" />
-              </span>
-            </span>
-          </SelectTrigger>
-          <SelectContent
-            position="popper"
-            side="bottom"
-            align="start"
-            sideOffset={4}
-            avoidCollisions={false}
-            className="min-w-[230px] max-h-72"
-          >
-            <SelectItem value="All">All Products</SelectItem>
-            {uniqueProducts.map((p) => (
-              <SelectItem key={p} value={p}>
-                {p}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-
-        <SearchInput
-          containerClassName="flex-none w-full sm:w-[300px] h-[38px]"
-          placeholder="Search issuance, request, or product..."
-          value={searchQuery}
-          onChange={(e) => {
-            setSearchQuery(e.target.value);
-            setCurrentPage(1);
-          }}
-        />
-      </div>
 
       {/* Figma Table Card */}
       <div className="rounded-card border border-border bg-surface p-5 space-y-4">

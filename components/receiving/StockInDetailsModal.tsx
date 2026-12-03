@@ -175,29 +175,29 @@ export default function StockInDetailsModal({ stockIn, open, onClose }: Props) {
             <div className="overflow-x-auto custom-scrollbar">
               <table className="w-full border-collapse text-left">
                 <thead>
-                  <tr className="bg-page border-b border-topbar whitespace-nowrap">
+                  <tr className="bg-surface border-b border-topbar whitespace-nowrap">
                     <th className="px-3 py-2.5 type-table-header text-ink-muted">
-                      Supply Name
+                      Supply name
                     </th>
                     <th className="px-3 py-2.5 type-table-header text-ink-muted">
                       UOM
                     </th>
-                    <th className="px-3 py-2.5 type-table-header font-semibold text-ink-strong text-right">
-                      Stock Put In
+                    <th className="px-3 py-2.5 type-table-header font-medium text-ink-muted text-right">
+                      Stock put in
                     </th>
                     <th className="px-3 py-2.5 type-table-header text-ink-muted text-right">
-                      Previous Stock
+                      Previous stock
                     </th>
                     <th className="px-3 py-2.5 type-table-header text-ink-muted">
                       Lot No.
                     </th>
                     {hasAnyExpiry && (
                       <th className="px-3 py-2.5 type-table-header text-ink-muted">
-                        Expiry Date
+                        Expiry date
                       </th>
                     )}
                     <th className="px-3 py-2.5 type-table-header text-ink-muted text-right">
-                      QR Label
+                      QR label
                     </th>
                   </tr>
                 </thead>

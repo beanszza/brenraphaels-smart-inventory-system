@@ -94,16 +94,16 @@ export default function AuditLogsTable({
 
   return (
     <>
-      <div className="rounded-panel border border-divider bg-surface overflow-hidden shadow-xs">
+      <div className="rounded-card border border-border bg-surface overflow-hidden">
         <div className="overflow-x-auto custom-scrollbar">
           <table className="w-full text-left type-table-cell border-collapse">
-            <thead className="bg-surface-hover type-table-header uppercase tracking-wider text-text-muted border-b border-divider">
+            <thead className="bg-surface type-table-header text-text-muted border-b border-divider">
               <tr>
-                <th className="sticky left-0 z-20 w-16 whitespace-nowrap px-4 py-3.5 text-center bg-surface-hover/95 backdrop-blur-xs border-r border-divider shadow-xs">#</th>
+                <th className="sticky left-0 z-20 w-16 whitespace-nowrap px-4 py-3.5 text-center bg-surface backdrop-blur-xs shadow-xs">#</th>
                 <th className="whitespace-nowrap px-4 py-3.5 min-w-[200px]">Action &amp; Event Activity</th>
                 <th className="whitespace-nowrap px-4 py-3.5">Target Entity &amp; Details</th>
                 <th className="whitespace-nowrap px-4 py-3.5">Date &amp; Exact Time</th>
-                <th className="whitespace-nowrap px-4 py-3.5">Performed By</th>
+                <th className="whitespace-nowrap px-4 py-3.5">Performed by</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-divider">
@@ -124,7 +124,7 @@ export default function AuditLogsTable({
                       className="hover:bg-surface-hover/50 transition-colors group"
                     >
                       {/* Row Number (#) */}
-                      <td className="sticky left-0 z-10 w-16 whitespace-nowrap px-4 py-3.5 text-center font-mono type-caption font-semibold text-text-muted bg-surface group-hover:bg-surface-hover/50 transition-colors border-r border-divider shadow-xs">
+                      <td className="sticky left-0 z-10 w-16 whitespace-nowrap px-4 py-3.5 text-center font-mono type-caption font-semibold text-text-muted bg-surface group-hover:bg-surface-hover/50 transition-colors shadow-xs">
                         {startIdx + index + 1}
                       </td>
 

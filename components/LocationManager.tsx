@@ -23,9 +23,9 @@ export default function LocationManagement({ locations, onView, onEdit }: { loca
       <div className="w-full overflow-x-auto min-h-[300px]">
         <table className="w-full text-xs relative">
           <thead>
-            <tr className="border-b border-border bg-muted/50">
-              {["LOCATION NO.", "NAME", "TYPE", "ADDRESS", "STATUS", "ACTIONS"].map(h => (
-                <th key={h} className={`px-4 py-3 font-semibold text-muted-foreground tracking-wider whitespace-nowrap ${h === 'ACTIONS' ? 'text-center' : 'text-left'}`}>{h}</th>
+            <tr className="border-b border-border bg-surface">
+              {["Location No.", "Name", "Type", "Address", "Status", "Actions"].map(h => (
+                <th key={h} className={`px-4 py-3 font-medium text-muted-foreground whitespace-nowrap ${h === 'Actions' ? 'text-center' : 'text-left'}`}>{h}</th>
               ))}
             </tr>
           </thead>

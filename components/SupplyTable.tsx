@@ -142,31 +142,31 @@ export default function SupplyTable() {
         <div className="overflow-x-auto">
           <table className="w-full">
 
-            <thead className="border-b border-divider bg-surface-muted table-head-row">
+            <thead className="border-b border-divider bg-surface table-head-row">
               <tr>
 
-                <th className="text-left px-6 py-4 table-th text-text-muted uppercase">
-                  ITEM NO.
+                <th className="text-left px-6 py-4 table-th text-text-muted ">
+                  Item No.
                 </th>
 
-                <th className="text-left px-6 py-4 table-th text-text-muted uppercase">
-                  NAME
+                <th className="text-left px-6 py-4 table-th text-text-muted ">
+                  Name
                 </th>
 
-                <th className="text-left px-6 py-4 table-th text-text-muted uppercase">
-                  CATEGORY
+                <th className="text-left px-6 py-4 table-th text-text-muted ">
+                  Category
                 </th>
 
-                <th className="text-left px-6 py-4 table-th text-text-muted uppercase">
-                  UNIT
+                <th className="text-left px-6 py-4 table-th text-text-muted ">
+                  Unit
                 </th>
 
-                <th className="text-left px-6 py-4 table-th text-text-muted uppercase">
-                  MIN STOCK
+                <th className="text-left px-6 py-4 table-th text-text-muted ">
+                  Min stock
                 </th>
 
-                <th className="text-left px-6 py-4 table-th text-text-muted uppercase">
-                  ACTIONS
+                <th className="text-left px-6 py-4 table-th text-text-muted ">
+                  Actions
                 </th>
               </tr>
             </thead>

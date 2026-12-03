@@ -144,10 +144,10 @@ function SupplierDetailsModalContent({
                 <table className="w-full">
                   <thead className="table-head-row">
                     <tr>
-                      <th className="table-th">Item Name</th>
+                      <th className="table-th">Item name</th>
                       <th className="table-th">Vendor SKU</th>
-                      <th className="table-th">Pack Size</th>
-                      <th className="table-th">Lead Time</th>
+                      <th className="table-th">Pack size</th>
+                      <th className="table-th">Lead time</th>
                       <th className="table-th">Status</th>
                     </tr>
                   </thead>
@@ -201,11 +201,11 @@ function SupplierDetailsModalContent({
                 <table className="w-full">
                   <thead className="table-head-row">
                     <tr>
-                      <th className="table-th">Purchase Order No.</th>
+                      <th className="table-th">Purchase order No.</th>
                       <th className="table-th">Date</th>
                       <th className="table-th">Status</th>
                       <th className="table-th text-right">Quantity</th>
-                      <th className="table-th text-right">Total Amount</th>
+                      <th className="table-th text-right">Total amount</th>
                     </tr>
                   </thead>
                   <tbody>

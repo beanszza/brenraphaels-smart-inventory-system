@@ -66,11 +66,11 @@ export default function PrSummaryModal({ open, onClose, prData }: PrSummaryModal
           </h4>
           <div className="border border-divider rounded-control overflow-hidden">
             <table className="w-full text-left border-collapse type-caption">
-              <thead className="bg-surface-secondary border-b border-divider">
+              <thead className="bg-surface border-b border-divider">
                 <tr className="table-head-row">
-                  <th className="table-th py-2.5 px-4">Item Name</th>
-                  <th className="table-th py-2.5 px-4 text-right">Requested Qty</th>
-                  <th className="table-th py-2.5 px-4 text-right">Est. Unit Price</th>
+                  <th className="table-th py-2.5 px-4">Item name</th>
+                  <th className="table-th py-2.5 px-4 text-right">Requested qty</th>
+                  <th className="table-th py-2.5 px-4 text-right">Est. unit price</th>
                   <th className="table-th py-2.5 px-4 text-right">Subtotal</th>
                 </tr>
               </thead>
