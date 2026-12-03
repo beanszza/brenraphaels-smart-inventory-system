@@ -31,7 +31,7 @@ export function BrandLockup({
     <div className={cn("flex items-center gap-3 text-left", className)}>
       <div
         className={cn(
-          "relative size-12 shrink-0 overflow-hidden rounded-inner bg-surface",
+          "relative size-12 shrink-0 overflow-hidden rounded-[12px] bg-surface",
           !dark && "border border-brand-lockup-tile-border",
         )}
       >

@@ -26,15 +26,15 @@ export function SidebarEnterpriseHeader({
 }) {
   const visibleSystems = useVisibleSystems();
   return (
-    <SidebarHeader className="h-20 justify-center py-2 px-3 border-b border-divider">
+    <SidebarHeader className="h-24 justify-center py-0 pl-3.5 pr-2.5 border-b border-sidebar-border">
       <div className="flex items-center justify-between gap-2">
         <div className="flex-1 min-w-0">
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <div className="flex items-center p-1.5 rounded-control hover:bg-subtle cursor-pointer transition-colors group gap-2.5">
+              <div className="flex items-center p-1 rounded-xl hover:bg-sidebar-accent cursor-pointer transition-colors group gap-[11px]">
                 <h1 className="sr-only">Bren Raphael&apos;s Inventory Management System</h1>
                 <BrandLockup system="IMS" className="min-w-0 flex-1" />
-                <ChevronsUpDown className="size-4 text-ink-muted shrink-0 group-hover:text-ink transition-colors" />
+                <ChevronsUpDown className="w-4 h-4 text-muted-foreground shrink-0 group-hover:text-sidebar-foreground transition-colors" />
               </div>
             </DropdownMenuTrigger>
             <DropdownMenuContent
@@ -93,10 +93,10 @@ export function SidebarEnterpriseHeader({
         </div>
         {isMobile && (
           <SidebarTrigger
-            className="text-ink-muted hover:text-ink size-8 rounded-control shrink-0 cursor-pointer"
+            className="text-muted-foreground hover:text-sidebar-foreground h-8 w-8 rounded-lg shrink-0 cursor-pointer"
             title="Close Sidebar"
           >
-            <X className="size-5" />
+            <X className="w-5 h-5" />
           </SidebarTrigger>
         )}
       </div>
