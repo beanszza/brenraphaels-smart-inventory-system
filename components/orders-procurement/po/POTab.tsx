@@ -102,6 +102,7 @@ export function POTab({
   const [activeTab, setActiveTab] = useState<string>("All");
   const [search, setSearch] = useState("");
   const [supplierFilter, setSupplierFilter] = useState("");
+  const [sortOrder, setSortOrder] = useState<"newest" | "oldest">("newest");
   const [page, setPage] = useState(1);
   const pageSize = 10;
 
@@ -137,9 +138,9 @@ export function POTab({
     return map;
   }, [orders]);
 
-  // Filtered list
+  // Filtered & sorted list
   const filteredList = useMemo(() => {
-    return orders.filter((po) => {
+    const filtered = orders.filter((po) => {
       if (activeTab !== "All" && po.status !== activeTab) {
         return false;
       }
@@ -157,7 +158,12 @@ export function POTab({
       }
       return true;
     });
-  }, [orders, activeTab, search, supplierFilter]);
+    return [...filtered].sort((a, b) => {
+      const diff = new Date(a.orderDate || 0).getTime() - new Date(b.orderDate || 0).getTime();
+      const cmp = diff !== 0 ? diff : (a.poId ?? 0) - (b.poId ?? 0);
+      return sortOrder === "newest" ? -cmp : cmp;
+    });
+  }, [orders, activeTab, search, supplierFilter, sortOrder]);
 
   const totalCount = filteredList.length;
   const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
@@ -381,6 +387,19 @@ export function POTab({
               setPage(1);
             }}
             options={[{ value: "all", label: "All suppliers" }, ...uniqueSuppliers.map((sup) => ({ value: sup, label: sup }))]}
+          />
+          <FilterSelect
+            label="Sort"
+            prefix="Sort:"
+            value={sortOrder}
+            onChange={(val) => {
+              setSortOrder(val as "newest" | "oldest");
+              setPage(1);
+            }}
+            options={[
+              { value: "newest", label: "Newest to oldest" },
+              { value: "oldest", label: "Oldest to newest" },
+            ]}
           />
         </FilterRow>
       </StatusTabs>

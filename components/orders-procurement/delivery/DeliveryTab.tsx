@@ -51,6 +51,7 @@ export function DeliveryTab({
   const [activeTab, setActiveTab] = useState<string>("All");
   const [search, setSearch] = useState("");
   const [supplierFilter, setSupplierFilter] = useState("");
+  const [sortOrder, setSortOrder] = useState<"newest" | "oldest">("newest");
   const [page, setPage] = useState(1);
   const pageSize = 10;
 
@@ -81,9 +82,9 @@ export function DeliveryTab({
     return map;
   }, [deliveries]);
 
-  // Filtered deliveries
+  // Filtered & sorted deliveries
   const filteredDeliveries = useMemo(() => {
-    return deliveries.filter((d) => {
+    const filtered = deliveries.filter((d) => {
       if (activeTab !== "All" && d.status !== activeTab) {
         return false;
       }
@@ -107,7 +108,12 @@ export function DeliveryTab({
       }
       return true;
     });
-  }, [deliveries, activeTab, search, supplierFilter]);
+    return [...filtered].sort((a, b) => {
+      const diff = new Date(a.scheduledDate || 0).getTime() - new Date(b.scheduledDate || 0).getTime();
+      const cmp = diff !== 0 ? diff : (a.deliveryId ?? 0) - (b.deliveryId ?? 0);
+      return sortOrder === "newest" ? -cmp : cmp;
+    });
+  }, [deliveries, activeTab, search, supplierFilter, sortOrder]);
 
   const totalCount = filteredDeliveries.length;
   const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
@@ -268,6 +274,19 @@ export function DeliveryTab({
               setPage(1);
             }}
             options={[{ value: "all", label: "All suppliers" }, ...uniqueSuppliers.map((sup) => ({ value: sup, label: sup }))]}
+          />
+          <FilterSelect
+            label="Sort"
+            prefix="Sort:"
+            value={sortOrder}
+            onChange={(val) => {
+              setSortOrder(val as "newest" | "oldest");
+              setPage(1);
+            }}
+            options={[
+              { value: "newest", label: "Newest to oldest" },
+              { value: "oldest", label: "Oldest to newest" },
+            ]}
           />
         </FilterRow>
       </StatusTabs>

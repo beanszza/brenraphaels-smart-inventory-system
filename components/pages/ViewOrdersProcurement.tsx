@@ -2,7 +2,7 @@
 
 import { StatusTabs } from "@/components/shared/StatusTabs";
 import { useRouter } from "next/navigation";
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { PRTab } from "@/components/orders-procurement/pr/PRTab";
@@ -48,6 +48,31 @@ export default function OrdersProcurementPage({
     pr: PurchaseRequisition;
     type: PRActionType;
   } | null>(null);
+
+  // Optimistic PO overrides so newly created or confirmed POs appear immediately across PO & Delivery before router.refresh() finishes
+  const [recentOrderOverrides, setRecentOrderOverrides] = useState<Record<number, PurchaseOrderPO>>({});
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setRecentOrderOverrides({});
+  }, [data.orders]);
+
+  const mergedOrders = useMemo(() => {
+    const overrideEntries = Object.values(recentOrderOverrides);
+    if (overrideEntries.length === 0) return data.orders;
+    const baseById = new Map<number, PurchaseOrderPO>();
+    for (const o of data.orders) baseById.set(o.poId, o);
+    for (const ov of overrideEntries) {
+      baseById.set(ov.poId, mapPO(ov as unknown as Record<string, unknown>));
+    }
+    return Array.from(baseById.values());
+  }, [data.orders, recentOrderOverrides]);
+
+  const recordOrderOverride = (po?: PurchaseOrderPO | null) => {
+    if (!po || !po.poId) return;
+    const normalized = mapPO(po as unknown as Record<string, unknown>);
+    setRecentOrderOverrides((prev) => ({ ...prev, [normalized.poId]: normalized }));
+  };
 
   // Full-page Delivery states
   const [showCreateDelivery, setShowCreateDelivery] = useState(false);
@@ -116,7 +141,7 @@ export default function OrdersProcurementPage({
 
   const resolvePoTotalAmount = (delivery: Delivery | null): number | null => {
     if (!delivery) return null;
-    const matched = data.orders.find(
+    const matched = mergedOrders.find(
       (o) =>
         (delivery.poId && o.poId === delivery.poId) ||
         (delivery.poNumber && o.poNumber === delivery.poNumber)
@@ -195,7 +220,7 @@ export default function OrdersProcurementPage({
           initialPo={editingPO}
           initialPrId={isEditPo ? undefined : createPOFromPR}
           initialRequisitions={data.requisitions}
-          initialOrders={data.orders}
+          initialOrders={mergedOrders}
           onClose={() => {
             setShowCreatePO(false);
             setEditingPO(null);
@@ -211,6 +236,7 @@ export default function OrdersProcurementPage({
             }
           }}
           onSuccess={(created) => {
+            recordOrderOverride(created);
             setShowCreatePO(false);
             setEditingPO(null);
             setCreatePOFromPR(undefined);
@@ -237,6 +263,7 @@ export default function OrdersProcurementPage({
           po={approvingPO}
           onClose={() => setApprovingPO(null)}
           onSuccess={(updated) => {
+            recordOrderOverride({ ...updated, status: "Approved", hasRemainingToSchedule: true });
             setApprovingPO(null);
             setViewingPoId(updated.poId);
             toast.success(`Purchase Order ${updated.poNumber} confirmed and moved to Approved.`);
@@ -254,6 +281,8 @@ export default function OrdersProcurementPage({
         <CreateDeliveryForm
           embedded
           initialPo={deliveryFromPO}
+          initialOrders={mergedOrders}
+          initialDeliveries={data.deliveries}
           backLabel={deliveryFromPO.poNumber}
           onClose={() => setDeliveryFromPO(null)}
           onSuccess={() => {
@@ -269,7 +298,7 @@ export default function OrdersProcurementPage({
 
   // Full-page Purchase Order Details view (all PO sub-tabs — matching PRDetailsView)
   const rawViewingPO = viewingPoId
-    ? data.orders.find((o) => o.poId === viewingPoId) ?? null
+    ? mergedOrders.find((o) => o.poId === viewingPoId) ?? null
     : null;
   const viewingPO = rawViewingPO ? mapPO(rawViewingPO as unknown as Record<string, unknown>) : null;
 
@@ -323,6 +352,8 @@ export default function OrdersProcurementPage({
       <div className="page-container px-4 sm:px-8 w-full min-h-full animate-page-in">
         <CreateDeliveryForm
           embedded
+          initialOrders={mergedOrders}
+          initialDeliveries={data.deliveries}
           onClose={() => setShowCreateDelivery(false)}
           onSuccess={() => {
             setShowCreateDelivery(false);
@@ -446,7 +477,7 @@ export default function OrdersProcurementPage({
       {/* MAIN TAB 2: PRODUCT ORDER (new PO approval workflow) */}
       {mainTab === "po" && (
         <POTab
-          initialOrders={data.orders}
+          initialOrders={mergedOrders}
           initialRequisitions={data.requisitions}
           onCreateNew={() => {
             setEditingPO(null);
@@ -462,7 +493,7 @@ export default function OrdersProcurementPage({
       {mainTab === "delivery" && (
         <DeliveryTab
           initialDeliveries={data.deliveries}
-          orders={data.orders}
+          orders={mergedOrders}
           onCreateDelivery={() => setShowCreateDelivery(true)}
           onViewDelivery={(d) => setViewingDeliveryId(d.deliveryId)}
           onArriveDelivery={(d) =>

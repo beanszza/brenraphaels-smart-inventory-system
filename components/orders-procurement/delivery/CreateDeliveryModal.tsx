@@ -29,10 +29,27 @@ import { PurchaseOrderPO, Delivery } from "../types";
 export interface CreateDeliveryModalProps {
   open?: boolean;
   initialPo?: PurchaseOrderPO | null;
+  initialOrders?: PurchaseOrderPO[];
+  initialDeliveries?: Delivery[];
   backLabel?: string;
   embedded?: boolean;
   onClose: () => void;
   onSuccess: () => void;
+}
+
+function computeNextDeliveryNumber(deliveries: Delivery[]): string {
+  const year = new Date().getFullYear();
+  let maxSeq = 0;
+  for (const d of deliveries) {
+    if (d.deliveryNumber) {
+      const match = String(d.deliveryNumber).match(/(?:DLV|DEL)-\d{4}-(\d+)/i);
+      if (match) {
+        const num = parseInt(match[1], 10);
+        if (num > maxSeq) maxSeq = num;
+      }
+    }
+  }
+  return `DLV-${year}-${String(maxSeq + 1).padStart(4, "0")}`;
 }
 
 interface CreateDeliveryBodyProps extends CreateDeliveryModalProps {
@@ -74,13 +91,17 @@ function formatCurrency(amount?: number | null): string {
 function CreateDeliveryBody({
   open = true,
   initialPo,
+  initialOrders,
+  initialDeliveries,
   backLabel,
   embedded = false,
   onClose,
   onSuccess,
   variant,
 }: CreateDeliveryBodyProps) {
-  const [deliveryNumber, setDeliveryNumber] = useState(`DLV-${new Date().getFullYear()}-0001`);
+  const [deliveryNumber, setDeliveryNumber] = useState(() =>
+    initialDeliveries ? computeNextDeliveryNumber(initialDeliveries) : `DLV-${new Date().getFullYear()}-0001`
+  );
   const [orderedPOs, setOrderedPOs] = useState<PurchaseOrderPO[]>([]);
   const [selectedPoId, setSelectedPoId] = useState<number | null>(initialPo?.poId ?? null);
   const [pendingPoId, setPendingPoId] = useState<number | null>(null);
@@ -256,8 +277,45 @@ function CreateDeliveryBody({
       setFieldErrors({});
     }
 
+    // Fast path: populate Delivery Number and Eligible PO dropdown instantly from already-loaded server data
+    if (initialOrders && initialDeliveries) {
+      setExistingDeliveries(initialDeliveries);
+      setDeliveryNumber(computeNextDeliveryNumber(initialDeliveries));
+
+      const eligible = initialOrders
+        .filter((po) => {
+          const st = String(po.status || "");
+          const isCandidate =
+            st === "Ordered" ||
+            st === "Approved" ||
+            st === "Partially Delivered" ||
+            st === "PartiallyDelivered";
+          if (!isCandidate) return false;
+          if (po.hasRemainingToSchedule === false) return false;
+          const poItems = po.items || [];
+          if (poItems.length === 0) return true;
+          return poItems.some((item) => {
+            const ordered = Number(item.poItemQuantity) || 0;
+            const received = Number(item.receivedQuantity) || 0;
+            const delivScheduled = getActiveScheduledForPoItem(
+              initialDeliveries,
+              po.poId,
+              po.poNumber,
+              item.poItemId,
+              item.itemId
+            );
+            return ordered - received - delivScheduled > 0;
+          });
+        })
+        .sort((a, b) => b.poId - a.poId);
+
+      setOrderedPOs(eligible);
+      setLoadingPOs(false);
+      return;
+    }
+
     fetchInitialData();
-  }, [open, initialPo]);
+  }, [open, initialPo, initialOrders, initialDeliveries]);
 
   // Current selected PO object
   const currentPO = useMemo(() => {
@@ -273,18 +331,51 @@ function CreateDeliveryBody({
     }
   }, [currentPO]);
 
-  // Fetch PO items whenever selected PO changes
+  // Fetch PO items whenever selected PO changes (instant local render + background DB sync)
   useEffect(() => {
     if (!selectedPoId || !open) {
       setItems([]);
       return;
     }
 
+    let cancelled = false;
+    const hasLocalItems = Boolean(currentPO?.items && currentPO.items.length > 0);
+    if (hasLocalItems && currentPO?.items) {
+      setItems(
+        currentPO.items.map((i) => {
+          const ordered = Number(i.poItemQuantity) || 0;
+          const received = Number(i.receivedQuantity) || 0;
+          const delivScheduled = getActiveScheduledForPoItem(
+            existingDeliveries,
+            selectedPoId,
+            currentPO?.poNumber,
+            i.poItemId,
+            i.itemId
+          );
+          const available = Math.max(0, ordered - received - delivScheduled);
+          return {
+            poItemId: i.poItemId || 0,
+            itemId: i.itemId,
+            itemName: i.itemName,
+            itemCode: i.itemCode || `SPL-${String(i.itemId || 0).padStart(4, "0")}`,
+            purchaseUomName: i.purchaseUomName || "Unit",
+            poOrderedQuantity: ordered,
+            poTotalReceivedQuantity: received,
+            alreadyScheduledQuantity: delivScheduled,
+            availableToSchedule: available,
+            orderQuantity: available,
+          };
+        })
+      );
+      setLoadingItems(false);
+    }
+
     const fetchOutstanding = async () => {
       try {
-        setLoadingItems(true);
+        if (!hasLocalItems) setLoadingItems(true);
         setError(null);
         const res = await procurement.outstandingItems(selectedPoId);
+        if (cancelled) return;
         if (res.data?.success && Array.isArray(res.data.data)) {
           const rows: ItemRow[] = res.data.data.map((i: any) => {
             const ordered = Number(i.poOrderedQuantity ?? i.orderedQuantity ?? i.poItemQuantity) || 0;
@@ -312,44 +403,21 @@ function CreateDeliveryBody({
             };
           });
           setItems(rows);
-        } else if (currentPO?.items) {
-          setItems(
-            currentPO.items.map((i) => {
-              const ordered = Number(i.poItemQuantity) || 0;
-              const received = Number(i.receivedQuantity) || 0;
-              const delivScheduled = getActiveScheduledForPoItem(
-                existingDeliveries,
-                selectedPoId,
-                currentPO?.poNumber,
-                i.poItemId,
-                i.itemId
-              );
-              const inFlight = delivScheduled;
-              const available = Math.max(0, ordered - received - inFlight);
-              return {
-                poItemId: i.poItemId || 0,
-                itemId: i.itemId,
-                itemName: i.itemName,
-                itemCode: i.itemCode || `SPL-${String(i.itemId || 0).padStart(4, "0")}`,
-                purchaseUomName: i.purchaseUomName || "Unit",
-                poOrderedQuantity: ordered,
-                poTotalReceivedQuantity: received,
-                alreadyScheduledQuantity: inFlight,
-                availableToSchedule: available,
-                orderQuantity: available,
-              };
-            })
-          );
         }
       } catch (err) {
-        console.error("Failed to load PO items:", err);
-        setError("Failed to load purchase order items.");
+        if (!cancelled && !hasLocalItems) {
+          console.error("Failed to load PO items:", err);
+          setError("Failed to load purchase order items.");
+        }
       } finally {
-        setLoadingItems(false);
+        if (!cancelled) setLoadingItems(false);
       }
     };
 
     fetchOutstanding();
+    return () => {
+      cancelled = true;
+    };
   }, [selectedPoId, open, currentPO, existingDeliveries]);
 
   // Handle PO selection change with discard confirmation

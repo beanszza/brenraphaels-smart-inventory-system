@@ -68,6 +68,7 @@ export function PRTab({
   const [activeTab, setActiveTab] = useState<string>("All");
   const [search, setSearch] = useState("");
   const [deptFilter, setDeptFilter] = useState("");
+  const [sortOrder, setSortOrder] = useState<"priority" | "newest" | "oldest">("priority");
   const [page, setPage] = useState(1);
   const pageSize = 10;
 
@@ -145,8 +146,20 @@ export function PRTab({
 
       return true;
     });
+    if (sortOrder === "newest") {
+      return [...filtered].sort((a, b) => {
+        const diff = new Date(b.requestDate || 0).getTime() - new Date(a.requestDate || 0).getTime();
+        return diff !== 0 ? diff : (b.prId ?? 0) - (a.prId ?? 0);
+      });
+    }
+    if (sortOrder === "oldest") {
+      return [...filtered].sort((a, b) => {
+        const diff = new Date(a.requestDate || 0).getTime() - new Date(b.requestDate || 0).getTime();
+        return diff !== 0 ? diff : (a.prId ?? 0) - (b.prId ?? 0);
+      });
+    }
     return sortRequisitionsByPriority(filtered);
-  }, [requisitions, activeTab, search, deptFilter]);
+  }, [requisitions, activeTab, search, deptFilter, sortOrder]);
 
   // Paginated List
   const totalCount = filteredList.length;
@@ -292,6 +305,20 @@ export function PRTab({
             options={[
               { value: "all", label: "All departments" },
               ...["Inventory", "Production", "Warehouse", "Quality Assurance", "Administration"].map((d) => ({ value: d, label: d })),
+            ]}
+          />
+          <FilterSelect
+            label="Sort"
+            prefix="Sort:"
+            value={sortOrder}
+            onChange={(val) => {
+              setSortOrder(val as "priority" | "newest" | "oldest");
+              setPage(1);
+            }}
+            options={[
+              { value: "priority", label: "Priority (High first)" },
+              { value: "newest", label: "Newest to oldest" },
+              { value: "oldest", label: "Oldest to newest" },
             ]}
           />
         </FilterRow>
