@@ -13,11 +13,11 @@ import RtvTab from "@/components/receiving/RtvTab";
 import LossReportTab from "@/components/receiving/LossReportTab";
 import type { ArrivedDelivery, Discrepancy, LossReport, RtvRecord, StockIn } from "@/components/receiving/types";
 
-const fake = vi.hoisted(() => ({ guard: vi.fn(), counts: vi.fn(), receipts: vi.fn(), deliveries: vi.fn(),
+const fake = vi.hoisted(() => ({ guard: vi.fn(), counts: vi.fn(), receipts: vi.fn(), eligibleReceipts: vi.fn(), deliveries: vi.fn(),
   discrepancies: vi.fn(), stock: vi.fn(), returns: vi.fn(), losses: vi.fn() }));
 vi.mock("@/lib/portal/staff", () => ({ requireModule: fake.guard }));
 vi.mock("@/app/actions/receiving/lookups", () => ({ getReceivingCounts: fake.counts }));
-vi.mock("@/app/actions/receiving/receipts", () => ({ listReceipts: fake.receipts }));
+vi.mock("@/app/actions/receiving/receipts", () => ({ listReceipts: fake.receipts, listEligibleReceiptsForStockIn: fake.eligibleReceipts }));
 vi.mock("@/app/actions/receiving/procurement-reads", () => ({ listDeliveriesForReceiving: fake.deliveries }));
 vi.mock("@/app/actions/receiving/discrepancies", () => ({ listDiscrepancies: fake.discrepancies }));
 vi.mock("@/app/actions/receiving/stock-ins", () => ({ listStockIns: fake.stock }));
@@ -33,7 +33,7 @@ vi.mock("@/context/StaffContext", () => ({ useStaff: () => ({ name: "Staff", use
 beforeEach(() => {
   vi.clearAllMocks(); fake.guard.mockResolvedValue({ username: "staff" });
   fake.counts.mockResolvedValue({ success: true, data: { grn: 1, discrepancies: 2, stockin: 3, rtv: 4, loss: 5 } });
-  for (const load of [fake.receipts, fake.discrepancies, fake.stock, fake.returns, fake.losses]) {
+  for (const load of [fake.receipts, fake.eligibleReceipts, fake.discrepancies, fake.stock, fake.returns, fake.losses]) {
     load.mockResolvedValue({ success: true, data: [] });
   }
   fake.deliveries.mockResolvedValue({ success: true, data: { items: [], totalCount: 0, pageSize: 100 } });

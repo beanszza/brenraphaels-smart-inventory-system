@@ -118,9 +118,14 @@ export default function LossReportTab({ initialLossReports }: { initialLossRepor
 
   return (
     <div className="space-y-5 animate-page-in">
-      {/* Top action row */}
+      {/* Top Header */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div />
+        <div>
+          <h2 className="type-page-title text-ink">Loss / Disposal</h2>
+          <p className="mt-1 type-body text-ink-muted">
+            Review and authorize inventory loss reports and disposal records.
+          </p>
+        </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button
             type="button"

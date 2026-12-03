@@ -13,6 +13,7 @@ export interface GRNItem {
   deliveryItemId?: number;
   purchaseUomId: number;
   purchaseUomName: string;
+  currentStock?: number;
   lotId?: number;
   lotCode?: string;
   supplierLotCode?: string;

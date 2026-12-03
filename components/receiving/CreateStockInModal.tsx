@@ -1,10 +1,12 @@
 "use client";
+
 import { ReceivingSkeleton } from "./ReceivingSkeleton";
 import { receiving } from "@/lib/receiving/client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import { AlertCircle, AlertTriangle, ChevronDown, Download } from "lucide-react";
 import { QRCodeCanvas } from "qrcode.react";
+import { Button } from "@/components/ui/button";
 import ModalWrapper from "@/components/resources-suppliers/ModalWrapper";
 import { ModalNativeCloseButton } from "@/components/shared/ModalCloseContext";
 import { StatusBadge } from "@/components/shared/StatusBadge";
@@ -13,10 +15,16 @@ import { GRN, StockIn } from "./types";
 import { downloadStockInLabelPdf } from "./downloadStockInLabelPdf";
 import { formatLotCode } from "@/lib/inventory/lot-code";
 
-interface Props {
-  open: boolean;
+export interface CreateStockInFormProps {
+  initialEligibleGrns?: GRN[];
   onClose: () => void;
   onSuccess: (stockIn: StockIn) => void;
+  /** When true, omits outer page-container padding (e.g. embedded inside ReceivingFullPageProvider). */
+  embedded?: boolean;
+}
+
+export interface CreateStockInModalProps extends CreateStockInFormProps {
+  open: boolean;
 }
 
 interface StockInLineDraft {
@@ -33,51 +41,114 @@ interface StockInLineDraft {
   notes: string;
 }
 
-export default function CreateStockInModal({ open, onClose, onSuccess }: Props) {
-  const [grns, setGrns] = useState<GRN[]>([]);
+function formatDisplayDate(raw?: string | Date | null): string {
+  if (!raw) return "—";
+  const d = raw instanceof Date ? raw : new Date(raw);
+  if (isNaN(d.getTime())) return String(raw);
+  return d.toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+}
+
+function buildDraftedLines(
+  grn: GRN,
+  stockByItemId?: Map<number, { currentStock: number; categoryName?: string }>
+): StockInLineDraft[] {
+  const now = new Date();
+  let seq = 1;
+
+  return (grn.items || [])
+    .filter((item) => Number(item.deliveredQuantity) > 0)
+    .map((item) => {
+      const invMatch = stockByItemId?.get(item.itemId);
+      const currentStock = Number(item.currentStock ?? invMatch?.currentStock ?? 0);
+      const categoryName = item.categoryName || invMatch?.categoryName || "Raw Material";
+      const generatedLot = formatLotCode(categoryName, item.itemName, now, seq);
+      seq++;
+
+      return {
+        grnItemId: item.grnItemId,
+        itemId: item.itemId,
+        itemName: item.itemName || `Item #${item.itemId}`,
+        categoryName,
+        purchaseUomId: item.purchaseUomId,
+        purchaseUomName: item.purchaseUomName || "Unit",
+        quantityToStock: Number(item.deliveredQuantity) || 0,
+        currentStock,
+        lotCode: generatedLot,
+        expiryDate: item.expiryDate ? item.expiryDate.split("T")[0] : "",
+        notes: item.notes || "",
+      };
+    });
+}
+
+interface CreateStockInBodyProps extends CreateStockInFormProps {
+  active: boolean;
+  variant: "page" | "modal";
+}
+
+function CreateStockInBody({
+  active,
+  variant,
+  embedded = false,
+  initialEligibleGrns,
+  onClose,
+  onSuccess,
+}: CreateStockInBodyProps) {
+  const [fetchedGrns, setFetchedGrns] = useState<GRN[]>([]);
+  const grns = initialEligibleGrns !== undefined ? initialEligibleGrns : fetchedGrns;
   const [selectedGrnId, setSelectedGrnId] = useState<number | "">("");
   const [selectedGrn, setSelectedGrn] = useState<GRN | null>(null);
   const [lines, setLines] = useState<StockInLineDraft[]>([]);
   const [notes, setNotes] = useState("");
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(initialEligibleGrns === undefined);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
 
   useEffect(() => {
-    if (!open) return;
-    setSelectedGrnId("");
-    setSelectedGrn(null);
-    setLines([]);
-    setNotes("");
-    setError(null);
-    setConfirmOpen(false);
-    setLoading(true);
-
-    receiving.listReceipts()
+    if (!active || initialEligibleGrns !== undefined) return;
+    let cancelled = false;
+    receiving
+      .listEligibleReceiptsForStockIn()
       .then(({ data }) => {
+        if (cancelled) return;
         const list: GRN[] = Array.isArray(data?.data) ? data.data : [];
-        const eligible = list.filter(
-          (g) =>
-            (g.status === "QaCompleted" ||
-              g.status === "Received" ||
-              g.status === "PartiallyPutAway") &&
-            (g.items || []).some((item) => Number(item.deliveredQuantity) > 0)
-        );
-        setGrns(eligible);
+        setFetchedGrns(list);
       })
-      .catch(() => setError("Unable to load Goods Receipt Notes."))
-      .finally(() => setLoading(false));
-  }, [open]);
+      .catch(() => {
+        if (!cancelled) setError("Unable to load Goods Receipt Notes.");
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [active, initialEligibleGrns]);
 
   const handleSelectGrn = async (grnId: number) => {
     setSelectedGrnId(grnId);
     const grn = grns.find((g) => g.grnId === grnId);
     if (!grn) return;
     setSelectedGrn(grn);
-    setLoading(true);
     setError(null);
 
+    // Fast path: preloaded eligible GRNs already carry items, categoryName, and currentStock
+    const hasPreloadedItems =
+      Array.isArray(grn.items) &&
+      grn.items.length > 0 &&
+      grn.items.every((item) => typeof item.currentStock === "number");
+
+    if (hasPreloadedItems) {
+      setLines(buildDraftedLines(grn));
+      return;
+    }
+
+    // Fallback for callers that didn't preload stock balances
+    setLoading(true);
     try {
       const [grnDetailRes, invRes] = await Promise.all([
         receiving.getReceipt(grnId),
@@ -91,34 +162,20 @@ export default function CreateStockInModal({ open, onClose, onSuccess }: Props) 
         ? invRes.data.data
         : [];
 
-      const now = new Date();
-      let seq = 1;
-
-      const draftedLines: StockInLineDraft[] = (fullGrn.items || [])
-        .filter((item) => Number(item.deliveredQuantity) > 0)
-        .map((item) => {
-          const invMatch = invList.find((i: { itemId: number }) => i.itemId === item.itemId);
-          const currentStock = Number(invMatch?.currentStock ?? invMatch?.quantityOnHand ?? 0);
-          const categoryName = invMatch?.categoryName || item.categoryName || "Raw Material";
-          const generatedLot = formatLotCode(categoryName, item.itemName, now, seq);
-          seq++;
-
-          return {
-            grnItemId: item.grnItemId,
-            itemId: item.itemId,
-            itemName: item.itemName || `Item #${item.itemId}`,
-            categoryName,
-            purchaseUomId: item.purchaseUomId,
-            purchaseUomName: item.purchaseUomName || "Unit",
-            quantityToStock: Number(item.deliveredQuantity) || 0,
-            currentStock,
-            lotCode: generatedLot,
-            expiryDate: item.expiryDate ? item.expiryDate.split("T")[0] : "",
-            notes: item.notes || "",
-          };
+      const stockMap = new Map<number, { currentStock: number; categoryName?: string }>();
+      for (const i of invList as Array<{
+        itemId: number;
+        currentStock?: number;
+        quantityOnHand?: number;
+        categoryName?: string;
+      }>) {
+        stockMap.set(i.itemId, {
+          currentStock: Number(i.currentStock ?? i.quantityOnHand ?? 0),
+          categoryName: i.categoryName,
         });
+      }
 
-      setLines(draftedLines);
+      setLines(buildDraftedLines(fullGrn, stockMap));
     } catch {
       setError("Failed to load Goods Receipt Note items and stock data.");
     } finally {
@@ -201,7 +258,6 @@ export default function CreateStockInModal({ open, onClose, onSuccess }: Props) 
 
       setConfirmOpen(false);
       onSuccess(data.data);
-      onClose();
     } catch (err: unknown) {
       const e = err as { response?: { data?: { message?: string } }; message?: string };
       setError(
@@ -216,36 +272,22 @@ export default function CreateStockInModal({ open, onClose, onSuccess }: Props) 
   };
 
   const hasAnyExpiry = lines.some((l) => Boolean(l.expiryDate));
-  const totalUnitsToStock = lines.reduce((sum, l) => sum + (Number(l.quantityToStock) || 0), 0);
-  const formattedReceivedDate = selectedGrn?.receivedDate
-    ? (() => {
-        const d = new Date(selectedGrn.receivedDate);
-        return isNaN(d.getTime())
-          ? selectedGrn.receivedDate
-          : d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
-      })()
-    : "—";
+  const totalUnitsToStock = useMemo(
+    () => lines.reduce((sum, l) => sum + (Number(l.quantityToStock) || 0), 0),
+    [lines]
+  );
+  const formattedReceivedDate = formatDisplayDate(selectedGrn?.receivedDate);
 
-  const footerHelperText = !selectedGrn
-    ? "Step 1 of 2 · Select a Goods Receipt Note to continue."
-    : loading
-      ? "Loading Goods Receipt Note items..."
-      : `Step 2 of 2 · ${lines.length} ${lines.length === 1 ? "item" : "items"} · ${totalUnitsToStock.toLocaleString()} total ${totalUnitsToStock === 1 ? "unit" : "units"} ready to commit.`;
+  const containerClasses =
+    variant === "page"
+      ? embedded
+        ? "space-y-6 pb-12 animate-page-in"
+        : "page-container px-4 sm:px-8 w-full space-y-6 pb-12 animate-page-in"
+      : "space-y-5";
 
   return (
-    <ModalWrapper
-      open={open}
-      title="Create & Commit Stock-In"
-      subtitle={
-        selectedGrn
-          ? "Review traceability lots, download QR labels, and commit accepted items to inventory."
-          : "Select an eligible Goods Receipt Note to review accepted items and traceability lots."
-      }
-      onClose={onClose}
-      maxWidthPx={selectedGrn ? 820 : 620}
-      bodyClassName="flex min-h-0 w-full min-w-0 flex-1 flex-col overflow-hidden"
-    >
-      {/* Hidden QR Code SVGs for printable label generation */}
+    <>
+      {/* Hidden QR Code Canvases for printable label generation */}
       <div className="hidden" aria-hidden="true">
         {lines.map((line, idx) => {
           const qrPayload = JSON.stringify({
@@ -270,8 +312,39 @@ export default function CreateStockInModal({ open, onClose, onSuccess }: Props) 
         })}
       </div>
 
-      {/* Scrollable Modal Body */}
-      <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-6 py-5 space-y-4 custom-scrollbar text-ink">
+      <div className={containerClasses}>
+        {/* Page Header with Top-Right Actions (Matching PR & GRN) */}
+        {variant === "page" && (
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="space-y-1">
+              <h1 className="type-page-title text-ink">Create Stock-In</h1>
+              <p className="type-body text-ink-muted">
+                Select an eligible Goods Receipt Note to review items, download QR labels, and commit to inventory.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={onClose}
+                disabled={submitting}
+                className="rounded-control border border-border bg-surface px-4 h-9 type-label-button text-ink hover:bg-subtle shadow-none cursor-pointer"
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                disabled={lines.length === 0 || submitting}
+                onClick={handleTryCommit}
+                className="rounded-control bg-primary text-on-brand px-4 h-9 type-label-button hover:bg-primary-hover shadow-none disabled:opacity-45 cursor-pointer"
+              >
+                {submitting ? "Committing…" : "Commit to Inventory"}
+              </Button>
+            </div>
+          </div>
+        )}
+
         {error && (
           <div
             role="alert"
@@ -291,152 +364,147 @@ export default function CreateStockInModal({ open, onClose, onSuccess }: Props) 
           </div>
         )}
 
-        {/* GRN Selection */}
-        <div className="space-y-1.5">
-          <div className="flex items-center justify-between gap-2">
-            <label
-              htmlFor="create-stockin-grn-select"
-              className="flex items-center gap-1 type-label-field text-ink-strong"
-            >
-              <span>Select Goods Receipt Note</span>
-              <span className="text-destructive">*</span>
-            </label>
-            {!loading && (
-              <span className="type-caption text-ink-muted tabular-nums">
-                {grns.length} eligible {grns.length === 1 ? "GRN" : "GRNs"}
-              </span>
-            )}
-          </div>
-          <div className="relative">
-            <select
-              id="create-stockin-grn-select"
-              value={selectedGrnId}
-              onChange={(e) => {
-                const id = Number(e.target.value);
-                if (id) handleSelectGrn(id);
-              }}
-              className={`w-full h-[38px] appearance-none rounded-control border border-input bg-surface pl-3 pr-9 type-body focus:outline-none focus:border-primary focus:ring-2 focus:ring-focus/30 transition-colors cursor-pointer ${
-                selectedGrnId ? "text-ink" : "text-ink-disabled"
-              }`}
-            >
-              <option value="" disabled>
-                Select Goods Receipt Note...
-              </option>
-              {grns.map((g) => (
-                <option key={g.grnId} value={g.grnId} className="text-ink">
-                  {g.grnNumber} — {g.supplierName}
-                </option>
-              ))}
-            </select>
-            <ChevronDown className="w-4 h-4 text-ink-muted pointer-events-none absolute right-3 top-1/2 -translate-y-1/2" />
-          </div>
-        </div>
-
-        {loading && <ReceivingSkeleton />}
-
-        {/* Phase 1: Empty State (before a GRN is selected) */}
-        {!selectedGrn && !loading && (
-          <div className="rounded-inner border border-dashed border-input bg-page px-6 py-9 flex flex-col items-center justify-center text-center gap-2">
-            <div className="size-10 rounded-pill bg-status-purple-bg text-primary flex items-center justify-center type-caption font-semibold">
-              GRN
-            </div>
-            <p className="type-body-strong text-ink">
-              {grns.length === 0
-                ? "No eligible Goods Receipt Notes"
-                : "No Goods Receipt Note selected yet"}
-            </p>
-            <p className="type-body-secondary text-ink-muted max-w-md">
-              {grns.length === 0
-                ? "There are currently no Quality Assurance completed or received Goods Receipt Notes awaiting stock-in."
-                : "Choose an eligible Goods Receipt Note above to review accepted quantities, generated lot codes, and printable QR labels."}
-            </p>
-          </div>
-        )}
-
-        {/* Phase 2: Selected GRN Summary Strip, Items Table & Notes */}
-        {selectedGrn && !loading && lines.length > 0 && (
-          <div className="space-y-4">
-            {/* GRN Summary Strip */}
-            <div className="rounded-inner border border-topbar bg-page px-4 py-3 grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
-              <div className="min-w-0 space-y-1">
-                <span className="block type-caption text-ink-muted">Supplier</span>
-                <span
-                  className="block type-body-strong text-ink truncate"
-                  title={selectedGrn.supplierName || "—"}
-                >
-                  {selectedGrn.supplierName || "—"}
-                </span>
-              </div>
-
-              <div className="min-w-0 space-y-1">
-                <span className="block type-caption text-ink-muted">
-                  Status &amp; received date
-                </span>
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  <StatusBadge status={selectedGrn.status} />
+        {/* Main 2-Column Layout (Matching CreateGrnForm & CreatePRForm) */}
+        <div
+          className={
+            variant === "page"
+              ? "grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_300px] 2xl:grid-cols-[minmax(0,1fr)_360px] gap-6 items-start"
+              : "space-y-5"
+          }
+        >
+          {/* Left Column */}
+          <div className="min-w-0 space-y-6">
+            {/* Card 1: Stock-In details */}
+            <div className="rounded-card border border-border bg-surface p-6 space-y-5">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="type-subsection text-ink">Stock-In details</h2>
+                {!loading && (
                   <span className="type-caption text-ink-muted tabular-nums">
-                    {formattedReceivedDate}
+                    {grns.length} eligible {grns.length === 1 ? "GRN" : "GRNs"}
                   </span>
-                </div>
+                )}
               </div>
 
-              <div className="min-w-0 space-y-1 sm:text-right">
-                <span className="block type-caption text-ink-muted">Purchase order ref.</span>
-                <span className="block type-body-strong text-ink tabular-nums">
-                  {selectedGrn.poNumber || "—"}
-                </span>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-4 items-end">
+                <div>
+                  <label
+                    htmlFor="create-stockin-grn-select"
+                    className="mb-1.5 flex items-center gap-1 type-label-field text-ink-strong whitespace-nowrap"
+                  >
+                    <span>Goods Receipt Note</span>
+                    <span className="text-destructive">*</span>
+                  </label>
+                  <div className="relative">
+                    <select
+                      id="create-stockin-grn-select"
+                      value={selectedGrnId}
+                      onChange={(e) => {
+                        const id = Number(e.target.value);
+                        if (id) handleSelectGrn(id);
+                      }}
+                      className={`w-full h-10 appearance-none rounded-control border border-input bg-surface pl-3.5 pr-9 type-body-secondary focus:outline-none focus:border-primary focus:ring-2 focus:ring-focus/30 transition-colors cursor-pointer ${
+                        selectedGrnId ? "text-ink" : "text-ink-disabled"
+                      }`}
+                    >
+                      <option value="" disabled>
+                        {grns.length === 0
+                          ? "No eligible GRNs available"
+                          : "Select Goods Receipt Note..."}
+                      </option>
+                      {grns.map((g) => (
+                        <option key={g.grnId} value={g.grnId} className="text-ink">
+                          {g.grnNumber} — {g.supplierName}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown className="w-4 h-4 text-ink-muted pointer-events-none absolute right-3 top-1/2 -translate-y-1/2" />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block type-label-field text-ink-strong whitespace-nowrap">
+                    Supplier
+                  </label>
+                  <div
+                    className="flex items-center h-10 px-3.5 rounded-control border border-input bg-page type-body-secondary text-ink-secondary truncate"
+                    title={selectedGrn?.supplierName || "—"}
+                  >
+                    {selectedGrn?.supplierName || "—"}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block type-label-field text-ink-strong whitespace-nowrap">
+                    Purchase Order No.
+                  </label>
+                  <div className="flex items-center h-10 px-3.5 rounded-control border border-input bg-page type-body-secondary text-ink-secondary tabular-nums">
+                    {selectedGrn?.poNumber || "—"}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block type-label-field text-ink-strong whitespace-nowrap">
+                    Received Date
+                  </label>
+                  <div className="flex items-center h-10 px-3.5 rounded-control border border-input bg-page type-body-secondary text-ink-secondary">
+                    {formattedReceivedDate}
+                  </div>
+                </div>
               </div>
             </div>
 
-            {/* Items Section */}
-            <div className="space-y-2">
+            {/* Card 2: Items to commit */}
+            <div className="rounded-card border border-border bg-surface p-6 space-y-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="space-y-0.5">
-                  <div className="flex items-center gap-2">
-                    <span className="type-label-field text-ink-strong">
-                      Items to commit to inventory
-                    </span>
-                    <span className="inline-flex items-center rounded-pill bg-status-purple-bg px-2 py-0.5 type-badge-compact text-primary tabular-nums">
-                      {lines.length} {lines.length === 1 ? "item" : "items"}
-                    </span>
-                  </div>
-                  <p className="type-caption text-ink-muted">
-                    Auto-generated traceability lots ready for put-away and QR tag printing.
-                  </p>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={handleDownloadAllLabels}
-                  className="inline-flex items-center gap-1.5 h-8 rounded-control border border-border bg-surface px-3 type-caption font-medium text-ink hover:bg-subtle transition-colors cursor-pointer shrink-0"
-                >
-                  <Download className="w-3.5 h-3.5 text-primary shrink-0" />
-                  <span>Download All QR Labels</span>
-                </button>
+                <h2 className="type-subsection text-ink">Items to stock in</h2>
+                {lines.length > 0 && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={handleDownloadAllLabels}
+                    className="rounded-control border border-border bg-surface px-3 h-8 type-caption font-medium text-ink hover:bg-subtle shadow-none cursor-pointer inline-flex items-center gap-1.5"
+                  >
+                    <Download className="w-3.5 h-3.5 text-primary shrink-0" />
+                    <span>Download All QR Labels</span>
+                  </Button>
+                )}
               </div>
 
-              <div className="rounded-inner border border-input bg-surface overflow-hidden">
+              {loading ? (
+                <ReceivingSkeleton />
+              ) : !selectedGrn || lines.length === 0 ? (
+                <p className="py-8 text-center type-body-secondary text-ink-muted">
+                  {grns.length === 0
+                    ? "No Goods Receipt Notes are currently awaiting stock-in."
+                    : "Select a Goods Receipt Note above to load items and lot QR labels."}
+                </p>
+              ) : (
                 <div className="overflow-x-auto custom-scrollbar">
-                  <table className="w-full border-collapse text-left">
+                  <table className="w-full type-table-cell text-left border-collapse">
                     <thead>
-                      <tr className="bg-surface border-b border-topbar whitespace-nowrap">
-                        <th className="px-3 py-2.5 type-table-header text-ink-muted">
-                          Supply name
+                      <tr className="border-b border-divider whitespace-nowrap">
+                        <th className="pb-2.5 pt-1 pr-3 type-table-header text-ink-muted font-medium">
+                          Item
                         </th>
-                        <th className="px-3 py-2.5 type-table-header text-ink-muted">UOM</th>
-                        <th className="px-3 py-2.5 type-table-header font-medium text-ink-muted text-right">
-                          Stock to put in
+                        <th className="pb-2.5 pt-1 px-2 type-table-header text-ink-muted font-medium">
+                          Unit
                         </th>
-                        <th className="px-3 py-2.5 type-table-header text-ink-muted text-right">
+                        <th className="pb-2.5 pt-1 px-2 type-table-header text-ink-muted font-medium text-right">
+                          Qty to stock
+                        </th>
+                        <th className="pb-2.5 pt-1 px-2 type-table-header text-ink-muted font-medium text-right">
                           Current stock
                         </th>
-                        <th className="px-3 py-2.5 type-table-header text-ink-muted">Lot No.</th>
+                        <th className="pb-2.5 pt-1 px-2 type-table-header text-ink-muted font-medium">
+                          Lot No.
+                        </th>
                         {hasAnyExpiry && (
-                          <th className="px-3 py-2.5 type-table-header text-ink-muted">
+                          <th className="pb-2.5 pt-1 px-2 type-table-header text-ink-muted font-medium">
                             Expiry date
                           </th>
                         )}
-                        <th className="px-3 py-2.5 type-table-header text-ink-muted text-right">
+                        <th className="pb-2.5 pt-1 pl-2 type-table-header text-ink-muted font-medium text-right">
                           QR label
                         </th>
                       </tr>
@@ -445,37 +513,31 @@ export default function CreateStockInModal({ open, onClose, onSuccess }: Props) 
                       {lines.map((line, lineIndex) => (
                         <tr
                           key={`${line.grnItemId || line.itemId}-${lineIndex}`}
-                          className="bg-surface hover:bg-page transition-colors"
+                          className="hover:bg-page transition-colors"
                         >
-                          <td className="px-3 py-2.5 type-table-cell font-medium text-ink whitespace-nowrap">
+                          <td className="py-3 pr-3 font-medium text-ink whitespace-nowrap">
                             {line.itemName}
                           </td>
-                          <td className="px-3 py-2.5 type-table-cell text-ink-muted whitespace-nowrap">
+                          <td className="py-3 px-2 text-ink-secondary whitespace-nowrap">
                             {line.purchaseUomName}
                           </td>
-                          <td className="px-3 py-2.5 type-table-cell text-right font-semibold text-ink whitespace-nowrap tabular-nums">
+                          <td className="py-3 px-2 text-right font-semibold text-ink whitespace-nowrap tabular-nums">
                             {line.quantityToStock.toLocaleString()}
                           </td>
-                          <td className="px-3 py-2.5 type-table-cell text-right text-ink-muted whitespace-nowrap tabular-nums">
+                          <td className="py-3 px-2 text-right text-ink-secondary whitespace-nowrap tabular-nums">
                             {line.currentStock.toLocaleString()}
                           </td>
-                          <td className="px-3 py-2.5 whitespace-nowrap">
+                          <td className="py-3 px-2 whitespace-nowrap">
                             <span className="inline-flex items-center rounded-sm border border-divider bg-page px-2 py-0.5 font-mono type-caption text-ink-strong tabular-nums">
                               {line.lotCode}
                             </span>
                           </td>
                           {hasAnyExpiry && (
-                            <td className="px-3 py-2.5 type-caption text-ink-muted whitespace-nowrap tabular-nums">
-                              {line.expiryDate
-                                ? new Date(line.expiryDate).toLocaleDateString("en-US", {
-                                    year: "numeric",
-                                    month: "2-digit",
-                                    day: "2-digit",
-                                  })
-                                : "No Expiry"}
+                            <td className="py-3 px-2 type-caption text-ink-secondary whitespace-nowrap tabular-nums">
+                              {line.expiryDate ? formatDisplayDate(line.expiryDate) : "No Expiry"}
                             </td>
                           )}
-                          <td className="px-3 py-2.5 text-right whitespace-nowrap">
+                          <td className="py-3 pl-2 text-right whitespace-nowrap">
                             <button
                               type="button"
                               onClick={() => handleDownloadLabel(line, lineIndex)}
@@ -491,53 +553,118 @@ export default function CreateStockInModal({ open, onClose, onSuccess }: Props) 
                     </tbody>
                   </table>
                 </div>
-              </div>
+              )}
             </div>
 
-            {/* General Notes */}
-            <div className="space-y-1.5">
-              <div className="flex items-center gap-1.5">
+            {/* Modal-only Notes Card */}
+            {variant === "modal" && (
+              <div className="rounded-card border border-border bg-surface p-5 space-y-2.5">
+                <label
+                  htmlFor="create-stockin-notes-modal"
+                  className="block type-subsection text-ink"
+                >
+                  Notes
+                </label>
+                <textarea
+                  id="create-stockin-notes-modal"
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  rows={2}
+                  placeholder="Optional storage location or handling instructions..."
+                  className="w-full rounded-control border border-input bg-surface px-3.5 py-2.5 type-body-secondary text-ink placeholder:text-ink-disabled focus:outline-none focus:border-primary focus:ring-2 focus:ring-focus/30 transition-colors resize-none"
+                />
+              </div>
+            )}
+          </div>
+
+          {/* Right Column: Summary + Notes (Page Mode) */}
+          {variant === "page" && (
+            <div className="space-y-6 xl:sticky xl:top-5">
+              <div className="rounded-card border border-border bg-surface p-6 space-y-4">
+                <h2 className="type-subsection text-ink">Stock-In summary</h2>
+
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between gap-3 type-body-secondary">
+                    <span className="text-ink-muted">GRN No.</span>
+                    <span className="font-medium text-ink tabular-nums">
+                      {selectedGrn?.grnNumber || "—"}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-3 type-body-secondary">
+                    <span className="text-ink-muted">Status</span>
+                    {selectedGrn ? (
+                      <StatusBadge status={selectedGrn.status} />
+                    ) : (
+                      <span className="font-medium text-ink-muted">—</span>
+                    )}
+                  </div>
+                  <div className="flex items-start justify-between gap-3 type-body-secondary">
+                    <span className="text-ink-muted shrink-0">Supplier</span>
+                    <span className="font-medium text-ink text-right break-words">
+                      {selectedGrn?.supplierName || "—"}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-3 type-body-secondary">
+                    <span className="text-ink-muted">Purchase Order</span>
+                    <span className="font-medium text-ink tabular-nums">
+                      {selectedGrn?.poNumber || "—"}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-3 type-body-secondary">
+                    <span className="text-ink-muted">Line Items</span>
+                    <span className="font-medium text-ink tabular-nums">{lines.length}</span>
+                  </div>
+                </div>
+
+                <div className="border-t border-divider pt-3.5 flex items-center justify-between gap-3">
+                  <span className="type-subsection text-ink">Total units</span>
+                  <span className="type-card-title text-primary tabular-nums">
+                    {totalUnitsToStock.toLocaleString()}{" "}
+                    {totalUnitsToStock === 1 ? "unit" : "units"}
+                  </span>
+                </div>
+              </div>
+
+              <div className="rounded-card border border-border bg-surface p-6 space-y-3">
                 <label
                   htmlFor="create-stockin-notes"
-                  className="type-label-field text-ink-strong"
+                  className="block type-subsection text-ink"
                 >
-                  Stock-In Notes / Storage Instructions
+                  Storage notes
                 </label>
-                <span className="type-caption text-ink-disabled">(optional)</span>
+                <textarea
+                  id="create-stockin-notes"
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  rows={3}
+                  placeholder="Optional aisle, refrigeration, or handling notes..."
+                  className="w-full rounded-control border border-input bg-surface px-3.5 py-2.5 type-body-secondary text-ink placeholder:text-ink-disabled focus:outline-none focus:border-primary focus:ring-2 focus:ring-focus/30 transition-colors resize-none"
+                />
               </div>
-              <textarea
-                id="create-stockin-notes"
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                rows={2}
-                placeholder="Specify designated warehouse aisle, refrigeration, or special storage notes..."
-                className="w-full rounded-control border border-input bg-surface px-3 py-2.5 type-body-secondary text-ink placeholder:text-ink-disabled focus:outline-none focus:border-primary focus:ring-2 focus:ring-focus/30 transition-colors resize-none"
-              />
             </div>
+          )}
+        </div>
+
+        {/* Modal Footer (Modal Mode Only) */}
+        {variant === "modal" && (
+          <div className="flex flex-wrap items-center justify-end gap-2 pt-4 border-t border-divider">
+            <ModalNativeCloseButton
+              fallbackOnClose={onClose}
+              disabled={submitting}
+              className="h-9 px-3.5 rounded-control border border-border bg-surface type-label-button-sm text-ink hover:bg-subtle transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+            >
+              Cancel
+            </ModalNativeCloseButton>
+            <button
+              type="button"
+              disabled={lines.length === 0 || submitting}
+              onClick={handleTryCommit}
+              className="h-9 px-4 rounded-control bg-primary type-label-button-sm text-on-brand hover:bg-primary-hover disabled:opacity-45 disabled:cursor-not-allowed transition-colors cursor-pointer"
+            >
+              {submitting ? "Committing…" : "Commit to Inventory"}
+            </button>
           </div>
         )}
-      </div>
-
-      {/* Pinned Modal Footer */}
-      <div className="shrink-0 flex flex-wrap items-center justify-between gap-3 border-t border-topbar bg-page px-6 py-3.5">
-        <p className="type-caption text-ink-muted tabular-nums">{footerHelperText}</p>
-        <div className="flex items-center gap-2 ml-auto">
-          <ModalNativeCloseButton
-            fallbackOnClose={onClose}
-            disabled={submitting}
-            className="h-9 px-3.5 rounded-control border border-border bg-surface type-label-button-sm text-ink hover:bg-subtle transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
-          >
-            Cancel
-          </ModalNativeCloseButton>
-          <button
-            type="button"
-            disabled={lines.length === 0 || submitting}
-            onClick={handleTryCommit}
-            className="h-9 px-4 rounded-control bg-primary type-label-button-sm text-on-brand hover:bg-primary-hover disabled:opacity-45 disabled:cursor-not-allowed transition-colors cursor-pointer"
-          >
-            {submitting ? "Committing…" : "Commit to Inventory"}
-          </button>
-        </div>
       </div>
 
       {/* Confirmation Modal (Nested Radix Dialog) */}
@@ -562,9 +689,8 @@ export default function CreateStockInModal({ open, onClose, onSuccess }: Props) 
           </p>
 
           <p className="type-body text-ink-secondary mb-6 leading-relaxed">
-            Are you sure you want to commit this Stock-In with {lines.length} item
-            {lines.length === 1 ? "" : "s"} directly to commissary inventory? Stock balances and
-            traceability lots will be updated immediately, and QR labels will be ready for download.
+            Commit {lines.length} {lines.length === 1 ? "item" : "items"} ({totalUnitsToStock.toLocaleString()}{" "}
+            {totalUnitsToStock === 1 ? "unit" : "units"}) to inventory? Stock balances and traceability lots will update immediately.
           </p>
 
           <div className="flex justify-center gap-3 w-full">
@@ -587,6 +713,45 @@ export default function CreateStockInModal({ open, onClose, onSuccess }: Props) 
           </div>
         </div>
       </NestedDialog>
+    </>
+  );
+}
+
+/**
+ * Full-page Create Stock-In form matching CreateGrnForm & CreatePRForm.
+ */
+export function CreateStockInForm(props: CreateStockInFormProps) {
+  return <CreateStockInBody {...props} active variant="page" />;
+}
+
+/**
+ * Backward-compatible modal wrapper for standalone modal callers or tests.
+ */
+export default function CreateStockInModal({
+  open,
+  initialEligibleGrns,
+  onClose,
+  onSuccess,
+}: CreateStockInModalProps) {
+  return (
+    <ModalWrapper
+      open={open}
+      title="Create Stock-In"
+      onClose={onClose}
+      maxWidthPx={820}
+    >
+      <div className="px-6 py-5">
+        <CreateStockInBody
+          active={open}
+          variant="modal"
+          initialEligibleGrns={initialEligibleGrns}
+          onClose={onClose}
+          onSuccess={(saved) => {
+            onSuccess(saved);
+            onClose();
+          }}
+        />
+      </div>
     </ModalWrapper>
   );
 }

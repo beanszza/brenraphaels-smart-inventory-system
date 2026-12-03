@@ -2,6 +2,7 @@ import ViewInboundProcessing, { INBOUND_TABS, type InboundTab } from "@/componen
 import { requireModule } from "@/lib/portal/staff";
 import { isAdminStaff } from "@/lib/auth-roles";
 import { listDiscrepancies } from "@/app/actions/receiving/discrepancies";
+import { listEligibleReceiptsForStockIn } from "@/app/actions/receiving/receipts";
 import { listStockIns } from "@/app/actions/receiving/stock-ins";
 import { listReturns } from "@/app/actions/receiving/returns";
 import { listLossReports } from "@/app/actions/receiving/losses";
@@ -27,8 +28,18 @@ export default async function InboundProcessingPage({ searchParams }: {
         return <RtvTab initialReturns={receivingData(await listReturns())} />;
       case "loss":
         return <LossReportTab initialLossReports={receivingData(await listLossReports())} />;
-      default:
-        return <StockInTab initialStockIns={receivingData(await listStockIns())} />;
+      default: {
+        const [stockInsRes, eligibleGrnsRes] = await Promise.all([
+          listStockIns(),
+          listEligibleReceiptsForStockIn(),
+        ]);
+        return (
+          <StockInTab
+            initialStockIns={receivingData(stockInsRes)}
+            initialEligibleGrns={receivingData(eligibleGrnsRes)}
+          />
+        );
+      }
     }
   })();
 

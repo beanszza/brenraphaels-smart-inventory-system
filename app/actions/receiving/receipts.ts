@@ -164,6 +164,114 @@ export async function listReceipts(query = "") {
   });
 }
 
+/**
+ * Lightweight, targeted query for GRNs eligible for Stock-In.
+ * Filters in SQL by eligible status, includes item category + current stock balances in parallel,
+ * and filters out already fully allocated lines so Create Stock-In opens and selects instantly.
+ */
+export async function listEligibleReceiptsForStockIn() {
+  await requireAnyModule(GRN_READERS);
+  return read(async () => {
+    const [grns, balances] = await Promise.all([
+      prisma.goodsReceipts.findMany({
+        where: {
+          Status: { in: ["QaCompleted", "Received", "PartiallyPutAway"] },
+        },
+        orderBy: { CreatedAt: "desc" },
+        include: {
+          Deliveries: { include: { PurchaseOrders: { include: { Suppliers: true } } } },
+          GoodsReceiptItems: {
+            include: {
+              Items: {
+                select: {
+                  ItemName: true,
+                  Category: { select: { CategoryName: true } },
+                  UnitOfMeasures_Items_StockUomIdToUnitOfMeasures: { select: { Abbreviation: true } },
+                },
+              },
+              UnitOfMeasures: { select: { Abbreviation: true } },
+              StockInLines: {
+                where: { StockIns: { Status: { not: "Rejected" } } },
+                select: { QuantityToStock: true },
+              },
+            },
+          },
+        },
+      }),
+      prisma.inventories.groupBy({
+        by: ["ItemId"],
+        _sum: { CurrentStock: true },
+      }),
+    ]);
+
+    const stockByItemId = new Map<number, number>(
+      balances.map((b) => [b.ItemId, Number(b._sum.CurrentStock || 0)])
+    );
+
+    const data = grns
+      .map((g) => {
+        const eligibleItems = g.GoodsReceiptItems
+          .map((i) => {
+            const delivered = Number(i.DeliveredQuantity || 0);
+            const allocated = (i.StockInLines || []).reduce(
+              (sum, line) => sum + Number(line.QuantityToStock || 0),
+              0
+            );
+            const remaining = Math.max(0, delivered - allocated);
+            return {
+              grnItemId: i.GrnItemId,
+              itemId: i.ItemId,
+              itemName: i.Items?.ItemName || "",
+              categoryName: i.Items?.Category?.CategoryName || "Raw Material",
+              poItemId: i.PoItemId,
+              orderedQuantity: Number(i.OrderedQuantity),
+              previouslyReceivedQuantity: Number(i.PreviouslyReceivedQuantity),
+              declaredQuantity: i.DeclaredQuantity == null ? null : Number(i.DeclaredQuantity),
+              deliveredQuantity: remaining,
+              varianceQuantity: Number(i.VarianceQuantity),
+              varianceType: i.VarianceType,
+              deliveryItemId: i.DeliveryItemId,
+              purchaseUomId: i.PurchaseUomId,
+              purchaseUomName:
+                i.UnitOfMeasures?.Abbreviation ||
+                i.Items?.UnitOfMeasures_Items_StockUomIdToUnitOfMeasures?.Abbreviation ||
+                "Unit",
+              currentStock: stockByItemId.get(i.ItemId) ?? 0,
+              supplierLotCode: i.SupplierLotCode || undefined,
+              manufactureDate: i.ManufactureDate ? i.ManufactureDate.toISOString() : undefined,
+              expiryDate: i.ExpiryDate ? i.ExpiryDate.toISOString() : undefined,
+              notes: i.Notes || undefined,
+            };
+          })
+          .filter((item) => item.deliveredQuantity > 0);
+
+        return {
+          grnId: g.GrnId,
+          grnNumber: g.GrnNumber,
+          poId: g.PoId,
+          poNumber: g.Deliveries?.PurchaseOrders?.PoNumber || "",
+          deliveryId: g.DeliveryId ?? undefined,
+          deliveryNumber: g.Deliveries?.DeliveryNumber || "",
+          supplierId: g.Deliveries?.PurchaseOrders?.SupplierId || g.SupplierId || 0,
+          supplierName: g.Deliveries?.PurchaseOrders?.Suppliers?.CompanyName || "",
+          receivingLocationId: g.ReceivingLocationId,
+          receivingLocationName: "",
+          deliveryNoteNumber: g.DeliveryNoteNumber || "",
+          status: g.Status,
+          receivedDate: g.ReceivedDate ? g.ReceivedDate.toISOString() : "",
+          receivedBy: g.ReceivedBy || "",
+          createdBy: g.CreatedBy || "",
+          createdAt: g.CreatedAt ? g.CreatedAt.toISOString() : "",
+          notes: g.Notes || undefined,
+          items: eligibleItems,
+        };
+      })
+      .filter((g) => g.items.length > 0);
+
+    return resourceResult({ success: true, data });
+  });
+}
+
 export async function createReceipt(body: ReceiptInput) {
   const staff = await requireModule(MODULE);
   return mutate(staff, async (tx) => {

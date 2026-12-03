@@ -115,9 +115,14 @@ export default function DiscrepancyTab({ initialDiscrepancies }: { initialDiscre
 
   return (
     <div className="space-y-5 animate-page-in">
-      {/* Top action & subtab row */}
+      {/* Top Header */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div />
+        <div>
+          <h2 className="type-page-title text-ink">Discrepancies</h2>
+          <p className="mt-1 type-body text-ink-muted">
+            Review and resolve delivery shortages, rejections, and over-supplies.
+          </p>
+        </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <Button

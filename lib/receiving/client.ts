@@ -19,6 +19,7 @@ async function receivingMutation(result: Promise<ResourceResult>) {
 // Keep the existing modal response and error shapes while invoking guarded server actions.
 export const receiving = {
   listReceipts: (...args: Parameters<typeof receipts.listReceipts>) => actionResponse(receipts.listReceipts(...args)),
+  listEligibleReceiptsForStockIn: () => actionResponse(receipts.listEligibleReceiptsForStockIn()),
   getReceipt: (...args: Parameters<typeof receipts.getReceipt>) => actionResponse(receipts.getReceipt(...args)),
   createReceipt: (...args: Parameters<typeof receipts.createReceipt>) => receivingMutation(receipts.createReceipt(...args)),
   updateReceipt: (...args: Parameters<typeof receipts.updateReceipt>) => receivingMutation(receipts.updateReceipt(...args)),

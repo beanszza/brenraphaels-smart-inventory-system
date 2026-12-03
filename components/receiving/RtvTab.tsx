@@ -173,9 +173,14 @@ export default function RtvTab({ initialReturns }: { initialReturns: RtvRecord[]
 
   return (
     <div className="space-y-5 animate-page-in">
-      {/* Top action row */}
+      {/* Top Header */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div />
+        <div>
+          <h2 className="type-page-title text-ink">Supplier Returns</h2>
+          <p className="mt-1 type-body text-ink-muted">
+            Track and authorize return-to-vendor shipments for rejected goods.
+          </p>
+        </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button
             type="button"

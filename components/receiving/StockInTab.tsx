@@ -4,10 +4,9 @@ import { FilterSelect } from "@/components/shared/FilterSelect";
 import { useTrackedTransition } from "@/hooks/use-loading-bar";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import dynamic from "next/dynamic";
 import { ReceivingSkeleton } from "./ReceivingSkeleton";
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import { MoreHorizontal, Eye, RefreshCw, Plus, History } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SearchInput } from "@/components/shared/SearchInput";
@@ -21,33 +20,72 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useStaff } from "@/context/StaffContext";
 import { isAdminStaff } from "@/lib/auth-roles";
-import { StockIn } from "./types";
+import { CreateStockInForm } from "./CreateStockInModal";
+import { StockInDetailsView } from "./StockInDetailsModal";
+import { useReceivingFullPage } from "./ReceivingFullPageContext";
+import { GRN, StockIn } from "./types";
 
-const CreateStockInModal = dynamic(() => import("./CreateStockInModal"), { ssr: false });
-const StockInDetailsModal = dynamic(() => import("./StockInDetailsModal"), { ssr: false });
+interface StockInTabProps {
+  initialStockIns: StockIn[];
+  initialEligibleGrns?: GRN[];
+}
 
-export default function StockInTab({ initialStockIns }: { initialStockIns: StockIn[] }) {
+export default function StockInTab({
+  initialStockIns,
+  initialEligibleGrns,
+}: StockInTabProps) {
   const router = useRouter();
   const staff = useStaff();
   const isAdmin = isAdminStaff(staff);
-  const stockIns = initialStockIns;
   const [loading, startRefresh] = useTrackedTransition();
   const [search, setSearch] = useState("");
   const [supplierFilter, setSupplierFilter] = useState("All");
+  const [sortOrder, setSortOrder] = useState<"newest" | "oldest">("newest");
   const [page, setPage] = useState(1);
   const pageSize = 10;
 
-  // Modals
-  const [createModalOpen, setCreateModalOpen] = useState(false);
+  // Optimistic overrides so a newly committed Stock-In appears immediately before router.refresh() completes
+  const [recentStockIns, setRecentStockIns] = useState<Record<number, StockIn>>({});
+  const [committedGrnIds, setCommittedGrnIds] = useState<Set<number>>(() => new Set());
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setRecentStockIns({});
+    setCommittedGrnIds(new Set());
+  }, [initialStockIns, initialEligibleGrns]);
+
+  const mergedStockIns = useMemo(() => {
+    const overrides = Object.values(recentStockIns);
+    if (overrides.length === 0) return initialStockIns;
+    const byId = new Map<number, StockIn>();
+    for (const s of initialStockIns) byId.set(s.stockInId, s);
+    for (const ov of overrides) byId.set(ov.stockInId, ov);
+    return Array.from(byId.values());
+  }, [initialStockIns, recentStockIns]);
+
+  const availableEligibleGrns = useMemo(() => {
+    if (initialEligibleGrns === undefined) return undefined;
+    if (committedGrnIds.size === 0) return initialEligibleGrns;
+    return initialEligibleGrns.filter((g) => !committedGrnIds.has(g.grnId));
+  }, [initialEligibleGrns, committedGrnIds]);
+
+  // Full-page Create / Details view state (matching GrnTab & PRTab)
+  const { setFullPageActive } = useReceivingFullPage();
+  const [createPageOpen, setCreatePageOpen] = useState(false);
   const [selectedStockIn, setSelectedStockIn] = useState<StockIn | null>(null);
-  const [detailsModalOpen, setDetailsModalOpen] = useState(false);
+  const [detailsPageOpen, setDetailsPageOpen] = useState(false);
+
+  useEffect(() => {
+    setFullPageActive(createPageOpen || (detailsPageOpen && !!selectedStockIn));
+    return () => setFullPageActive(false);
+  }, [createPageOpen, detailsPageOpen, selectedStockIn, setFullPageActive]);
 
   const fetchStockIns = () => startRefresh(() => router.refresh());
 
   // Active/Committed Stock-Ins (excluding rejected/cancelled records)
   const committedStockIns = useMemo(() => {
-    return stockIns.filter((s) => s.status !== "Rejected" && s.status !== "Cancelled");
-  }, [stockIns]);
+    return mergedStockIns.filter((s) => s.status !== "Rejected" && s.status !== "Cancelled");
+  }, [mergedStockIns]);
 
   // Unique Suppliers
   const uniqueSuppliers = useMemo(() => {
@@ -58,7 +96,7 @@ export default function StockInTab({ initialStockIns }: { initialStockIns: Stock
     return Array.from(set).sort();
   }, [committedStockIns]);
 
-  // Search & Supplier Filter
+  // Search, Supplier Filter & Sort (Newest to oldest / Oldest to newest)
   const searchFiltered = useMemo(() => {
     let filtered = committedStockIns;
 
@@ -79,8 +117,13 @@ export default function StockInTab({ initialStockIns }: { initialStockIns: Stock
       });
     }
 
-    return filtered;
-  }, [committedStockIns, search, supplierFilter]);
+    return [...filtered].sort((a, b) => {
+      const aTime = new Date(a.committedAt || a.createdAt || 0).getTime();
+      const bTime = new Date(b.committedAt || b.createdAt || 0).getTime();
+      const cmp = aTime !== bTime ? aTime - bTime : (a.stockInId ?? 0) - (b.stockInId ?? 0);
+      return sortOrder === "newest" ? -cmp : cmp;
+    });
+  }, [committedStockIns, search, supplierFilter, sortOrder]);
 
   // Pagination
   const totalCount = searchFiltered.length;
@@ -90,11 +133,65 @@ export default function StockInTab({ initialStockIns }: { initialStockIns: Stock
     return searchFiltered.slice(start, start + pageSize);
   }, [searchFiltered, page, pageSize]);
 
+  // Full-page Create Stock-In view
+  if (createPageOpen) {
+    return (
+      <CreateStockInForm
+        embedded
+        initialEligibleGrns={availableEligibleGrns}
+        onClose={() => setCreatePageOpen(false)}
+        onSuccess={(saved) => {
+          if (saved?.stockInId) {
+            setRecentStockIns((prev) => ({ ...prev, [saved.stockInId]: saved }));
+          }
+          if (saved?.grnId) {
+            setCommittedGrnIds((prev) => {
+              const next = new Set(prev);
+              next.add(saved.grnId);
+              return next;
+            });
+          }
+          setCreatePageOpen(false);
+          setPage(1);
+          if (saved?.stockInId) {
+            setSelectedStockIn(saved);
+            setDetailsPageOpen(true);
+          }
+          fetchStockIns();
+        }}
+      />
+    );
+  }
+
+  // Full-page Stock-In Details view
+  if (detailsPageOpen && selectedStockIn) {
+    const latestStockIn =
+      mergedStockIns.find((s) => s.stockInId === selectedStockIn.stockInId) || selectedStockIn;
+    return (
+      <StockInDetailsView
+        embedded
+        stockIn={latestStockIn}
+        onClose={() => {
+          setDetailsPageOpen(false);
+          setSelectedStockIn(null);
+        }}
+        onSuccess={() => {
+          fetchStockIns();
+        }}
+      />
+    );
+  }
+
   return (
     <div className="space-y-5 animate-page-in">
-      {/* Top action bar */}
+      {/* Top Header (matching PRTab & GrnTab typography and spacing) */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div />
+        <div>
+          <h2 className="type-page-title text-ink">Stock In</h2>
+          <p className="mt-1 type-body text-ink-muted">
+            Record approved goods into inventory and download printable lot QR labels.
+          </p>
+        </div>
 
         {/* Action Buttons */}
         <div className="flex flex-wrap items-center gap-2">
@@ -124,7 +221,10 @@ export default function StockInTab({ initialStockIns }: { initialStockIns: Stock
           )}
           <Button
             type="button"
-            onClick={() => setCreateModalOpen(true)}
+            onClick={() => {
+              setDetailsPageOpen(false);
+              setCreatePageOpen(true);
+            }}
             className="h-9 px-3.5 py-2 type-label-button rounded-control bg-primary text-on-brand hover:bg-primary-hover flex items-center gap-1.5 cursor-pointer shadow-none"
           >
             <Plus className="w-4 h-4" />
@@ -157,7 +257,23 @@ export default function StockInTab({ initialStockIns }: { initialStockIns: Stock
               setSupplierFilter(val);
               setPage(1);
             }}
-            options={[{ value: "All", label: "All suppliers" }, ...uniqueSuppliers.map((supp) => ({ value: supp, label: supp }))]}
+            options={[
+              { value: "All", label: "All suppliers" },
+              ...uniqueSuppliers.map((supp) => ({ value: supp, label: supp })),
+            ]}
+          />
+          <FilterSelect
+            label="Sort"
+            prefix="Sort:"
+            value={sortOrder}
+            onChange={(val) => {
+              setSortOrder(val as "newest" | "oldest");
+              setPage(1);
+            }}
+            options={[
+              { value: "newest", label: "Newest to oldest" },
+              { value: "oldest", label: "Oldest to newest" },
+            ]}
           />
         </FilterRow>
       </StatusTabs>
@@ -193,7 +309,8 @@ export default function StockInTab({ initialStockIns }: { initialStockIns: Stock
                       key={s.stockInId}
                       onClick={() => {
                         setSelectedStockIn(s);
-                        setDetailsModalOpen(true);
+                        setCreatePageOpen(false);
+                        setDetailsPageOpen(true);
                       }}
                       className="group hover:bg-page transition-colors cursor-pointer"
                     >
@@ -238,7 +355,8 @@ export default function StockInTab({ initialStockIns }: { initialStockIns: Stock
                             <DropdownMenuItem
                               onSelect={() => {
                                 setSelectedStockIn(s);
-                                setDetailsModalOpen(true);
+                                setCreatePageOpen(false);
+                                setDetailsPageOpen(true);
                               }}
                               className="cursor-pointer type-body-secondary"
                             >
@@ -262,29 +380,6 @@ export default function StockInTab({ initialStockIns }: { initialStockIns: Stock
             embedded
           />
         </div>
-      )}
-
-      {/* Modals */}
-      {createModalOpen && (
-        <CreateStockInModal
-          open={createModalOpen}
-          onClose={() => setCreateModalOpen(false)}
-          onSuccess={() => {
-            fetchStockIns();
-            setPage(1);
-          }}
-        />
-      )}
-
-      {detailsModalOpen && selectedStockIn && (
-        <StockInDetailsModal
-          stockIn={selectedStockIn}
-          open={detailsModalOpen}
-          onClose={() => setDetailsModalOpen(false)}
-          onSuccess={() => {
-            fetchStockIns();
-          }}
-        />
       )}
     </div>
   );
