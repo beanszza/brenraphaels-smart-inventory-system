@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import { createPortal } from "react-dom";
-import { AlertCircle, Check, ChevronLeft, FileText, Download, ExternalLink } from "lucide-react";
+import { AlertCircle, Check, FileText, Download, ExternalLink } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import ModalWrapper from "@/components/resources-suppliers/ModalWrapper";
 import { ModalCloseButton } from "@/components/shared/ModalCloseContext";
@@ -637,33 +637,22 @@ function DeliveryDetailsBody({
 
     return (
       <div className={containerClasses}>
-        {/* Top Breadcrumb, Title & Header Action Buttons (matching Figma 124:168 & PODetailsView) */}
-        <div className="space-y-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="inline-flex items-center gap-1 type-breadcrumb text-ink-muted hover:text-ink transition-colors cursor-pointer"
-          >
-            <ChevronLeft className="w-4 h-4" />
-            <span>Delivery shipments</span>
-          </button>
-
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-            <div className="space-y-1">
-              <div className="flex flex-wrap items-center gap-3">
-                <h1 className="type-page-title text-ink tabular-nums">
-                  {delivery.deliveryNumber}
-                </h1>
-                <StatusBadge status={delivery.status} />
-              </div>
-              <p className="type-body text-ink-muted">
-                Delivery order details &middot; {delivery.poNumber || "—"} &middot;{" "}
-                {delivery.supplierName || "—"}
-              </p>
+        {/* Page Title & Top-Right Action Bar (matching PRDetailsView) */}
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-3">
+              <h1 className="type-page-title text-ink tabular-nums">
+                {delivery.deliveryNumber}
+              </h1>
+              <StatusBadge status={delivery.status} />
             </div>
-
-            {renderActionButtons(false)}
+            <p className="type-body text-ink-muted">
+              Delivery order details &middot; {delivery.poNumber || "—"} &middot;{" "}
+              {delivery.supplierName || "—"}
+            </p>
           </div>
+
+          {renderActionButtons(false)}
         </div>
 
         {/* 2-Column Layout matching Figma 124:168 */}

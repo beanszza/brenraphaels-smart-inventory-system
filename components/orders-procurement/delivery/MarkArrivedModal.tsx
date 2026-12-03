@@ -4,7 +4,7 @@ import { procurement } from "@/lib/orders/client";
 import { uploadDeliveryAttachmentDirect } from "@/app/actions/orders/delivery-files";
 
 import React, { useState } from "react";
-import { AlertCircle, Upload, Trash2, Calendar, ChevronLeft, FileText, User } from "lucide-react";
+import { AlertCircle, Upload, Trash2, Calendar, FileText, User } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import ModalWrapper from "@/components/resources-suppliers/ModalWrapper";
 import { ModalCloseButton } from "@/components/shared/ModalCloseContext";
@@ -457,46 +457,35 @@ function MarkArrivedBody({
     return (
       <>
         <form onSubmit={handleSubmit} className={containerClasses}>
-          {/* Top Breadcrumb, Title & Header Action Buttons (matching Figma 124:482) */}
-          <div className="space-y-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="inline-flex items-center gap-1 type-breadcrumb text-ink-muted hover:text-ink transition-colors cursor-pointer"
-            >
-              <ChevronLeft className="w-4 h-4" />
-              <span>{backLabel || delivery.deliveryNumber}</span>
-            </button>
-
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-              <div className="space-y-1">
-                <div className="flex flex-wrap items-center gap-3">
-                  <h1 className="type-page-title text-ink">Confirm delivery arrival</h1>
-                  <StatusBadge status={delivery.status} />
-                </div>
-                <p className="type-body text-ink-muted">
-                  Verify arriving items, record the actual arrival date, and upload arrival proof to generate the Delivery Arrival Report.
-                </p>
+          {/* Page Title & Top-Right Action Bar (matching PRDetailsView) */}
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-3">
+                <h1 className="type-page-title text-ink">Confirm delivery arrival</h1>
+                <StatusBadge status={delivery.status} />
               </div>
+              <p className="type-body text-ink-muted">
+                Verify arriving items, record the actual arrival date, and upload arrival proof to generate the Delivery Arrival Report.
+              </p>
+            </div>
 
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={submitting}
-                  onClick={onClose}
-                  className="h-9 rounded-control border border-border bg-surface px-3.5 type-label-button-sm text-ink hover:bg-subtle transition-colors disabled:opacity-50 shadow-none cursor-pointer"
-                >
-                  Close
-                </Button>
-                <Button
-                  type="submit"
-                  disabled={submitting || !isFormValid}
-                  className="h-9 rounded-control bg-primary text-on-brand px-4 type-label-button-sm hover:bg-primary-hover transition-colors disabled:opacity-45 shadow-none cursor-pointer disabled:cursor-not-allowed"
-                >
-                  {submitting ? "Confirming & Generating Report..." : "Confirm Arrival"}
-                </Button>
-              </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={submitting}
+                onClick={onClose}
+                className="h-9 rounded-control border border-border bg-surface px-3.5 type-label-button-sm text-ink hover:bg-subtle transition-colors disabled:opacity-50 shadow-none cursor-pointer"
+              >
+                Close
+              </Button>
+              <Button
+                type="submit"
+                disabled={submitting || !isFormValid}
+                className="h-9 rounded-control bg-primary text-on-brand px-4 type-label-button-sm hover:bg-primary-hover transition-colors disabled:opacity-45 shadow-none cursor-pointer disabled:cursor-not-allowed"
+              >
+                {submitting ? "Confirming & Generating Report..." : "Confirm Arrival"}
+              </Button>
             </div>
           </div>
 

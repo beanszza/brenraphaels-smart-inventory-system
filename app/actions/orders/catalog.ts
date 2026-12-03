@@ -49,6 +49,63 @@ export async function supplierItemsByItem(itemIdInput: string | number) {
   }
 }
 
+export async function supplierItemsForItems(itemIdsInput: (string | number)[]) {
+  await requireModule("Orders & Procurement");
+
+  try {
+    const itemIds = Array.from(
+      new Set(
+        itemIdsInput
+          .map((id) => parseInt(String(id), 10))
+          .filter((id) => Number.isFinite(id) && id > 0)
+      )
+    );
+
+    if (itemIds.length === 0) {
+      return resourceResult({ success: true, data: [] });
+    }
+
+    const items = await prisma.supplierItems.findMany({
+      where: { ItemId: { in: itemIds }, IsActive: true },
+      include: {
+        Suppliers: true,
+        UnitOfMeasures: true,
+        Items: true,
+      },
+      orderBy: [{ IsPreferred: "desc" }, { UnitPrice: "asc" }],
+    });
+
+    const data = items.map((si) => ({
+      supplierId: si.SupplierId,
+      supplierName: si.Suppliers?.CompanyName ?? "",
+      email: si.Suppliers?.Email ?? "",
+      contactPerson: si.Suppliers?.ContactPerson ?? "",
+      phone: si.Suppliers?.Phone ?? "",
+      address: si.Suppliers?.Address ?? "",
+      itemId: si.ItemId,
+      itemName: si.Items?.ItemName ?? "",
+      supplierSku: si.SupplierSku ?? "",
+      supplierItemName: si.SupplierItemName ?? "",
+      unitPrice: Number(si.UnitPrice),
+      currency: si.Currency,
+      purchaseUomId: si.PurchaseUomId,
+      purchaseUomAbbr: si.UnitOfMeasures?.Abbreviation ?? "",
+      purchaseUomName: si.UnitOfMeasures?.Name ?? si.UnitOfMeasures?.Abbreviation ?? "",
+      packSize: Number(si.PackSize),
+      leadTimeDays: si.LeadTimeDays,
+      minOrderQuantity: Number(si.MinOrderQuantity),
+      isPreferred: si.IsPreferred,
+      lastPurchasePrice: si.LastPurchasePrice ? Number(si.LastPurchasePrice) : null,
+      lastPurchaseDate: si.LastPurchaseDate?.toISOString() ?? null,
+      isActive: si.IsActive,
+    }));
+
+    return resourceResult({ success: true, data });
+  } catch (error) {
+    return resourceResult({ success: false, message: errorMessage(error) });
+  }
+}
+
 export async function supplierItemsBySupplier(supplierIdInput: string | number) {
   await requireModule("Orders & Procurement");
 

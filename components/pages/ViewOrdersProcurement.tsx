@@ -9,8 +9,12 @@ import { PRTab } from "@/components/orders-procurement/pr/PRTab";
 import { CreatePRForm } from "@/components/orders-procurement/pr/CreatePRForm";
 import { PRDetailsView } from "@/components/orders-procurement/pr/PRDetailsModal";
 import { PRActionModal, type PRActionType } from "@/components/orders-procurement/pr/PRActionModal";
-import { POTab } from "@/components/orders-procurement/po/POTab";
+import { POTab, mapPO } from "@/components/orders-procurement/po/POTab";
 import { CreatePOForm } from "@/components/orders-procurement/po/CreatePOModal";
+import { PODetailsView } from "@/components/orders-procurement/po/PODetailsModal";
+import { POApprovalView } from "@/components/orders-procurement/po/POApprovalModal";
+import { POActionModal, type POActionType } from "@/components/orders-procurement/po/POActionModal";
+import { downloadPurchaseOrderPdf } from "@/components/orders-procurement/po/downloadPurchaseOrderPdf";
 import { DeliveryTab } from "@/components/orders-procurement/delivery/DeliveryTab";
 import { CreateDeliveryForm } from "@/components/orders-procurement/delivery/CreateDeliveryModal";
 import { DeliveryDetailsView } from "@/components/orders-procurement/delivery/DeliveryDetailsModal";
@@ -70,15 +74,34 @@ export default function OrdersProcurementPage({
     }
   }, []);
 
-  // Cross-tab PO creation — triggered from PR details "Create PO" button
+  // Cross-tab & Full-page PO states (matching PR & Delivery full-page pattern)
   const [createPOFromPR, setCreatePOFromPR] = useState<number | undefined>(undefined);
   const [showCreatePO, setShowCreatePO] = useState(false);
+  const [editingPO, setEditingPO] = useState<PurchaseOrderPO | null>(null);
+  const [viewingPoId, setViewingPoId] = useState<number | null>(null);
+  const [approvingPO, setApprovingPO] = useState<PurchaseOrderPO | null>(null);
+  const [poActionModal, setPoActionModal] = useState<{
+    po: PurchaseOrderPO;
+    type: POActionType;
+  } | null>(null);
+  const [deliveryFromPO, setDeliveryFromPO] = useState<PurchaseOrderPO | null>(null);
 
   const handleCreatePoFromPR = (prId: number) => {
     setViewingPrId(null);
     setCreatePOFromPR(prId);
+    setEditingPO(null);
     setShowCreatePO(true);
     setMainTab("po");
+  };
+
+  const handlePoStatusUpdate = async (poId: number, status: string, adminNotes?: string) => {
+    await procurement.setOrderStatus(poId, {
+      status,
+      adminNotes: adminNotes || null,
+    });
+    toast.success("Purchase order updated successfully.");
+    setViewingPoId(null);
+    router.refresh();
   };
 
   const handlePrStatusUpdate = async (prId: number, status: string, notes?: string) => {
@@ -162,18 +185,25 @@ export default function OrdersProcurementPage({
     );
   }
 
-  if (showCreatePO) {
+  if (showCreatePO || editingPO) {
+    const isEditPo = !!editingPO;
     return (
       <div className="page-container px-4 sm:px-8 w-full min-h-full animate-page-in">
         <CreatePOForm
           embedded
-          initialPrId={createPOFromPR}
+          isEdit={isEditPo}
+          initialPo={editingPO}
+          initialPrId={isEditPo ? undefined : createPOFromPR}
+          initialRequisitions={data.requisitions}
+          initialOrders={data.orders}
           onClose={() => {
             setShowCreatePO(false);
+            setEditingPO(null);
             setCreatePOFromPR(undefined);
           }}
           onDraftDiscarded={(poNumber) => {
             setShowCreatePO(false);
+            setEditingPO(null);
             setCreatePOFromPR(undefined);
             router.refresh();
             if (poNumber) {
@@ -182,15 +212,107 @@ export default function OrdersProcurementPage({
           }}
           onSuccess={(created) => {
             setShowCreatePO(false);
+            setEditingPO(null);
             setCreatePOFromPR(undefined);
             toast.success(
               created?.poNumber
-                ? `${created.poNumber} marked as sent — awaiting supplier confirmation.`
+                ? created.emailConfirmed === false
+                  ? `${created.poNumber} saved in Pending Approval — open it to confirm Gmail send before approving.`
+                  : `${created.poNumber} marked as sent — awaiting supplier confirmation.`
                 : "Purchase order saved successfully."
             );
             router.refresh();
           }}
         />
+      </div>
+    );
+  }
+
+  // Full-page Supplier Confirmation view for PO
+  if (approvingPO) {
+    return (
+      <div className="page-container px-4 sm:px-8 w-full min-h-full animate-page-in">
+        <POApprovalView
+          embedded
+          po={approvingPO}
+          onClose={() => setApprovingPO(null)}
+          onSuccess={(updated) => {
+            setApprovingPO(null);
+            setViewingPoId(updated.poId);
+            toast.success(`Purchase Order ${updated.poNumber} confirmed and moved to Approved.`);
+            router.refresh();
+          }}
+        />
+      </div>
+    );
+  }
+
+  // Full-page Create Delivery Order triggered from PO Details "Schedule Delivery"
+  if (deliveryFromPO) {
+    return (
+      <div className="page-container px-4 sm:px-8 w-full min-h-full animate-page-in">
+        <CreateDeliveryForm
+          embedded
+          initialPo={deliveryFromPO}
+          backLabel={deliveryFromPO.poNumber}
+          onClose={() => setDeliveryFromPO(null)}
+          onSuccess={() => {
+            setDeliveryFromPO(null);
+            setViewingPoId(null);
+            toast.success("Delivery order scheduled successfully.");
+            router.refresh();
+          }}
+        />
+      </div>
+    );
+  }
+
+  // Full-page Purchase Order Details view (all PO sub-tabs — matching PRDetailsView)
+  const rawViewingPO = viewingPoId
+    ? data.orders.find((o) => o.poId === viewingPoId) ?? null
+    : null;
+  const viewingPO = rawViewingPO ? mapPO(rawViewingPO as unknown as Record<string, unknown>) : null;
+
+  if (viewingPO) {
+    return (
+      <div className="page-container px-4 sm:px-8 w-full min-h-full animate-page-in">
+        <PODetailsView
+          embedded
+          po={viewingPO}
+          isAdmin={isAdmin}
+          onClose={() => setViewingPoId(null)}
+          onPrint={(po) => {
+            void downloadPurchaseOrderPdf(po);
+          }}
+          onConfirmEmailSent={async (po) => {
+            await procurement.setOrderStatus(po.poId, {
+              status: "Pending Approval",
+              emailConfirmed: true,
+            });
+            toast.success(
+              `${po.poNumber} email send confirmed — you can now confirm the order when the supplier replies.`
+            );
+            router.refresh();
+          }}
+          onApproveWithForm={(po) => setApprovingPO(po)}
+          onCancel={(po) => setPoActionModal({ po, type: "cancel" })}
+          onCreateDelivery={(po) => setDeliveryFromPO(po)}
+        />
+
+        {poActionModal && (
+          <POActionModal
+            actionType={poActionModal.type}
+            poNumber={poActionModal.po.poNumber}
+            onClose={() => setPoActionModal(null)}
+            onConfirm={async (notes) => {
+              const { po, type } = poActionModal;
+              if (type === "cancel") {
+                await handlePoStatusUpdate(po.poId, "Cancelled", notes);
+              }
+              setPoActionModal(null);
+            }}
+          />
+        )}
       </div>
     );
   }
@@ -322,7 +444,19 @@ export default function OrdersProcurementPage({
       )}
 
       {/* MAIN TAB 2: PRODUCT ORDER (new PO approval workflow) */}
-      {mainTab === "po" && <POTab initialOrders={data.orders} />}
+      {mainTab === "po" && (
+        <POTab
+          initialOrders={data.orders}
+          initialRequisitions={data.requisitions}
+          onCreateNew={() => {
+            setEditingPO(null);
+            setCreatePOFromPR(undefined);
+            setShowCreatePO(true);
+          }}
+          onEditPo={(po) => setEditingPO(po)}
+          onViewPo={(po) => setViewingPoId(po.poId)}
+        />
+      )}
 
       {/* MAIN TAB 3: DELIVERY */}
       {mainTab === "delivery" && (

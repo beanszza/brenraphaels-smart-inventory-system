@@ -1,9 +1,8 @@
 "use client";
 
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import {
   ArrowLeft,
-  ChevronLeft,
   ChevronDown,
   Mail,
   Trash2,
@@ -19,7 +18,7 @@ import { PurchaseRequisition, PurchaseOrderPO } from "../types";
 import { useStaff } from "@/context/StaffContext";
 import { procurement } from "@/lib/orders/client";
 import {
-  supplierItemsByItem,
+  supplierItemsForItems,
   supplierItemsBySupplier,
   getSupplierForOrder,
 } from "@/app/actions/orders/catalog";
@@ -49,6 +48,8 @@ interface SupplierOption {
 export interface CreatePOFormProps {
   initialPrId?: number;
   initialPo?: PurchaseOrderPO | null;
+  initialRequisitions?: PurchaseRequisition[];
+  initialOrders?: PurchaseOrderPO[];
   isEdit?: boolean;
   onClose: () => void;
   onSuccess: (createdPo?: PurchaseOrderPO) => void;
@@ -61,10 +62,40 @@ export interface CreatePOModalProps {
   open: boolean;
   initialPrId?: number;
   initialPo?: PurchaseOrderPO | null;
+  initialRequisitions?: PurchaseRequisition[];
+  initialOrders?: PurchaseOrderPO[];
   isEdit?: boolean;
   onClose: () => void;
   onSuccess: (createdPo?: PurchaseOrderPO) => void;
   onDraftDiscarded?: (poNumber?: string) => void;
+}
+
+function computeOrderedByPr(orders: PurchaseOrderPO[]): Record<number, Record<number, number>> {
+  const result: Record<number, Record<number, number>> = {};
+  for (const order of orders) {
+    if (!order.prId) continue;
+    const st = String(order.status || "");
+    if (st === "Cancelled" || st === "Rejected" || st === "Draft") continue;
+    if (!result[order.prId]) result[order.prId] = {};
+    for (const item of order.items || []) {
+      result[order.prId][item.itemId] =
+        (result[order.prId][item.itemId] || 0) + (Number(item.poItemQuantity) || 0);
+    }
+  }
+  return result;
+}
+
+function computeNextPoNumberPreview(orders: PurchaseOrderPO[]): string {
+  const year = new Date().getFullYear();
+  let maxSeq = 0;
+  for (const o of orders) {
+    const match = String(o.poNumber || "").match(/PO-\d{4}-(\d+)/);
+    if (match) {
+      const num = parseInt(match[1], 10);
+      if (num > maxSeq) maxSeq = num;
+    }
+  }
+  return `PO-${year}-${String(maxSeq + 1).padStart(4, "0")}`;
 }
 
 interface POFormBodyProps extends CreatePOFormProps {
@@ -76,6 +107,8 @@ function POFormBody({
   active,
   initialPrId,
   initialPo,
+  initialRequisitions,
+  initialOrders,
   isEdit = false,
   onClose,
   onSuccess,
@@ -84,6 +117,13 @@ function POFormBody({
   embedded = false,
 }: POFormBodyProps) {
   const staff = useStaff();
+
+  // Cached ordered quantities per PR (avoids redundant orderedQuantities round-trips)
+  const orderedByPrRef = useRef<Record<number, Record<number, number>>>({});
+  // Cached supplier -> (itemId -> catalog entry) for the currently selected PR (instant item display)
+  const supplierCatalogRef = useRef<
+    Map<number, Map<number, { purchaseUomId?: number; purchaseUomName?: string }>>
+  >(new Map());
 
   // Approved Purchase Requisitions
   const [approvedPRs, setApprovedPRs] = useState<PurchaseRequisition[]>([]);
@@ -99,7 +139,9 @@ function POFormBody({
   const [itemRows, setItemRows] = useState<ItemRow[]>([]);
   const [removedRows, setRemovedRows] = useState<ItemRow[]>([]);
   const [loadingItems, setLoadingItems] = useState(false);
-  const [nextPoNumber, setNextPoNumber] = useState<string>("");
+  const [nextPoNumber, setNextPoNumber] = useState<string>(() =>
+    initialOrders ? computeNextPoNumberPreview(initialOrders) : ""
+  );
   const [notes, setNotes] = useState<string>("");
   const [submitting, setSubmitting] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -187,10 +229,31 @@ function POFormBody({
       setIsReviewing(false);
       setCreatedOrder(null);
       setIsConfirmedSent(false);
-      fetchApprovedPRs();
-      fetchNextPoNumber();
+      supplierCatalogRef.current = new Map();
+
+      if (initialRequisitions && initialOrders) {
+        const orderedMapByPr = computeOrderedByPr(initialOrders);
+        orderedByPrRef.current = orderedMapByPr;
+        const eligible = initialRequisitions.filter((pr) => {
+          if (pr.status !== "Approved" || pr.isFullyConvertedToPo) return false;
+          const items = pr.items || [];
+          if (items.length === 0) return false;
+          const orderedMap = orderedMapByPr[pr.prId] || {};
+          return items.some(
+            (item) => Number(item.requestedQuantity) - (orderedMap[item.itemId] || 0) > 0
+          );
+        });
+        setApprovedPRs(eligible);
+        setLoadingPRs(false);
+        setNextPoNumber(computeNextPoNumberPreview(initialOrders));
+        // Quietly sync exact DB sequence in background without blocking UI
+        fetchNextPoNumber();
+      } else {
+        fetchApprovedPRs();
+        fetchNextPoNumber();
+      }
     }
-  }, [active, isEdit, initialPo]);
+  }, [active, isEdit, initialPo, initialRequisitions, initialOrders]);
 
   useEffect(() => {
     if (!isEdit && initialPrId && approvedPRs.length > 0 && !selectedPR) {
@@ -221,6 +284,7 @@ function POFormBody({
                   orderedMap[o.itemId] = Number(o.orderedQty) || 0;
                 });
               }
+              orderedByPrRef.current[pr.prId] = orderedMap;
               const hasRemaining = items.some(
                 (item) => Number(item.requestedQuantity) - (orderedMap[item.itemId] || 0) > 0
               );
@@ -256,16 +320,21 @@ function POFormBody({
   const fetchEligibleSuppliers = async (pr: PurchaseRequisition) => {
     setLoadingSuppliers(true);
     setEligibleSuppliers([]);
+    supplierCatalogRef.current = new Map();
     try {
-      const orderedMap: Record<number, number> = {};
-      try {
-        const ordRes = await procurement.orderedQuantities(pr.prId);
-        if (ordRes.data?.success && Array.isArray(ordRes.data.data)) {
-          (ordRes.data.data as { itemId: number; orderedQty?: number }[]).forEach((o) => {
-            orderedMap[o.itemId] = Number(o.orderedQty) || 0;
-          });
-        }
-      } catch {}
+      let orderedMap = orderedByPrRef.current[pr.prId];
+      if (!orderedMap) {
+        orderedMap = {};
+        try {
+          const ordRes = await procurement.orderedQuantities(pr.prId);
+          if (ordRes.data?.success && Array.isArray(ordRes.data.data)) {
+            (ordRes.data.data as { itemId: number; orderedQty?: number }[]).forEach((o) => {
+              orderedMap[o.itemId] = Number(o.orderedQty) || 0;
+            });
+          }
+          orderedByPrRef.current[pr.prId] = orderedMap;
+        } catch {}
+      }
 
       // Only look up suppliers for PR items that still have remaining un-ordered quantity > 0
       const remainingItemIds = (pr.items || [])
@@ -273,28 +342,47 @@ function POFormBody({
         .map((i) => i.itemId);
       const itemIds = remainingItemIds.length > 0 ? remainingItemIds : (pr.items || []).map((i) => i.itemId);
 
+      // Single batched DB query for all PR items -> returns both supplier details and per-supplier item catalog
+      const res = await actionResponse(supplierItemsForItems(itemIds));
       const supplierMap: Map<number, SupplierOption> = new Map();
-      await Promise.all(
-        itemIds.map(async (itemId) => {
-          try {
-            const res = await actionResponse(supplierItemsByItem(itemId));
-            if (res.data?.success) {
-              ((res.data.data || []) as SupplierOption[]).forEach((s) => {
-                if (!supplierMap.has(s.supplierId)) {
-                  supplierMap.set(s.supplierId, {
-                    supplierId: s.supplierId,
-                    supplierName: s.supplierName,
-                    email: s.email,
-                    contactPerson: s.contactPerson,
-                    phone: s.phone,
-                    address: s.address,
-                  });
-                }
-              });
-            }
-          } catch {}
-        })
-      );
+      const catalogBySupplier: Map<
+        number,
+        Map<number, { purchaseUomId?: number; purchaseUomName?: string }>
+      > = new Map();
+
+      if (res.data?.success && Array.isArray(res.data.data)) {
+        type BatchedSupplierItem = SupplierOption & {
+          itemId: number;
+          purchaseUomId?: number;
+          purchaseUomName?: string;
+          purchaseUomAbbr?: string;
+        };
+        (res.data.data as BatchedSupplierItem[]).forEach((s) => {
+          if (!supplierMap.has(s.supplierId)) {
+            supplierMap.set(s.supplierId, {
+              supplierId: s.supplierId,
+              supplierName: s.supplierName,
+              email: s.email,
+              contactPerson: s.contactPerson,
+              phone: s.phone,
+              address: s.address,
+            });
+          }
+          let itemsForSup = catalogBySupplier.get(s.supplierId);
+          if (!itemsForSup) {
+            itemsForSup = new Map();
+            catalogBySupplier.set(s.supplierId, itemsForSup);
+          }
+          if (!itemsForSup.has(Number(s.itemId))) {
+            itemsForSup.set(Number(s.itemId), {
+              purchaseUomId: s.purchaseUomId,
+              purchaseUomName: s.purchaseUomName || s.purchaseUomAbbr,
+            });
+          }
+        });
+      }
+
+      supplierCatalogRef.current = catalogBySupplier;
       setEligibleSuppliers(Array.from(supplierMap.values()));
     } catch {
       setErrors((p) => ({
@@ -383,18 +471,46 @@ function POFormBody({
     const quickSup = eligibleSuppliers.find((s) => s.supplierId === supplierId) || null;
     setSelectedSupplierDetails(quickSup);
 
-    try {
-      const res = await actionResponse(getSupplierForOrder(supplierId));
-      if (res.data?.success && res.data.data) {
-        setSelectedSupplierDetails(res.data.data);
-      }
-    } catch {
-      // Fallback already assigned from eligibleSuppliers
-    }
+    // Instant item population from the batched supplier-item catalog (0ms, zero extra DB calls!)
     if (selectedPR) {
-      fetchItemsForSupplier(supplierId, selectedPR);
+      const cachedCatalog = supplierCatalogRef.current.get(supplierId);
+      const cachedOrdered = orderedByPrRef.current[selectedPR.prId];
+      if (cachedCatalog && cachedOrdered) {
+        const rows: ItemRow[] = (selectedPR.items || [])
+          .filter((prItem) => cachedCatalog.has(Number(prItem.itemId)))
+          .map((prItem) => {
+            const catalogEntry = cachedCatalog.get(Number(prItem.itemId));
+            const alreadyOrdered = cachedOrdered[prItem.itemId] || 0;
+            const remaining = Math.max(0, prItem.requestedQuantity - alreadyOrdered);
+            return {
+              itemId: prItem.itemId,
+              itemName: prItem.itemName,
+              uomName: prItem.uomName || catalogEntry?.purchaseUomName || "Unit",
+              purchaseUomId: catalogEntry?.purchaseUomId || prItem.purchaseUomId || 1,
+              alreadyOrdered,
+              requestedQty: prItem.requestedQuantity,
+              remaining,
+              orderQty: remaining > 0 ? String(remaining) : "0",
+            };
+          });
+        setItemRows(rows);
+        setRemovedRows([]);
+      } else {
+        void fetchItemsForSupplier(supplierId, selectedPR);
+      }
     }
-    fetchNextPoNumber();
+
+    // Only fetch full supplier details if missing from eligibleSuppliers
+    if (!quickSup || (!quickSup.email && !quickSup.contactPerson && !quickSup.phone)) {
+      try {
+        const res = await actionResponse(getSupplierForOrder(supplierId));
+        if (res.data?.success && res.data.data) {
+          setSelectedSupplierDetails(res.data.data);
+        }
+      } catch {
+        // Fallback already assigned from eligibleSuppliers
+      }
+    }
   };
 
   const updateRow = (idx: number, value: string) => {
@@ -663,36 +779,96 @@ function POFormBody({
 
   return (
     <div className={containerClasses}>
-      {/* Page Header & Back Breadcrumb (Page Mode) */}
+      {/* Page Header & Top-Right Action Bar (Page Mode — matching CreatePRForm) */}
       {variant === "page" && (
-        <div className="space-y-1.5">
-          {!createdOrder && (
-            <button
-              type="button"
-              onClick={handleCloseAction}
-              className="inline-flex items-center gap-1 type-breadcrumb text-ink-muted hover:text-ink transition-colors cursor-pointer"
-            >
-              <ChevronLeft className="w-4 h-4" />
-              <span>Purchase orders</span>
-            </button>
-          )}
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="space-y-1">
+            <h1 className="type-page-title text-ink">
+              {createdOrder
+                ? "Review & send in Gmail"
+                : isReviewing
+                ? "Review purchase order"
+                : isEdit
+                ? `Edit purchase order — ${initialPo?.poNumber}`
+                : "New purchase order"}
+            </h1>
+            <p className="type-body text-ink-muted">
+              {createdOrder
+                ? "Attach the downloaded Purchase Order PDF in Gmail and confirm once sent."
+                : isReviewing
+                ? "Verify the supplier and order quantities before preparing the Gmail draft and PDF."
+                : "Order ingredients, packaging or tools from a supplier."}
+            </p>
+          </div>
 
-          <h1 className="type-page-title text-ink">
-            {createdOrder
-              ? "Review & send in Gmail"
-              : isReviewing
-              ? "Review purchase order"
-              : isEdit
-              ? `Edit purchase order — ${initialPo?.poNumber}`
-              : "New purchase order"}
-          </h1>
-          <p className="type-body text-ink-muted">
-            {createdOrder
-              ? "Attach the downloaded Purchase Order PDF in Gmail and confirm once sent."
-              : isReviewing
-              ? "Verify the supplier and order quantities before preparing the Gmail draft and PDF."
-              : "Order ingredients, packaging or tools from a supplier."}
-          </p>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {createdOrder ? (
+              <>
+                <a
+                  href={gmailComposeUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center justify-center gap-2 rounded-control border border-border bg-surface px-4 h-9 type-label-button text-ink hover:bg-subtle transition-colors cursor-pointer"
+                >
+                  <Mail className="w-4 h-4 text-primary" />
+                  Edit Gmail
+                </a>
+                <Button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => setConfirmDoneOpen(true)}
+                  className="rounded-control bg-primary text-on-brand px-4 h-9 type-label-button hover:bg-primary-hover shadow-none cursor-pointer disabled:opacity-50"
+                >
+                  {submitting ? "Confirming..." : "Done"}
+                </Button>
+              </>
+            ) : isReviewing ? (
+              <>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setIsReviewing(false)}
+                  disabled={submitting}
+                  className="rounded-control border border-border bg-surface px-4 h-9 type-label-button text-ink hover:bg-subtle shadow-none cursor-pointer inline-flex items-center gap-1.5"
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                  Back to Edit
+                </Button>
+                <Button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => setConfirmSendOpen(true)}
+                  className="rounded-control bg-primary text-on-brand px-4 h-9 type-label-button hover:bg-primary-hover shadow-none cursor-pointer disabled:opacity-50"
+                >
+                  {submitting ? "Preparing Gmail Draft..." : "Confirm & Send to Supplier"}
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={handleCloseAction}
+                  disabled={submitting}
+                  className="rounded-control border border-border bg-surface px-4 h-9 type-label-button text-ink hover:bg-subtle shadow-none cursor-pointer"
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="button"
+                  disabled={submitting || !isFormValid}
+                  onClick={() => {
+                    if (validate()) {
+                      setIsReviewing(true);
+                    }
+                  }}
+                  className="rounded-control bg-primary text-on-brand px-4 h-9 type-label-button hover:bg-primary-hover shadow-none cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  Send order
+                </Button>
+              </>
+            )}
+          </div>
         </div>
       )}
 
@@ -793,26 +969,28 @@ function POFormBody({
             </ol>
           </div>
 
-          {/* Footer Action Buttons (no Close/Back — user must confirm Gmail send with Done) */}
-          <div className="flex flex-wrap items-center justify-end gap-2.5 pt-4 border-t border-divider">
-            <a
-              href={gmailComposeUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center justify-center gap-2 rounded-control border border-border bg-surface px-4 h-9 type-label-button text-ink hover:bg-subtle transition-colors cursor-pointer"
-            >
-              <Mail className="w-4 h-4 text-primary" />
-              Edit Gmail
-            </a>
-            <Button
-              type="button"
-              disabled={submitting}
-              onClick={() => setConfirmDoneOpen(true)}
-              className="rounded-control bg-primary text-on-brand px-5 h-9 type-label-button hover:bg-primary-hover shadow-none cursor-pointer disabled:opacity-50"
-            >
-              {submitting ? "Confirming..." : "Done"}
-            </Button>
-          </div>
+          {/* Footer Action Buttons (Modal Mode only; Page Mode renders them in the top-right header) */}
+          {variant === "modal" && (
+            <div className="flex flex-wrap items-center justify-end gap-2.5 pt-4 border-t border-divider">
+              <a
+                href={gmailComposeUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center justify-center gap-2 rounded-control border border-border bg-surface px-4 h-9 type-label-button text-ink hover:bg-subtle transition-colors cursor-pointer"
+              >
+                <Mail className="w-4 h-4 text-primary" />
+                Edit Gmail
+              </a>
+              <Button
+                type="button"
+                disabled={submitting}
+                onClick={() => setConfirmDoneOpen(true)}
+                className="rounded-control bg-primary text-on-brand px-5 h-9 type-label-button hover:bg-primary-hover shadow-none cursor-pointer disabled:opacity-50"
+              >
+                {submitting ? "Confirming..." : "Done"}
+              </Button>
+            </div>
+          )}
         </div>
       ) : isReviewing ? (
         /* Review Purchase Order Step */
@@ -879,26 +1057,28 @@ function POFormBody({
             </div>
           )}
 
-          <div className="flex justify-end gap-2.5 pt-4 border-t border-divider">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setIsReviewing(false)}
-              disabled={submitting}
-              className="rounded-control border border-border bg-surface px-4 h-9 type-label-button text-ink hover:bg-subtle shadow-none cursor-pointer"
-            >
-              <ArrowLeft className="w-4 h-4" />
-              Back to Edit
-            </Button>
-            <Button
-              type="button"
-              disabled={submitting}
-              onClick={() => setConfirmSendOpen(true)}
-              className="rounded-control bg-primary text-on-brand px-5 h-9 type-label-button hover:bg-primary-hover shadow-none cursor-pointer disabled:opacity-50"
-            >
-              {submitting ? "Preparing Gmail Draft..." : "Confirm & Send to Supplier"}
-            </Button>
-          </div>
+          {variant === "modal" && (
+            <div className="flex justify-end gap-2.5 pt-4 border-t border-divider">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setIsReviewing(false)}
+                disabled={submitting}
+                className="rounded-control border border-border bg-surface px-4 h-9 type-label-button text-ink hover:bg-subtle shadow-none cursor-pointer"
+              >
+                <ArrowLeft className="w-4 h-4" />
+                Back to Edit
+              </Button>
+              <Button
+                type="button"
+                disabled={submitting}
+                onClick={() => setConfirmSendOpen(true)}
+                className="rounded-control bg-primary text-on-brand px-5 h-9 type-label-button hover:bg-primary-hover shadow-none cursor-pointer disabled:opacity-50"
+              >
+                {submitting ? "Preparing Gmail Draft..." : "Confirm & Send to Supplier"}
+              </Button>
+            </div>
+          )}
         </div>
       ) : (
         /* Main Single-Page Figma Layout (Form · New purchase order) */
@@ -1234,22 +1414,10 @@ function POFormBody({
             </div>
           </div>
 
-          {/* Bottom Action Bar (Cancel & Send order only — no Save as draft) */}
-          <div
-            className={
-              variant === "page"
-                ? "flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-t border-divider pt-4"
-                : "flex flex-wrap justify-end gap-2.5 pt-4 border-t border-divider mt-4"
-            }
-          >
-            {variant === "page" && (
-              <p className="type-caption text-ink-muted">
-                Sending prepares the official Purchase Order PDF and opens Gmail. Stock only goes up
-                when you receive the items.
-              </p>
-            )}
-            <div className="flex flex-wrap items-center gap-2.5 ml-auto">
-              {variant === "modal" ? (
+          {/* Bottom Action Bar (Modal Mode only; Page Mode renders actions in the top-right header) */}
+          {variant === "modal" && (
+            <div className="flex flex-wrap justify-end gap-2.5 pt-4 border-t border-divider mt-4">
+              <div className="flex flex-wrap items-center gap-2.5 ml-auto">
                 <ModalCloseButton
                   type="button"
                   variant="outline"
@@ -1258,31 +1426,21 @@ function POFormBody({
                 >
                   Cancel
                 </ModalCloseButton>
-              ) : (
                 <Button
                   type="button"
-                  variant="outline"
-                  onClick={handleCloseAction}
-                  disabled={submitting}
-                  className="rounded-control border border-border bg-surface px-4 h-9 type-label-button text-ink hover:bg-subtle shadow-none cursor-pointer"
+                  disabled={submitting || !isFormValid}
+                  onClick={() => {
+                    if (validate()) {
+                      setIsReviewing(true);
+                    }
+                  }}
+                  className="rounded-control bg-primary text-on-brand px-5 h-9 type-label-button hover:bg-primary-hover shadow-none cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  Cancel
+                  Send order
                 </Button>
-              )}
-              <Button
-                type="button"
-                disabled={submitting || !isFormValid}
-                onClick={() => {
-                  if (validate()) {
-                    setIsReviewing(true);
-                  }
-                }}
-                className="rounded-control bg-primary text-on-brand px-5 h-9 type-label-button hover:bg-primary-hover shadow-none cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                Send order
-              </Button>
+              </div>
             </div>
-          </div>
+          )}
         </>
       )}
 
@@ -1363,6 +1521,8 @@ export function CreatePOModal({
   open,
   initialPrId,
   initialPo,
+  initialRequisitions,
+  initialOrders,
   isEdit = false,
   onClose,
   onSuccess,
@@ -1379,6 +1539,8 @@ export function CreatePOModal({
         active={open}
         initialPrId={initialPrId}
         initialPo={initialPo}
+        initialRequisitions={initialRequisitions}
+        initialOrders={initialOrders}
         isEdit={isEdit}
         onClose={onClose}
         onSuccess={onSuccess}

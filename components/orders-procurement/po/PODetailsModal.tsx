@@ -2,12 +2,9 @@
 
 import React, { useState } from "react";
 import {
-  ChevronLeft,
   AlertCircle,
-  CheckCircle2,
   Printer,
   PackageCheck,
-  Mail,
 } from "lucide-react";
 import { PurchaseOrderPO } from "../types";
 import { Button } from "@/components/ui/button";
@@ -120,82 +117,78 @@ function PODetailsBody({
 
   return (
     <div className={containerClasses}>
-      {/* Top Header (Matches Figma: Purchase order · PO-2026-0151) */}
-      <div className="space-y-2">
-        {variant === "page" && (
-          <button
-            type="button"
-            onClick={onClose}
-            className="inline-flex items-center gap-1 type-breadcrumb text-ink-muted hover:text-ink transition-colors cursor-pointer"
-          >
-            <ChevronLeft className="w-4 h-4" />
-            <span>Purchase orders</span>
-          </button>
-        )}
-
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-          <div className="space-y-1">
-            <div className="flex flex-wrap items-center gap-2.5">
-              {variant === "page" && (
-                <h1 className="type-page-title text-ink tabular-nums">{po.poNumber}</h1>
-              )}
-              <StatusBadge status={po.status} />
-            </div>
-            <p className="type-body-secondary text-ink-muted">
-              {po.supplierName || "—"} &middot; ordered {fmt(po.orderDate)} &middot; expected{" "}
-              {fmt(po.expectedArrivalDate)}
-            </p>
+      {/* Page Title, Status Badge & Top-Right Action Bar (Matching PRDetailsView) */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center gap-3">
+            {variant === "page" && (
+              <h1 className="type-page-title text-ink tabular-nums">{po.poNumber}</h1>
+            )}
+            <StatusBadge status={po.status} />
           </div>
-
-          {/* Header Action Buttons (Page Mode — matches Figma top-right action bar) */}
-          {variant === "page" && (
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
-              {!isAdmin && isCancellable && onCancel && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => onCancel(po)}
-                  className="rounded-control border border-border bg-surface px-4 h-9 type-label-button text-destructive hover:bg-notice-danger-bg shadow-none cursor-pointer"
-                >
-                  Cancel Purchase Order
-                </Button>
-              )}
-
-              {onPrint && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => onPrint(po)}
-                  className="rounded-control border border-border bg-surface px-4 h-9 type-label-button text-ink hover:bg-subtle shadow-none cursor-pointer inline-flex items-center gap-1.5"
-                >
-                  <Printer className="w-4 h-4" />
-                  Print
-                </Button>
-              )}
-
-              {!isAdmin && isPending && onApproveWithForm && (
-                <Button
-                  type="button"
-                  onClick={() => onApproveWithForm(po)}
-                  className="rounded-control bg-primary text-on-brand px-4 h-9 type-label-button hover:bg-primary-hover shadow-none cursor-pointer"
-                >
-                  Confirm Order
-                </Button>
-              )}
-
-              {canScheduleDelivery && (
-                <Button
-                  type="button"
-                  onClick={() => onCreateDelivery?.(po)}
-                  className="rounded-control bg-primary text-on-brand px-4 h-9 type-label-button hover:bg-primary-hover shadow-none cursor-pointer inline-flex items-center gap-1.5"
-                >
-                  <PackageCheck className="w-4 h-4" />
-                  Schedule Delivery
-                </Button>
-              )}
-            </div>
-          )}
+          <p className="type-body text-ink-muted">
+            {po.supplierName || "—"} &middot; ordered {fmt(po.orderDate)} &middot; expected{" "}
+            {fmt(po.expectedArrivalDate)}
+          </p>
         </div>
+
+        {/* Top-Right Header Action Buttons (Page Mode — matching PRDetailsView) */}
+        {variant === "page" && (
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={onClose}
+              className="rounded-control border border-border bg-surface px-4 h-9 type-label-button text-ink hover:bg-subtle shadow-none cursor-pointer"
+            >
+              Close
+            </Button>
+
+            {!isAdmin && isCancellable && onCancel && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => onCancel(po)}
+                className="rounded-control border border-border bg-surface px-4 h-9 type-label-button text-destructive hover:bg-notice-danger-bg shadow-none cursor-pointer"
+              >
+                Cancel Purchase Order
+              </Button>
+            )}
+
+            {onPrint && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => onPrint(po)}
+                className="rounded-control border border-border bg-surface px-4 h-9 type-label-button text-ink hover:bg-subtle shadow-none cursor-pointer inline-flex items-center gap-1.5"
+              >
+                <Printer className="w-4 h-4" />
+                Print
+              </Button>
+            )}
+
+            {!isAdmin && isPending && onApproveWithForm && (
+              <Button
+                type="button"
+                onClick={() => onApproveWithForm(po)}
+                className="rounded-control bg-primary text-on-brand px-4 h-9 type-label-button hover:bg-primary-hover shadow-none cursor-pointer"
+              >
+                Confirm Order
+              </Button>
+            )}
+
+            {canScheduleDelivery && (
+              <Button
+                type="button"
+                onClick={() => onCreateDelivery?.(po)}
+                className="rounded-control bg-primary text-on-brand px-4 h-9 type-label-button hover:bg-primary-hover shadow-none cursor-pointer inline-flex items-center gap-1.5"
+              >
+                <PackageCheck className="w-4 h-4" />
+                Schedule Delivery
+              </Button>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Conditional Status Banners (Cancellation / Admin Notes only — Supplier approval is shown inside Summary) */}
@@ -218,21 +211,96 @@ function PODetailsBody({
         </div>
       )}
 
-      {/* Main Two-Column Body (Matches Figma: Left = Items + Order details, Right = Summary + Activity) */}
+      {/* Main Two-Column Body (Matching PRDetailsView: Left = Order details + Ordered items, Right = Summary + Activity) */}
       <div
         className={
           variant === "page"
-            ? "grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_360px] gap-5 items-start"
+            ? "grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_320px] gap-5 items-start"
             : "space-y-5"
         }
       >
         {/* Left Column */}
         <div className="min-w-0 space-y-5">
-          {/* Card 1: Items */}
-          <div className="rounded-card border border-border bg-surface p-5 space-y-3.5">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="type-subsection text-ink">Items</h2>
-              <span className="type-caption text-ink-muted tabular-nums">
+          {/* Card 1: Order details (Structured boxed read-only fields matching PRDetailsView) */}
+          <div className="rounded-card border border-border bg-surface p-5 space-y-4">
+            <h2 className="type-subsection text-ink">Order details</h2>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 items-end">
+              <div>
+                <label className="mb-1.5 block type-label-field text-ink whitespace-nowrap">
+                  Purchase Order No.
+                </label>
+                <div className="flex items-center h-9 px-3 rounded-control border border-border bg-page type-body-secondary text-ink-secondary select-all tabular-nums">
+                  {po.poNumber}
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1.5 block type-label-field text-ink whitespace-nowrap">
+                  Purchase Requisition
+                </label>
+                <div className="flex items-center h-9 px-3 rounded-control border border-border bg-page type-body-secondary font-medium text-primary tabular-nums">
+                  {po.prNumber || "—"}
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1.5 block type-label-field text-ink whitespace-nowrap">
+                  Order Date
+                </label>
+                <div className="flex items-center h-9 px-3 rounded-control border border-border bg-page type-body-secondary text-ink-secondary">
+                  {fmt(po.orderDate)}
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1.5 block type-label-field text-ink whitespace-nowrap">
+                  Supplier
+                </label>
+                <div className="flex items-center h-9 px-3 rounded-control border border-border bg-page type-body-secondary text-ink-secondary truncate">
+                  {po.supplierName || "—"}
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1.5 block type-label-field text-ink whitespace-nowrap">
+                  Created By
+                </label>
+                <div className="flex items-center h-9 px-3 rounded-control border border-border bg-page type-body-secondary text-ink-secondary truncate">
+                  {po.requestedBy || "—"}
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1.5 block type-label-field text-ink whitespace-nowrap">
+                  Expected Arrival Date
+                </label>
+                <div className="flex items-center h-9 px-3 rounded-control border border-border bg-page type-body-secondary text-ink-secondary">
+                  {fmt(po.expectedArrivalDate)}
+                </div>
+              </div>
+
+              <div className="sm:col-span-2 lg:col-span-3">
+                <label className="mb-1.5 block type-label-field text-ink whitespace-nowrap">
+                  Supplier Contact
+                </label>
+                <div className="flex items-center min-h-9 px-3 py-1.5 rounded-control border border-border bg-page type-body-secondary text-ink-secondary break-words">
+                  {contactSummary}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Card 2: Ordered items */}
+          <div className="rounded-card border border-border bg-surface p-5 space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <h2 className="type-subsection text-ink">Ordered items</h2>
+                <p className="mt-0.5 type-caption text-ink-muted">
+                  Raw materials, ingredients, or supplies included in this purchase order.
+                </p>
+              </div>
+              <span className="type-caption font-medium text-ink-muted tabular-nums">
                 {po.items?.length || 0} item(s) listed
               </span>
             </div>
@@ -241,24 +309,27 @@ function PODetailsBody({
               <table className="w-full type-table-cell border-collapse">
                 <thead>
                   <tr className="border-b border-divider">
-                    <th className="pb-2.5 pt-1 pr-3 text-left type-table-header text-ink-muted">
-                      Item
+                    <th className="pb-2.5 pt-1 pr-3 text-left type-table-header text-ink-muted font-medium">
+                      Supply name
                     </th>
-                    <th className="pb-2.5 pt-1 px-3 text-right type-table-header text-ink-muted whitespace-nowrap">
+                    <th className="pb-2.5 pt-1 px-3 text-left type-table-header text-ink-muted font-medium whitespace-nowrap">
+                      Unit
+                    </th>
+                    <th className="pb-2.5 pt-1 px-3 text-right type-table-header text-ink-muted font-medium whitespace-nowrap">
                       Ordered
                     </th>
                     {!isPending && (
                       <>
-                        <th className="pb-2.5 pt-1 px-3 text-right type-table-header text-ink-muted whitespace-nowrap">
+                        <th className="pb-2.5 pt-1 px-3 text-right type-table-header text-ink-muted font-medium whitespace-nowrap">
                           Received
                         </th>
-                        <th className="pb-2.5 pt-1 px-3 text-right type-table-header text-ink-muted whitespace-nowrap">
+                        <th className="pb-2.5 pt-1 px-3 text-right type-table-header text-ink-muted font-medium whitespace-nowrap">
                           Remaining
                         </th>
-                        <th className="pb-2.5 pt-1 px-3 text-right type-table-header text-ink-muted whitespace-nowrap">
+                        <th className="pb-2.5 pt-1 px-3 text-right type-table-header text-ink-muted font-medium whitespace-nowrap">
                           Unit price
                         </th>
-                        <th className="pb-2.5 pt-1 pl-3 text-right type-table-header text-ink-muted whitespace-nowrap">
+                        <th className="pb-2.5 pt-1 pl-3 text-right type-table-header text-ink-muted font-medium whitespace-nowrap">
                           Total
                         </th>
                       </>
@@ -275,30 +346,28 @@ function PODetailsBody({
                         item.unitPrice || (ordered > 0 ? item.totalPrice / ordered : 0);
                       return (
                         <tr key={idx} className="hover:bg-page transition-colors">
-                          <td className="py-3 pr-3 align-top">
-                            <div className="font-medium text-ink">{item.itemName}</div>
-                            <div className="type-caption text-ink-muted">
-                              {item.purchaseUomName || "Unit"}
-                            </div>
+                          <td className="py-3 pr-3 font-medium text-ink">{item.itemName}</td>
+                          <td className="py-3 px-3 text-ink-secondary whitespace-nowrap">
+                            {item.purchaseUomName || "Unit"}
                           </td>
-                          <td className="py-3 px-3 text-right font-medium text-ink tabular-nums align-top whitespace-nowrap">
+                          <td className="py-3 px-3 text-right font-semibold text-ink tabular-nums whitespace-nowrap">
                             {ordered.toLocaleString()}
                           </td>
                           {!isPending && (
                             <>
                               <td
-                                className={`py-3 px-3 text-right tabular-nums align-top whitespace-nowrap ${received > 0 ? "text-ink" : "text-ink-disabled"
+                                className={`py-3 px-3 text-right tabular-nums whitespace-nowrap ${received > 0 ? "text-ink" : "text-ink-disabled"
                                   }`}
                               >
                                 {received.toLocaleString()}
                               </td>
-                              <td className="py-3 px-3 text-right font-medium text-ink tabular-nums align-top whitespace-nowrap">
+                              <td className="py-3 px-3 text-right font-medium text-ink tabular-nums whitespace-nowrap">
                                 {remaining.toLocaleString()}
                               </td>
-                              <td className="py-3 px-3 text-right text-ink-secondary tabular-nums align-top whitespace-nowrap">
+                              <td className="py-3 px-3 text-right text-ink-secondary tabular-nums whitespace-nowrap">
                                 {unitPrice > 0 ? fmtCurrency(unitPrice) : "Pending Confirmation"}
                               </td>
-                              <td className="py-3 pl-3 text-right font-semibold text-ink tabular-nums align-top whitespace-nowrap">
+                              <td className="py-3 pl-3 text-right font-semibold text-ink tabular-nums whitespace-nowrap">
                                 {item.totalPrice > 0 ? fmtCurrency(Number(item.totalPrice)) : "—"}
                               </td>
                             </>
@@ -309,7 +378,7 @@ function PODetailsBody({
                   ) : (
                     <tr>
                       <td
-                        colSpan={isPending ? 2 : 6}
+                        colSpan={isPending ? 3 : 7}
                         className="py-8 text-center type-body-secondary text-ink-muted"
                       >
                         No items in this purchase order.
@@ -318,55 +387,6 @@ function PODetailsBody({
                   )}
                 </tbody>
               </table>
-            </div>
-          </div>
-
-          {/* Card 2: Order details (3-column × 2-row metadata grid matching Figma) */}
-          <div className="rounded-card border border-border bg-surface p-5 space-y-4">
-            <h2 className="type-subsection text-ink">Order details</h2>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-4">
-              <div>
-                <div className="type-caption text-ink-muted mb-1">Supplier</div>
-                <div className="type-body-secondary font-medium text-ink">
-                  {po.supplierName || "—"}
-                </div>
-              </div>
-
-              <div>
-                <div className="type-caption text-ink-muted mb-1">Contact</div>
-                <div className="type-body-secondary font-medium text-ink break-words">
-                  {contactSummary}
-                </div>
-              </div>
-
-              <div>
-                <div className="type-caption text-ink-muted mb-1">Purchase Requisition</div>
-                <div className="type-body-secondary font-medium text-primary tabular-nums">
-                  {po.prNumber || "—"}
-                </div>
-              </div>
-
-              <div>
-                <div className="type-caption text-ink-muted mb-1">Order Date</div>
-                <div className="type-body-secondary font-medium text-ink">
-                  {fmt(po.orderDate)}
-                </div>
-              </div>
-
-              <div>
-                <div className="type-caption text-ink-muted mb-1">Created by</div>
-                <div className="type-body-secondary font-medium text-ink">
-                  {po.requestedBy || "—"}
-                </div>
-              </div>
-
-              <div>
-                <div className="type-caption text-ink-muted mb-1">Expected Arrival Date</div>
-                <div className="type-body-secondary font-medium text-ink">
-                  {fmt(po.expectedArrivalDate)}
-                </div>
-              </div>
             </div>
           </div>
         </div>

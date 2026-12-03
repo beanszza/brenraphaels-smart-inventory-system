@@ -17,7 +17,7 @@ import { SearchInput } from "@/components/shared/SearchInput";
 import { ActionConfirmModal } from "@/components/shared/ActionConfirmModal";
 import { OrdersSkeleton } from "@/components/orders-procurement/OrdersSkeleton";
 import { procurement } from "@/lib/orders/client";
-import { PurchaseOrderPO, POStatus } from "../types";
+import { PurchaseOrderPO, PurchaseRequisition, POStatus } from "../types";
 import { POTable } from "./POTable";
 import { PODetailsView } from "./PODetailsModal";
 import { POApprovalView } from "./POApprovalModal";
@@ -39,7 +39,7 @@ const STATUS_TABS: (POStatus | "All")[] = [
   "Cancelled",
 ];
 
-function mapPO(o: Record<string, unknown>): PurchaseOrderPO {
+export function mapPO(o: Record<string, unknown>): PurchaseOrderPO {
   return {
     poId: Number(o.poId),
     poNumber: String(o.poNumber || ""),
@@ -81,7 +81,19 @@ function mapPO(o: Record<string, unknown>): PurchaseOrderPO {
   };
 }
 
-export function POTab({ initialOrders }: { initialOrders: PurchaseOrderPO[] }) {
+export function POTab({
+  initialOrders,
+  initialRequisitions,
+  onCreateNew,
+  onEditPo,
+  onViewPo,
+}: {
+  initialOrders: PurchaseOrderPO[];
+  initialRequisitions?: PurchaseRequisition[];
+  onCreateNew?: () => void;
+  onEditPo?: (po: PurchaseOrderPO) => void;
+  onViewPo?: (po: PurchaseOrderPO) => void;
+}) {
   const router = useRouter();
   const staff = useStaff();
   const isAdmin = isAdminStaff(staff);
@@ -163,14 +175,16 @@ export function POTab({ initialOrders }: { initialOrders: PurchaseOrderPO[] }) {
     fetchOrders();
   };
 
-  // Full-page Create / Edit Purchase Order view (matching Figma Form · New purchase order)
-  if (openCreateModal || editingPO) {
+  // Standalone inline fallback when POTab is rendered without ViewOrdersProcurement callbacks
+  if ((!onCreateNew && openCreateModal) || (!onEditPo && editingPO)) {
     const isEditMode = !!editingPO;
     return (
       <CreatePOForm
         embedded
         isEdit={isEditMode}
         initialPo={editingPO}
+        initialRequisitions={initialRequisitions}
+        initialOrders={orders}
         onClose={() => {
           setOpenCreateModal(false);
           setEditingPO(null);
@@ -236,8 +250,8 @@ export function POTab({ initialOrders }: { initialOrders: PurchaseOrderPO[] }) {
     );
   }
 
-  // Full-page Purchase Order Details view (matching Figma Purchase order · PO-2026-0151)
-  if (selectedPO) {
+  // Standalone inline fallback when POTab is rendered without ViewOrdersProcurement's onViewPo
+  if (!onViewPo && selectedPO) {
     const latestPo = orders.find((o) => o.poId === selectedPO.poId) || selectedPO;
     return (
       <>
@@ -330,7 +344,7 @@ export function POTab({ initialOrders }: { initialOrders: PurchaseOrderPO[] }) {
           {!isAdmin && (
             <Button
               type="button"
-              onClick={() => setOpenCreateModal(true)}
+              onClick={() => (onCreateNew ? onCreateNew() : setOpenCreateModal(true))}
               className="flex items-center justify-center gap-1.5 rounded-control bg-primary px-3.5 py-2 type-label-button text-on-brand hover:bg-primary-hover transition-colors h-9 shadow-none cursor-pointer"
             >
               <Plus className="w-4 h-4" /> Create Purchase Order
@@ -380,8 +394,8 @@ export function POTab({ initialOrders }: { initialOrders: PurchaseOrderPO[] }) {
           <POTable
             orders={paginatedList}
             isAdmin={isAdmin}
-            onView={(po) => setSelectedPO(po)}
-            onEdit={(po) => setEditingPO(po)}
+            onView={(po) => (onViewPo ? onViewPo(po) : setSelectedPO(po))}
+            onEdit={(po) => (onEditPo ? onEditPo(po) : setEditingPO(po))}
             onCancel={(po) => setActionModal({ po, type: "cancel" })}
             onDiscardDraft={(po) => setDiscardingPO(po)}
           />

@@ -12,7 +12,6 @@ import {
   AlertCircle,
   Calendar,
   ChevronDown,
-  ChevronLeft,
   FileText,
   Hash,
   Search,
@@ -1093,49 +1092,39 @@ function CreateDeliveryBody({
           }}
           className={containerClasses}
         >
-          {/* Top Breadcrumb & Page Header */}
-          <div className="space-y-1.5">
-            <button
-              type="button"
-              onClick={() => setConfirmCloseOpen(true)}
-              className="inline-flex items-center gap-1 type-breadcrumb text-ink-muted hover:text-ink transition-colors cursor-pointer"
-            >
-              <ChevronLeft className="w-4 h-4" />
-              <span>{backLabel || (initialPo ? initialPo.poNumber : "Delivery shipments")}</span>
-            </button>
-            <h1 className="type-page-title text-ink">New delivery order</h1>
-            <p className="type-body text-ink-muted">
-              Select an eligible purchase order, specify shipment quantities, and attach proof of receipt.
-            </p>
-          </div>
+          {/* Page Header & Top-Right Action Bar (matching CreatePRForm) */}
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="space-y-1">
+              <h1 className="type-page-title text-ink">New delivery order</h1>
+              <p className="type-body text-ink-muted">
+                Select an eligible purchase order, specify shipment quantities, and attach proof of receipt.
+              </p>
+            </div>
 
-          {/* 2-Column Layout matching Figma 123:21 */}
-          <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_340px] gap-5 items-start">
-            <div className="min-w-0 space-y-4">{renderFormContent()}</div>
-            {renderSummarySidebar()}
-          </div>
-
-          {/* Bottom Action Bar */}
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-t border-divider pt-4">
-            <span className="type-caption text-ink-muted">{footerHelperText}</span>
-            <div className="flex items-center gap-2.5 ml-auto shrink-0">
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
               <Button
                 type="button"
                 variant="outline"
                 disabled={submitting}
                 onClick={() => setConfirmCloseOpen(true)}
-                className="h-9.5 rounded-control border border-border bg-surface px-4 type-label-button text-ink hover:bg-subtle transition-colors disabled:opacity-50 shadow-none cursor-pointer"
+                className="h-9 rounded-control border border-border bg-surface px-4 type-label-button text-ink hover:bg-subtle transition-colors disabled:opacity-50 shadow-none cursor-pointer"
               >
                 Close
               </Button>
               <Button
                 type="submit"
                 disabled={isSubmitDisabled}
-                className="h-9.5 rounded-control bg-primary text-on-brand px-5 type-label-button hover:bg-primary-hover transition-colors disabled:opacity-45 shadow-none cursor-pointer disabled:cursor-not-allowed"
+                className="h-9 rounded-control bg-primary text-on-brand px-4 type-label-button hover:bg-primary-hover transition-colors disabled:opacity-45 shadow-none cursor-pointer disabled:cursor-not-allowed"
               >
                 {submitting ? "Scheduling..." : "Schedule order"}
               </Button>
             </div>
+          </div>
+
+          {/* 2-Column Layout matching Figma 123:21 */}
+          <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_340px] gap-5 items-start">
+            <div className="min-w-0 space-y-4">{renderFormContent()}</div>
+            {renderSummarySidebar()}
           </div>
         </form>
 

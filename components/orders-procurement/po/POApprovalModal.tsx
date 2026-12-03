@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useMemo } from "react";
-import { ChevronLeft, AlertCircle, Calendar } from "lucide-react";
+import { AlertCircle, Calendar } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -218,48 +218,37 @@ function POApprovalBody({
     <div className={containerClasses}>
       {/* Page Header (Page Mode — with Close & Confirm Order buttons in top right) */}
       {variant === "page" && (
-        <div className="space-y-2">
-          <button
-            type="button"
-            onClick={() => setConfirmCloseOpen(true)}
-            className="inline-flex items-center gap-1 type-breadcrumb text-ink-muted hover:text-ink transition-colors cursor-pointer"
-          >
-            <ChevronLeft className="w-4 h-4" />
-            <span>{po.poNumber}</span>
-          </button>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div className="space-y-1">
+            <h1 className="type-page-title text-ink">Confirm order</h1>
+            <p className="type-body text-ink-muted">
+              Enter the confirmed accommodated quantities, total prices, and authorized supplier
+              representative details from the supplier&apos;s reply.
+            </p>
+          </div>
 
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-            <div className="space-y-1">
-              <h1 className="type-page-title text-ink">Confirm order</h1>
-              <p className="type-body text-ink-muted">
-                Enter the confirmed accommodated quantities, total prices, and authorized supplier
-                representative details from the supplier&apos;s reply.
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
-              <Button
-                type="button"
-                variant="outline"
-                disabled={submitting}
-                onClick={() => setConfirmCloseOpen(true)}
-                className="rounded-control border border-border bg-surface px-4 h-9 type-label-button text-ink hover:bg-subtle shadow-none cursor-pointer"
-              >
-                Close
-              </Button>
-              <Button
-                type="button"
-                onClick={() => {
-                  if (validate()) {
-                    setConfirmApproveOpen(true);
-                  }
-                }}
-                disabled={submitting || hasInvalidPriceOrQty || hasInvalidDate}
-                className="rounded-control bg-primary text-on-brand px-5 h-9 type-label-button hover:bg-primary-hover shadow-none cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {submitting ? "Confirming..." : "Confirm Order"}
-              </Button>
-            </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={submitting}
+              onClick={() => setConfirmCloseOpen(true)}
+              className="rounded-control border border-border bg-surface px-4 h-9 type-label-button text-ink hover:bg-subtle shadow-none cursor-pointer"
+            >
+              Close
+            </Button>
+            <Button
+              type="button"
+              onClick={() => {
+                if (validate()) {
+                  setConfirmApproveOpen(true);
+                }
+              }}
+              disabled={submitting || hasInvalidPriceOrQty || hasInvalidDate}
+              className="rounded-control bg-primary text-on-brand px-5 h-9 type-label-button hover:bg-primary-hover shadow-none cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {submitting ? "Confirming..." : "Confirm Order"}
+            </Button>
           </div>
         </div>
       )}
