@@ -459,7 +459,7 @@ function GrnDetailsBody({
                       </th>
                       {hasAnyExpiry && (
                         <th className="pb-2.5 pt-1 pl-2 text-right type-table-header text-ink-muted font-medium whitespace-nowrap">
-                          Expiry Date
+                          Expiry date
                         </th>
                       )}
                     </tr>

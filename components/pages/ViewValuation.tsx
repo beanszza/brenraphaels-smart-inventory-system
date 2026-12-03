@@ -67,12 +67,12 @@ function CategoryAccordion({ group }: { group: CategoryGroup }) {
         <Table>
           <TableHeader>
             <TableRow className="border-border bg-background">
-              <TableHead className="text-xs font-semibold text-muted-foreground">Item</TableHead>
-              <TableHead className="text-xs font-semibold text-muted-foreground text-right">On-Hand Qty</TableHead>
-              <TableHead className="text-xs font-semibold text-muted-foreground text-right">UOM</TableHead>
-              <TableHead className="text-xs font-semibold text-muted-foreground text-right">MAC (₱)</TableHead>
-              <TableHead className="text-xs font-semibold text-muted-foreground text-right">Last Receipt (₱)</TableHead>
-              <TableHead className="text-xs font-semibold text-muted-foreground text-right">Total Value (₱)</TableHead>
+              <TableHead>Item</TableHead>
+              <TableHead className="text-right">On-hand qty</TableHead>
+              <TableHead className="text-right">UOM</TableHead>
+              <TableHead className="text-right">MAC (₱)</TableHead>
+              <TableHead className="text-right">Last receipt (₱)</TableHead>
+              <TableHead className="text-right">Total value (₱)</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>

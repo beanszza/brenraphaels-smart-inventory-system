@@ -40,7 +40,7 @@ export default function StockTransferTable({
               <th className="pl-4 pr-6 py-3 text-right type-table-header text-ink-muted whitespace-nowrap">Qty</th>
               <th className="px-4 py-3 text-left type-table-header text-ink-muted whitespace-nowrap">Date</th>
               <th className="px-4 py-3 text-left type-table-header text-ink-muted whitespace-nowrap">Status</th>
-              <th className="pl-4 py-3 text-center type-table-header text-ink-muted whitespace-nowrap">Actions</th>
+              <th className="pl-4 py-3 text-right type-table-header text-ink-muted whitespace-nowrap">Actions</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-divider">
@@ -60,7 +60,7 @@ export default function StockTransferTable({
                   <td className="pl-4 pr-6 py-3 text-right type-body font-medium tabular-nums text-ink whitespace-nowrap">{item.quantity}</td>
                   <td className="px-4 py-3 type-body text-ink-muted whitespace-nowrap">{item.date}</td>
                   <td className="px-4 py-3"><StatusBadge status={item.status} /></td>
-                  <td className="pl-4 py-3 text-center" onClick={(e) => e.stopPropagation()}>
+                  <td className="pl-4 py-3 text-right" onClick={(e) => e.stopPropagation()}>
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
                         <button

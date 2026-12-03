@@ -58,40 +58,40 @@ export default function SupplierTable() {
             <tr className="table-head-row">
 
               <th className="table-th text-left px-6 py-2.5">
-                SUPPLIER NAME
+                Supplier name
               </th>
 
               <th className="table-th text-left px-6 py-2.5">
-                CONTACT PERSON
+                Contact person
               </th>
 
               <th className="table-th text-left px-6 py-2.5">
-                CONTACT DETAILS
+                Contact details
               </th>
 
               <th className="table-th text-left px-6 py-2.5">
-                RATING
+                Rating
               </th>
 
               <th className="table-th text-left px-6 py-2.5">
-                ON-TIME RATE
+                On-time rate
               </th>
 
               <th className="table-th text-left px-6 py-2.5">
-                AVG LEAD TIME
+                Avg lead time
               </th>
 
               <th className="table-th text-left px-6 py-2.5">
-                STATUS
+                Status
               </th>
 
               <th className="table-th text-left px-6 py-2.5">
-                ACTIONS
+                Actions
               </th>
             </tr>
           </thead>
 
-          <tbody className="divide-y divide-border">
+          <tbody className="divide-y divide-divider">
             {suppliers.map((supplier) => (
               <tr
                 key={supplier.id}

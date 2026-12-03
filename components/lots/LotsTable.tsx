@@ -23,20 +23,20 @@ export default function LotsTable({ items, currentPage, pageSize }: LotsTablePro
       <table className="w-full">
         <thead>
           <tr className="table-head-row">
-            <th className="sticky left-0 z-20 min-w-[150px] w-44 px-3 py-2.5 text-left table-th whitespace-nowrap bg-subtle border-r border-border shadow-sticky-col">LOT CODE</th>
-            <th className="px-3 py-2.5 text-left table-th whitespace-nowrap">ITEM</th>
-            <th className="px-3 py-2.5 text-left table-th whitespace-nowrap">LOCATION</th>
-            <th className="px-3 py-2.5 text-left table-th whitespace-nowrap">SUPPLIER</th>
-            <th className="px-3 py-2.5 text-left table-th whitespace-nowrap">RECEIVED</th>
+            <th className="sticky left-0 z-20 min-w-[150px] w-44 px-3 py-2.5 text-left table-th whitespace-nowrap bg-surface shadow-sticky-col">Lot code</th>
+            <th className="px-3 py-2.5 text-left table-th whitespace-nowrap">Item</th>
+            <th className="px-3 py-2.5 text-left table-th whitespace-nowrap">Location</th>
+            <th className="px-3 py-2.5 text-left table-th whitespace-nowrap">Supplier</th>
+            <th className="px-3 py-2.5 text-left table-th whitespace-nowrap">Received</th>
             {items.some((lot) => Boolean(lot.expiryDate)) && (
-              <th className="px-3 py-2.5 text-left table-th whitespace-nowrap">EXPIRY</th>
+              <th className="px-3 py-2.5 text-left table-th whitespace-nowrap">Expiry</th>
             )}
-            <th className="px-3 py-2.5 text-right table-th whitespace-nowrap">QTY REMAINING</th>
-            <th className="px-3 py-2.5 text-right table-th whitespace-nowrap">RESERVED</th>
-            <th className="px-3 py-2.5 text-center table-th whitespace-nowrap">STATUS</th>
+            <th className="px-3 py-2.5 text-right table-th whitespace-nowrap">Qty remaining</th>
+            <th className="px-3 py-2.5 text-right table-th whitespace-nowrap">Reserved</th>
+            <th className="px-3 py-2.5 text-center table-th whitespace-nowrap">Status</th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-border">
+        <tbody className="divide-y divide-divider">
           {items.length === 0 ? (
             <tr>
               <td colSpan={items.some((lot) => Boolean(lot.expiryDate)) ? 9 : 8} className="px-5 py-10 text-center type-body text-ink-muted">
@@ -59,7 +59,7 @@ export default function LotsTable({ items, currentPage, pageSize }: LotsTablePro
 
               return (
                 <tr key={lot.lotId} className="table-row group">
-                  <td className="sticky left-0 z-10 min-w-[150px] w-44 px-3 py-3 table-td font-semibold text-ink whitespace-nowrap font-mono bg-surface group-hover:bg-subtle transition-colors border-r border-border shadow-sticky-col">
+                  <td className="sticky left-0 z-10 min-w-[150px] w-44 px-3 py-3 table-td font-semibold text-ink whitespace-nowrap font-mono bg-surface group-hover:bg-subtle transition-colors shadow-sticky-col">
                     {lot.lotCode}
                   </td>
                   <td className="table-td text-ink">

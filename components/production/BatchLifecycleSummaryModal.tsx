@@ -201,12 +201,12 @@ export default function BatchLifecycleSummaryModal({
             </div>
             <div className="border border-divider rounded-control overflow-hidden">
               <table className="w-full text-left border-collapse type-body">
-                <thead className="bg-surface-secondary border-b border-divider type-caption">
+                <thead className="bg-surface border-b border-divider type-caption">
                   <tr className="table-head-row text-left whitespace-nowrap">
                     <th className="table-th py-2 px-3 text-text-muted">Ingredient</th>
-                    <th className="table-th py-2 px-3 text-text-muted">Lot Code</th>
-                    <th className="table-th py-2 px-3 text-text-muted text-right">Qty Used</th>
-                    <th className="table-th py-2 px-3 text-text-muted text-center">QR Scan</th>
+                    <th className="table-th py-2 px-3 text-text-muted">Lot code</th>
+                    <th className="table-th py-2 px-3 text-text-muted text-right">Qty used</th>
+                    <th className="table-th py-2 px-3 text-text-muted text-center">QR scan</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-divider">
@@ -249,11 +249,11 @@ export default function BatchLifecycleSummaryModal({
             {summary.production.stages.length > 0 ? (
               <div className="border border-divider rounded-control overflow-hidden">
                 <table className="w-full text-left border-collapse type-body">
-                  <thead className="bg-surface-secondary border-b border-divider type-caption">
+                  <thead className="bg-surface border-b border-divider type-caption">
                     <tr className="table-head-row text-left whitespace-nowrap">
                       <th className="table-th py-2 px-3 text-text-muted">Stage</th>
-                      <th className="table-th py-2 px-3 text-text-muted">Completed At</th>
-                      <th className="table-th py-2 px-3 text-text-muted">Completed By</th>
+                      <th className="table-th py-2 px-3 text-text-muted">Completed at</th>
+                      <th className="table-th py-2 px-3 text-text-muted">Completed by</th>
                       <th className="table-th py-2 px-3 text-text-muted">Notes</th>
                     </tr>
                   </thead>

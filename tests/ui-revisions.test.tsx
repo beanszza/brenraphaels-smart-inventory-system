@@ -197,7 +197,7 @@ describe("Modal layout, typography, and date bounds", () => {
         onApproveWithForm={() => { }}
       />
     );
-    expect(pendingHtml).not.toContain("UNIT PRICE");
+    expect(pendingHtml).not.toContain("Unit price");
     expect(pendingHtml).not.toContain("TOTAL AMOUNT DUE");
     expect(pendingHtml).not.toContain("Download Purchase Order");
     expect(pendingHtml).toContain("Cancel Purchase Order");
@@ -224,7 +224,7 @@ describe("Modal layout, typography, and date bounds", () => {
     const approvedHtml = renderToStaticMarkup(
       <PODetailsModal po={approvedPo} onClose={() => { }} />
     );
-    expect(approvedHtml).toContain("UNIT PRICE");
+    expect(approvedHtml).toContain("Unit price");
     expect(approvedHtml).toContain("TOTAL AMOUNT DUE");
   });
 
@@ -423,7 +423,7 @@ describe("Modal layout, typography, and date bounds", () => {
     expect(detailsPageHtml).toContain("Delivery summary");
     expect(detailsPageHtml).toContain("Total Purchase Order Amount");
     expect(detailsPageHtml).toContain("₱1,340.00");
-    expect(detailsPageHtml).toContain("Unit of Measure");
+    expect(detailsPageHtml).toContain("Unit of measure");
     expect(detailsPageHtml).toContain("Shipment Quantity");
     expect(detailsPageHtml).toContain("Cancel Delivery");
     expect(detailsPageHtml).toContain("Confirm Arrival");
@@ -631,7 +631,7 @@ describe("Inventory status badges and Category HasExpiry UI", () => {
         pageSize={10}
       />
     );
-    expect(nonExpiryLotsHtml).not.toContain(">EXPIRY<");
+    expect(nonExpiryLotsHtml).not.toContain(">Expiry<");
 
     const mixedLotsHtml = renderToStaticMarkup(
       <LotsTable
@@ -663,7 +663,7 @@ describe("Inventory status badges and Category HasExpiry UI", () => {
         pageSize={10}
       />
     );
-    expect(mixedLotsHtml).toContain(">EXPIRY<");
+    expect(mixedLotsHtml).toContain(">Expiry<");
     expect(mixedLotsHtml).toContain("No Expiry");
 
     const grnNonExpiryHtml = renderToStaticMarkup(

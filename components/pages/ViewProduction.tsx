@@ -1,4 +1,5 @@
 "use client";
+import { StatusTabs } from "@/components/shared/StatusTabs";
 import { useTrackedTransition } from "@/hooks/use-loading-bar";
 import { createIssuance } from "@/app/actions/production/issuances";
 
@@ -86,29 +87,13 @@ export default function ProductionPage({ area, activeTab, initialRows, initialIt
             }
           />
 
-          {/* Main Tab Bar matching Resources & Suppliers styling */}
-          <div className="border-b border-divider">
-            <div className="flex items-center gap-2 overflow-x-auto">
-              {allowedTabs.map((tab) => {
-                const isActive = activeTab === tab.key;
-                return (
-                  <Link
-                    key={tab.key}
-                    href={`${basePath}?tab=${tab.key}`}
-                    prefetch={true}
-                    aria-current={isActive ? "page" : undefined}
-                    className={`flex items-center gap-2 px-4 py-2.5 type-label-tab font-semibold border-b-2 transition-all cursor-pointer whitespace-nowrap outline-none ${
-                      isActive
-                        ? "border-primary text-primary -mb-px"
-                        : "border-transparent text-ink-muted hover:text-ink"
-                    }`}
-                  >
-                    <span>{tab.label.toUpperCase()}</span>
-                  </Link>
-                );
-              })}
-            </div>
-          </div>
+          {/* Module tabs */}
+          <StatusTabs
+            plain
+            label="Production sections"
+            active={activeTab}
+            tabs={allowedTabs.map((tab) => ({ key: tab.key, label: tab.label, href: `${basePath}?tab=${tab.key}` }))}
+          />
         </>
       )}
 

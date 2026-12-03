@@ -256,7 +256,7 @@ function PODetailsBody({
                           Remaining
                         </th>
                         <th className="pb-2.5 pt-1 px-3 text-right type-table-header text-ink-muted whitespace-nowrap">
-                          UNIT PRICE
+                          Unit price
                         </th>
                         <th className="pb-2.5 pt-1 pl-3 text-right type-table-header text-ink-muted whitespace-nowrap">
                           Total

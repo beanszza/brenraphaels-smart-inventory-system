@@ -117,7 +117,7 @@ export default function InventoryTable({
               No.
             </th>
             <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap min-w-[200px]">
-              Item Name
+              Item name
             </th>
             {isFinishedGoods ? (
               <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">
@@ -129,13 +129,13 @@ export default function InventoryTable({
               </th>
             )}
             <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">
-              Current Stock
+              Current stock
             </th>
             <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">
               Reserved
             </th>
             <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap min-w-[180px]">
-              Stock Level
+              Stock level
             </th>
             <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">
               Status
@@ -339,18 +339,18 @@ export default function InventoryTable({
                                 <thead>
                                   <tr className="border-b border-divider">
                                     <th className="sticky left-0 z-20 bg-surface pb-2 pt-1 pr-3 text-left type-table-header text-ink-muted whitespace-nowrap">
-                                      Lot Code
+                                      Lot code
                                     </th>
                                     <th className="pb-2 pt-1 pr-3 text-left type-table-header text-ink-muted">
                                       {isFinishedGoods ? "Production Date" : "Delivered Date"}
                                     </th>
                                     {hasAnyExpiry && (
                                       <th className="pb-2 pt-1 pr-3 text-left type-table-header text-ink-muted">
-                                        Expiry Date
+                                        Expiry date
                                       </th>
                                     )}
                                     <th className="pb-2 pt-1 pr-3 text-right type-table-header text-ink-muted">
-                                      Qty Remaining
+                                      Qty remaining
                                     </th>
                                     <th className="pb-2 pt-1 pr-3 text-right type-table-header text-ink-muted">
                                       Reserved

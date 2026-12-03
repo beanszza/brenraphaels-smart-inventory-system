@@ -302,14 +302,14 @@ export default function ViewMrp({ initialRecipes }: { initialRecipes: Recipe[] }
               <Table className="border-collapse">
                 <TableHeader>
                   <TableRow className="border-divider bg-surface-hover">
-                    <TableHead className="type-table-header text-text-muted">Item</TableHead>
-                    <TableHead className="type-table-header text-text-muted text-right">Gross Req.</TableHead>
-                    <TableHead className="type-table-header text-text-muted text-right">On-Hand</TableHead>
-                    <TableHead className="type-table-header text-text-muted text-right">On-Order</TableHead>
-                    <TableHead className="type-table-header text-text-muted text-right">Net Req.</TableHead>
-                    <TableHead className="type-table-header text-text-muted">Urgency</TableHead>
-                    <TableHead className="type-table-header text-text-muted">Preferred Supplier</TableHead>
-                    <TableHead className="type-table-header text-text-muted text-right">Est. Cost</TableHead>
+                    <TableHead>Item</TableHead>
+                    <TableHead className="text-right">Gross req.</TableHead>
+                    <TableHead className="text-right">On-hand</TableHead>
+                    <TableHead className="text-right">On-order</TableHead>
+                    <TableHead className="text-right">Net req.</TableHead>
+                    <TableHead>Urgency</TableHead>
+                    <TableHead>Preferred supplier</TableHead>
+                    <TableHead className="text-right">Est. cost</TableHead>
                     <TableHead />
                   </TableRow>
                 </TableHeader>

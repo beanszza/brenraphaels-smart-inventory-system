@@ -207,7 +207,7 @@ export default function ViewTraceability() {
         <CardContent className="p-4">
           <div className="flex flex-col sm:flex-row gap-3">
             <SearchInput
-              containerClassName="flex-1 h-9"
+              containerClassName="flex-1 max-w-none"
               placeholder="Enter lot code or batch number (e.g. LOT-2026-0042, BAT-2026-0001)..."
               value={query}
               onChange={(e) => setQuery(e.target.value)}

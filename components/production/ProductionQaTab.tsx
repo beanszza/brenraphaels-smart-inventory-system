@@ -1,4 +1,5 @@
 "use client";
+import { StatusTabs } from "@/components/shared/StatusTabs";
 import { ProductionSkeleton } from "./ProductionSkeleton";
 import { listProductionQa as productionListProductionQa } from "@/app/actions/production/quality";
 import { reviewProductionQa as productionReviewProductionQa } from "@/app/actions/production/quality";
@@ -207,44 +208,20 @@ export default function ProductionQaTab({ initialRows, currentUser }: Production
         </div>
       </div>
 
-      {/* ── Pill Filter Tabs (Matching IMS Figma Production · List) ── */}
-      <div className="overflow-x-auto">
-        <div className="flex items-center gap-1.5 min-w-max">
-          <button
-            type="button"
-            onClick={() => {
-              setSubTab("pending");
-              setSelectedBatchId(null);
-            }}
-            aria-pressed={subTab === "pending"}
-            className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap px-3.5 py-1.5 rounded-control type-label-tab transition-colors cursor-pointer ${
-              subTab === "pending"
-                ? "bg-status-purple-bg text-primary"
-                : "text-ink-muted hover:bg-subtle hover:text-ink"
-            }`}
-          >
-            <span>Pending inspection</span>
-            <span className="tabular-nums opacity-80">{pendingCount}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setSubTab("completed");
-              setSelectedBatchId(null);
-            }}
-            aria-pressed={subTab === "completed"}
-            className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap px-3.5 py-1.5 rounded-control type-label-tab transition-colors cursor-pointer ${
-              subTab === "completed"
-                ? "bg-status-purple-bg text-primary"
-                : "text-ink-muted hover:bg-subtle hover:text-ink"
-            }`}
-          >
-            <span>Cleared / completed QA</span>
-            <span className="tabular-nums opacity-80">{completedCount}</span>
-          </button>
-        </div>
-      </div>
+      {/* ── Inspection tabs ── */}
+      <StatusTabs
+        plain
+        label="Inspection view"
+        active={subTab}
+        onSelect={(key) => {
+          setSubTab(key);
+          setSelectedBatchId(null);
+        }}
+        tabs={[
+          { key: "pending", label: "Pending inspection", count: pendingCount },
+          { key: "completed", label: "Cleared / completed QA", count: completedCount },
+        ]}
+      />
 
       {/* ── Main Master-Detail Workspace ── */}
       <div className="flex flex-col lg:flex-row gap-5 items-start">

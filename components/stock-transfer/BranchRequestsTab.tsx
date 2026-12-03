@@ -1,5 +1,6 @@
 "use client";
 
+import { FilterRow, StatusTabs } from "@/components/shared/StatusTabs";
 import React, { useMemo, useState } from "react";
 import { Check, ArrowRight, RefreshCw } from "lucide-react";
 import { StatusBadge } from "@/components/shared/StatusBadge";
@@ -111,45 +112,27 @@ export function BranchRequestsTab({
 
   return (
     <div className="space-y-4">
-      {/* Subtabs + Search Row */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="overflow-x-auto custom-scrollbar">
-          <div className="flex items-center gap-1 min-w-max">
-            {SUBTABS.map((tab) => {
-              const isSelected = activeSubtab === tab.key;
-              const count = counts[tab.key] || 0;
-              return (
-                <button
-                  key={tab.key}
-                  type="button"
-                  onClick={() => {
-                    setActiveSubtab(tab.key);
-                    setPage(1);
-                  }}
-                  className={`flex items-center gap-1.5 px-3.5 py-2 rounded-control type-label-tab transition-colors cursor-pointer whitespace-nowrap ${
-                    isSelected
-                      ? "bg-status-purple-bg text-primary"
-                      : "text-ink-muted hover:text-ink hover:bg-subtle"
-                  }`}
-                >
-                  <span>{tab.label}</span>
-                  <span className="tabular-nums">{count}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        <SearchInput
-          containerClassName="flex-none w-full sm:w-[300px] h-[38px]"
-          placeholder="Search SR ID, branch, SKU..."
-          value={search}
-          onChange={(e) => {
-            setSearch(e.target.value);
-            setPage(1);
-          }}
-        />
-      </div>
+      {/* Subtabs with the search row */}
+      <StatusTabs
+        label="Branch request status"
+        active={activeSubtab}
+        onSelect={(key) => {
+          setActiveSubtab(key);
+          setPage(1);
+        }}
+        tabs={SUBTABS.map((tab) => ({ key: tab.key, label: tab.label, count: counts[tab.key] || 0 }))}
+      >
+        <FilterRow>
+          <SearchInput
+            placeholder="Search SR ID, branch, SKU..."
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(1);
+            }}
+          />
+        </FilterRow>
+      </StatusTabs>
 
       {/* Table Card */}
       {loading ? (
@@ -182,8 +165,8 @@ export function BranchRequestsTab({
                   </th>
                   <th
                     className={`${
-                      activeSubtab === "completed" ? "w-[28%]" : "w-[22%]"
-                    } pb-2.5 pt-1 pr-3 text-left type-table-header text-ink-muted whitespace-nowrap`}
+ activeSubtab === "completed"? "w-[28%]": "w-[22%]"
+ } pb-2.5 pt-1 pr-3 text-left type-table-header text-ink-muted whitespace-nowrap`}
                   >
                     Product
                   </th>
@@ -191,10 +174,10 @@ export function BranchRequestsTab({
                   {activeSubtab === "requests" && (
                     <>
                       <th className="w-[9%] pb-2.5 pt-1 pr-5 text-right type-table-header text-ink-muted whitespace-nowrap">
-                        Req. Qty
+                        Req. qty
                       </th>
                       <th className="w-[14%] pb-2.5 pt-1 pr-3 text-left type-table-header text-ink-muted whitespace-nowrap">
-                        Requested By
+                        Requested by
                       </th>
                       <th className="w-[10%] pb-2.5 pt-1 pr-3 text-left type-table-header text-ink-muted whitespace-nowrap">
                         Status
@@ -225,10 +208,10 @@ export function BranchRequestsTab({
                   {activeSubtab === "rejected" && (
                     <>
                       <th className="w-[10%] pb-2.5 pt-1 pr-5 text-right type-table-header text-ink-muted whitespace-nowrap">
-                        Req. Qty
+                        Req. qty
                       </th>
                       <th className="w-[16%] pb-2.5 pt-1 pr-3 text-left type-table-header text-ink-muted whitespace-nowrap">
-                        Rejected By
+                        Rejected by
                       </th>
                       <th className="w-[12%] pb-2.5 pt-1 pr-3 text-left type-table-header text-ink-muted whitespace-nowrap">
                         Date
@@ -242,10 +225,10 @@ export function BranchRequestsTab({
                   {activeSubtab === "cancelled" && (
                     <>
                       <th className="w-[10%] pb-2.5 pt-1 pr-5 text-right type-table-header text-ink-muted whitespace-nowrap">
-                        Req. Qty
+                        Req. qty
                       </th>
                       <th className="w-[16%] pb-2.5 pt-1 pr-3 text-left type-table-header text-ink-muted whitespace-nowrap">
-                        Cancelled By
+                        Cancelled by
                       </th>
                       <th className="w-[12%] pb-2.5 pt-1 pr-3 text-left type-table-header text-ink-muted whitespace-nowrap">
                         Date
@@ -259,10 +242,10 @@ export function BranchRequestsTab({
                   {activeSubtab === "completed" && (
                     <>
                       <th className="w-[13%] pb-2.5 pt-1 pr-5 text-right type-table-header text-ink-muted whitespace-nowrap">
-                        Fulfilled Qty
+                        Fulfilled qty
                       </th>
                       <th className="w-[16%] pb-2.5 pt-1 pr-3 text-left type-table-header text-ink-muted whitespace-nowrap">
-                        Transfer Stage
+                        Transfer stage
                       </th>
                       <th className="w-[15%] pb-2.5 pt-1 text-right type-table-header text-ink-muted whitespace-nowrap">
                         Status

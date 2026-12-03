@@ -1,5 +1,6 @@
 "use client";
 
+import { FilterRow, StatusTabs } from "@/components/shared/StatusTabs";
 import React, { useState } from "react";
 import Link from "next/link";
 import type { TransferLocation } from "@/lib/stock-transfer/screen-data";
@@ -33,67 +34,49 @@ export function LocationsTab({ locations, loading, onRefresh }: {
 
   return (
     <div className="space-y-4">
-      {/* Type Filter Sub-tabs */}
-      <div className="overflow-x-auto custom-scrollbar">
-        <div className="flex items-center gap-1 min-w-max">
-          {locationTypes.map((t) => {
-            const isSelected = typeFilter === t;
-            const count = t === "All"
-              ? locations.length
-              : locations.filter((loc) => loc.locationType === t).length;
-            return (
-              <button
-                key={t}
-                type="button"
-                onClick={() => setTypeFilter(t)}
-                className={`flex items-center gap-1.5 px-3.5 py-2 rounded-control type-label-tab transition-colors cursor-pointer whitespace-nowrap ${
-                  isSelected
-                    ? "bg-status-purple-bg text-primary"
-                    : "text-ink-muted hover:text-ink hover:bg-subtle"
-                }`}
-              >
-                <span>{t}</span>
-                <span className="tabular-nums">{count}</span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Standalone Search & Actions Row */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <SearchInput
-          containerClassName="flex-none w-full sm:w-[320px] h-[38px]"
-          placeholder="Search location, branch, or address..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
-
-        <div className="flex items-center gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={onRefresh}
-            disabled={loading}
-            className="h-9 px-3.5 py-2 rounded-control gap-1.5 bg-surface border border-border type-button text-ink hover:bg-subtle shadow-none cursor-pointer shrink-0"
-          >
-            <RefreshCw className="w-3.5 h-3.5" /> Refresh
-          </Button>
-
-          {isAdmin && (
+      {/* Type tabs with the search & actions row */}
+      <StatusTabs
+        label="Location type"
+        active={typeFilter}
+        onSelect={setTypeFilter}
+        tabs={locationTypes.map((t) => ({
+          key: t,
+          label: t,
+          count: t === "All" ? locations.length : locations.filter((loc) => loc.locationType === t).length,
+        }))}
+      >
+        <FilterRow>
+          <SearchInput
+            placeholder="Search location, branch, or address..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+          <div className="ml-auto flex items-center gap-2">
             <Button
-              asChild
               variant="outline"
               size="sm"
-              className="h-9 px-3.5 py-2 rounded-control gap-1.5 bg-surface border border-border type-button text-ink hover:bg-subtle shadow-none cursor-pointer shrink-0"
+              onClick={onRefresh}
+              disabled={loading}
+              className="h-9 px-3.5 rounded-control gap-1.5 bg-surface border border-border type-label-button-sm text-ink hover:bg-subtle shadow-none cursor-pointer shrink-0"
             >
-              <Link href="/stock-transfer/logs">
-                <History className="w-3.5 h-3.5" /> Transaction History
-              </Link>
+              <RefreshCw className="w-3.5 h-3.5" /> Refresh
             </Button>
-          )}
-        </div>
-      </div>
+            {isAdmin && (
+              <Button
+                asChild
+                variant="outline"
+                size="sm"
+                className="h-9 px-3.5 rounded-control gap-1.5 bg-surface border border-border type-label-button-sm text-ink hover:bg-subtle shadow-none cursor-pointer shrink-0"
+              >
+                <Link href="/stock-transfer/logs">
+                  <History className="w-3.5 h-3.5" /> Transaction History
+                </Link>
+              </Button>
+            )}
+          </div>
+        </FilterRow>
+      </StatusTabs>
+
 
       {/* Locations Grid */}
       {loading ? (

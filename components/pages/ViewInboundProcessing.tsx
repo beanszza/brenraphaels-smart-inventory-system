@@ -1,3 +1,4 @@
+import { StatusTabs } from "@/components/shared/StatusTabs";
 import Link from "next/link";
 import { History } from "lucide-react";
 import type { ReactNode } from "react";
@@ -8,9 +9,9 @@ export type InboundTab = "stockin" | "discrepancies" | "rtv" | "loss";
 export const INBOUND_TABS = ["stockin", "discrepancies", "rtv", "loss"] as const satisfies readonly InboundTab[];
 
 const tabs = [
-  ["stockin", "Stock in"],
+  ["stockin", "Stock In"],
   ["discrepancies", "Discrepancies"],
-  ["rtv", "Supplier returns"],
+  ["rtv", "Supplier Returns"],
   ["loss", "Loss / Disposal"],
 ] as const;
 
@@ -30,38 +31,23 @@ export default function ViewInboundProcessing({
         title="Inbound Processing"
         description="Review put-away stock, resolve delivery discrepancies, manage supplier returns, and handle inventory loss."
       />
-      <div className="flex items-center justify-between border-b border-divider gap-2">
-        <nav aria-label="Inbound Processing" className="min-w-0">
-          <div className="flex items-center gap-2 overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-            {tabs.map(([id, label]) => (
+      <StatusTabs
+        plain
+        label="Inbound Processing"
+        active={activeTab}
+        tabs={tabs.map(([id, label]) => ({ key: id, label, href: `/inbound-processing?tab=${id}` }))}
+        actions={
+          isAdmin && (
               <Link
-                key={id}
-                href={`/inbound-processing?tab=${id}`}
-                prefetch={true}
-                aria-current={activeTab === id ? "page" : undefined}
-                className={`flex items-center gap-2 px-4 py-2.5 type-label-tab font-semibold uppercase border-b-2 transition-all cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-primary ${
-                  activeTab === id
-                    ? "border-primary text-primary"
-                    : "border-transparent text-ink-muted hover:text-ink"
-                }`}
+                href="/inbound-processing/logs"
+                className="inline-flex items-center gap-1.5 h-9 rounded-control border border-border bg-surface px-3.5 type-label-button-sm text-ink hover:bg-subtle transition-colors cursor-pointer"
               >
-                <span>{label}</span>
+                <History size={15} />
+                <span>Transaction History</span>
               </Link>
-            ))}
-          </div>
-        </nav>
-        {isAdmin && (
-          <div className="pb-1.5 shrink-0">
-            <Link
-              href="/inbound-processing/logs"
-              className="inline-flex items-center gap-1.5 h-9 rounded-control border border-border bg-surface px-3.5 py-2 type-label-button text-ink hover:bg-subtle transition-colors cursor-pointer"
-            >
-              <History size={15} />
-              <span>Transaction History</span>
-            </Link>
-          </div>
-        )}
-      </div>
+          )
+        }
+      />
     </>
   );
 

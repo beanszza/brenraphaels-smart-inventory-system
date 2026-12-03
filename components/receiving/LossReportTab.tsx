@@ -1,4 +1,6 @@
 "use client";
+import { FilterRow, StatusTabs } from "@/components/shared/StatusTabs";
+import { FilterSelect } from "@/components/shared/FilterSelect";
 import { useTrackedTransition } from "@/hooks/use-loading-bar";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -8,13 +10,6 @@ import { receiving } from "@/lib/receiving/client";
 
 import React, { useState, useMemo } from "react";
 import { MoreHorizontal, Eye, Check, History } from "lucide-react";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { SearchInput } from "@/components/shared/SearchInput";
 import {
@@ -125,10 +120,7 @@ export default function LossReportTab({ initialLossReports }: { initialLossRepor
     <div className="space-y-5 animate-page-in">
       {/* Top action row */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-control bg-status-purple-bg text-primary type-label-tab w-fit">
-          <span>Loss &amp; Disposal Reports</span>
-          <span className="tabular-nums">{lossReports.length}</span>
-        </div>
+        <div />
         <div className="flex flex-wrap items-center gap-2">
           <Button
             type="button"
@@ -156,63 +148,34 @@ export default function LossReportTab({ initialLossReports }: { initialLossRepor
         </div>
       </div>
 
-      {/* Standalone Filters & Search Row */}
-      <div className="flex flex-wrap items-center gap-2">
-        <Select
-          value={supplierFilter}
-          onValueChange={(val) => {
-            setSupplierFilter(val);
-            setPage(1);
-          }}
-        >
-          <SelectTrigger aria-label="Filter by supplier" className="h-[38px] w-full sm:w-auto sm:min-w-[230px] rounded-control border border-input bg-surface px-3 type-body text-ink shadow-none focus:ring-1 focus:ring-ring">
-            <span className="truncate">
-              <span className="text-ink-muted font-normal mr-1.5">Supplier:</span>
-              <span className="font-medium text-ink">
-                <SelectValue placeholder="All Suppliers" />
-              </span>
-            </span>
-          </SelectTrigger>
-          <SelectContent
-            position="popper"
-            side="bottom"
-            align="start"
-            sideOffset={4}
-            avoidCollisions={false}
-            className="min-w-[230px] max-h-72"
-          >
-            <SelectItem value="All">All Suppliers</SelectItem>
-            {uniqueSuppliers.map((supp) => (
-              <SelectItem key={supp} value={supp}>
-                {supp}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-
-        <SearchInput
-          aria-label="Search records"
-          containerClassName="flex-none w-full sm:w-[300px] h-[38px]"
-          placeholder="Search report, item, or supplier..."
-          value={search}
-          onChange={(e) => {
-            setSearch(e.target.value);
-            setPage(1);
-          }}
-        />
-        {search && (
-          <button
-            type="button"
-            onClick={() => {
-              setSearch("");
+      {/* Records tab with the search & filter row */}
+      <StatusTabs
+        label="Records"
+        active="records"
+        tabs={[{ key: "records", label: "Loss & Disposal Reports", count: lossReports.length }]}
+      >
+        <FilterRow>
+          <SearchInput
+            aria-label="Search records"
+            placeholder="Search report, item, or supplier..."
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
               setPage(1);
             }}
-            className="type-caption text-ink-muted hover:text-ink font-medium px-2 cursor-pointer"
-          >
-            Clear
-          </button>
-        )}
-      </div>
+          />
+          <FilterSelect
+            label="Supplier"
+            prefix="Supplier:"
+            value={supplierFilter}
+            onChange={(val) => {
+              setSupplierFilter(val);
+              setPage(1);
+            }}
+            options={[{ value: "All", label: "All suppliers" }, ...uniqueSuppliers.map((supp) => ({ value: supp, label: supp }))]}
+          />
+        </FilterRow>
+      </StatusTabs>
 
       {/* Padded Table Card */}
       {loading ? (
@@ -225,11 +188,11 @@ export default function LossReportTab({ initialLossReports }: { initialLossRepor
                 <tr className="border-b border-divider">
                   <th className="sticky left-0 z-20 bg-surface pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap min-w-[150px]">Report No.</th>
                   <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">Date</th>
-                  <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">Item Name</th>
-                  <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-right whitespace-nowrap">Lost Qty</th>
+                  <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">Item name</th>
+                  <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-right whitespace-nowrap">Lost qty</th>
                   <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">Reason</th>
                   <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">Status</th>
-                  <th className="w-16 pb-2.5 pt-1 pl-4 type-table-header text-ink-muted text-center whitespace-nowrap">Actions</th>
+                  <th className="w-16 pb-2.5 pt-1 pl-4 type-table-header text-ink-muted text-right whitespace-nowrap">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-divider">
@@ -270,7 +233,7 @@ export default function LossReportTab({ initialLossReports }: { initialLossRepor
                           </span>
                         )}
                       </td>
-                      <td className="w-16 py-3 pl-4 text-center whitespace-nowrap">
+                      <td className="w-16 py-3 pl-4 text-right whitespace-nowrap">
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
                             <button

@@ -1,4 +1,6 @@
 "use client";
+import { FilterRow, StatusTabs } from "@/components/shared/StatusTabs";
+import { FilterSelect } from "@/components/shared/FilterSelect";
 import { useTrackedTransition } from "@/hooks/use-loading-bar";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -9,13 +11,6 @@ import React, { useState, useMemo } from "react";
 import { MoreHorizontal, Eye, RefreshCw, Plus, History } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SearchInput } from "@/components/shared/SearchInput";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import Pagination from "@/components/Pagination";
 import {
@@ -99,20 +94,7 @@ export default function StockInTab({ initialStockIns }: { initialStockIns: Stock
     <div className="space-y-5 animate-page-in">
       {/* Top action bar */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        {/* Committed Sub-Tab Pill */}
-        <div className="overflow-x-auto">
-          <div className="flex items-center gap-1 min-w-max">
-            <button
-              type="button"
-              onClick={() => setPage(1)}
-              aria-pressed={true}
-              className="flex items-center gap-1.5 px-3.5 py-2 rounded-control type-label-tab transition-colors cursor-pointer whitespace-nowrap bg-status-purple-bg text-primary"
-            >
-              <span>Committed</span>
-              <span className="tabular-nums">{committedStockIns.length}</span>
-            </button>
-          </div>
-        </div>
+        <div />
 
         {/* Action Buttons */}
         <div className="flex flex-wrap items-center gap-2">
@@ -151,51 +133,34 @@ export default function StockInTab({ initialStockIns }: { initialStockIns: Stock
         </div>
       </div>
 
-      {/* Standalone Filters & Search Row */}
-      <div className="flex flex-wrap items-center gap-2">
-        <Select
-          value={supplierFilter}
-          onValueChange={(val) => {
-            setSupplierFilter(val);
-            setPage(1);
-          }}
-        >
-          <SelectTrigger aria-label="Filter by supplier" className="h-[38px] w-full sm:w-auto sm:min-w-[230px] rounded-control border border-input bg-surface px-3 type-body text-ink shadow-none focus:ring-1 focus:ring-ring">
-            <span className="truncate">
-              <span className="text-ink-muted font-normal mr-1.5">Supplier:</span>
-              <span className="font-medium text-ink">
-                <SelectValue placeholder="All Suppliers" />
-              </span>
-            </span>
-          </SelectTrigger>
-          <SelectContent
-            position="popper"
-            side="bottom"
-            align="start"
-            sideOffset={4}
-            avoidCollisions={false}
-            className="min-w-[230px] max-h-72"
-          >
-            <SelectItem value="All">All Suppliers</SelectItem>
-            {uniqueSuppliers.map((supp) => (
-              <SelectItem key={supp} value={supp}>
-                {supp}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-
-        <SearchInput
-          aria-label="Search records"
-          containerClassName="flex-none w-full sm:w-[300px] h-[38px]"
-          placeholder="Search stock-in, GRN, or supplier..."
-          value={search}
-          onChange={(e) => {
-            setSearch(e.target.value);
-            setPage(1);
-          }}
-        />
-      </div>
+      {/* Committed tab with the search & filter row */}
+      <StatusTabs
+        label="Stock-in view"
+        active="committed"
+        tabs={[{ key: "committed", label: "Committed", count: committedStockIns.length }]}
+      >
+        <FilterRow>
+          <SearchInput
+            aria-label="Search records"
+            placeholder="Search stock-in, GRN, or supplier..."
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(1);
+            }}
+          />
+          <FilterSelect
+            label="Supplier"
+            prefix="Supplier:"
+            value={supplierFilter}
+            onChange={(val) => {
+              setSupplierFilter(val);
+              setPage(1);
+            }}
+            options={[{ value: "All", label: "All suppliers" }, ...uniqueSuppliers.map((supp) => ({ value: supp, label: supp }))]}
+          />
+        </FilterRow>
+      </StatusTabs>
 
       {/* Padded Table Card */}
       {loading ? (
@@ -207,12 +172,12 @@ export default function StockInTab({ initialStockIns }: { initialStockIns: Stock
               <thead>
                 <tr className="border-b border-divider">
                   <th className="sticky left-0 z-20 bg-surface pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap min-w-[150px]">Stock-In No.</th>
-                  <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">Goods Receipt Note No.</th>
+                  <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">Goods receipt note No.</th>
                   <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">Supplier</th>
                   <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">Date</th>
                   <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-center whitespace-nowrap">Items</th>
                   <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">Status</th>
-                  <th className="w-16 pb-2.5 pt-1 pl-4 type-table-header text-ink-muted text-center whitespace-nowrap">Actions</th>
+                  <th className="w-16 pb-2.5 pt-1 pl-4 type-table-header text-ink-muted text-right whitespace-nowrap">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-divider">
@@ -251,7 +216,7 @@ export default function StockInTab({ initialStockIns }: { initialStockIns: Stock
                         <StatusBadge status={s.status} />
                       </td>
                       <td
-                        className="w-16 py-3 pl-4 text-center whitespace-nowrap"
+                        className="w-16 py-3 pl-4 text-right whitespace-nowrap"
                         onClick={(e) => e.stopPropagation()}
                       >
                         <DropdownMenu>

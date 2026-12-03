@@ -38,9 +38,9 @@ export default function StockTransferTable({ transfers, onDispatchClick, onCompl
       <div className="w-full overflow-x-auto">
         <table className="w-full border-collapse">
           <thead>
-            <tr className="border-b border-divider bg-surface-hover text-text-muted type-table-header">
-              {["TRANSFER NO.", "PRODUCT", "FROM", "TO", "QUANTITY", "TRANSFER DATE", "STATUS", "ACTIONS"].map(h => (
-                <th key={h} className={`px-4 py-3 ${h === "ACTIONS" ? "text-center" : "text-left"} font-semibold text-text-muted type-table-header tracking-wider whitespace-nowrap`}>{h}</th>
+            <tr className="border-b border-divider bg-surface text-text-muted type-table-header">
+              {["Transfer No.", "Product", "From", "To", "Quantity", "Transfer date", "Status", "Actions"].map(h => (
+                <th key={h} className={`px-4 py-3 ${h === "Actions"? "text-center": "text-left"} font-medium text-text-muted type-table-header whitespace-nowrap`}>{h}</th>
               ))}
             </tr>
           </thead>

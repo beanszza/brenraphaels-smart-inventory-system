@@ -11,6 +11,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SearchInput } from "@/components/shared/SearchInput";
+import { FilterCard, FilterRow } from "@/components/shared/StatusTabs";
 import { Badge } from "@/components/ui/badge";
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
@@ -233,26 +234,27 @@ export default function ViewCycleCounts() {
       </div>
 
       {/* Table */}
-      <div className="flex items-center justify-between gap-3">
-        <SearchInput
-          containerClassName="w-64 h-9"
-          placeholder="Search by Count ID or Location..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
-      </div>
+      <FilterCard>
+        <FilterRow>
+          <SearchInput
+            placeholder="Search by Count ID or Location..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </FilterRow>
+      </FilterCard>
 
       <Card className="border-border">
         <Table>
           <TableHeader>
             <TableRow className="border-border">
-              <TableHead className="text-xs font-semibold text-muted-foreground">Count #</TableHead>
-              <TableHead className="text-xs font-semibold text-muted-foreground">Location</TableHead>
-              <TableHead className="text-xs font-semibold text-muted-foreground">Counted By</TableHead>
-              <TableHead className="text-xs font-semibold text-muted-foreground">Started</TableHead>
-              <TableHead className="text-xs font-semibold text-muted-foreground">Items</TableHead>
-              <TableHead className="text-xs font-semibold text-muted-foreground">Variances</TableHead>
-              <TableHead className="text-xs font-semibold text-muted-foreground">Status</TableHead>
+              <TableHead>Count #</TableHead>
+              <TableHead>Location</TableHead>
+              <TableHead>Counted by</TableHead>
+              <TableHead>Started</TableHead>
+              <TableHead>Items</TableHead>
+              <TableHead>Variances</TableHead>
+              <TableHead>Status</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -366,8 +368,8 @@ export default function ViewCycleCounts() {
                 <TableHeader>
                   <TableRow className="border-border">
                     <TableHead className="text-xs font-semibold">Item</TableHead>
-                    <TableHead className="text-xs font-semibold text-right">System Qty</TableHead>
-                    <TableHead className="text-xs font-semibold text-right">Counted Qty</TableHead>
+                    <TableHead className="text-xs font-semibold text-right">System qty</TableHead>
+                    <TableHead className="text-xs font-semibold text-right">Counted qty</TableHead>
                     <TableHead className="text-xs font-semibold text-right">Variance</TableHead>
                     <TableHead className="text-xs font-semibold">UOM</TableHead>
                   </TableRow>

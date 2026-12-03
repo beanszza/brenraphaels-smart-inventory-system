@@ -757,7 +757,7 @@ function POFormBody({
                 <tr>
                   <th className="table-th text-left">Item</th>
                   <th className="table-th text-left">Unit</th>
-                  <th className="table-th text-right">Order Quantity</th>
+                  <th className="table-th text-right">Order quantity</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-divider">
@@ -853,7 +853,7 @@ function POFormBody({
                 <tr>
                   <th className="table-th text-left">Item</th>
                   <th className="table-th text-left">Unit</th>
-                  <th className="table-th text-right">Order Quantity</th>
+                  <th className="table-th text-right">Order quantity</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-divider">

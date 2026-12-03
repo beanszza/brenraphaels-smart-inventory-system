@@ -1,4 +1,6 @@
 "use client";
+import { FilterSelect } from "@/components/shared/FilterSelect";
+import { FilterCard, FilterRow, StatusTabs } from "@/components/shared/StatusTabs";
 import { useTrackedTransition } from "@/hooks/use-loading-bar";
 import { cancelTransfer } from "@/app/actions/stock-transfer/transfer-cancel";
 import { dispatchTransfer } from "@/app/actions/stock-transfer/dispatch";
@@ -17,7 +19,6 @@ import React, { useState } from "react";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SearchInput } from "@/components/shared/SearchInput";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import Pagination from "@/components/Pagination";
 import { TransferItem, LocationItem } from "@/components/distribution/types";
 import DistributionSummaryCards from "@/components/distribution/DistributionSummaryCards";
@@ -97,56 +98,37 @@ export default function DistributionPage({ transfers: initialTransfers, location
       {pending ? <TransferSkeleton /> : <DistributionSummaryCards stats={stats} />}
 
       {/* Process Tabs */}
-      <div className="border-b border-divider">
-        <div className="flex items-center gap-2 overflow-x-auto">
-          {[
-            { id: "Stock Transfer", label: "STOCK TRANSFERS" },
-            { id: "Locations", label: "LOCATIONS" },
-          ].map((tab) => {
-            const isActive = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => { setActiveTab(tab.id as "Stock Transfer" | "Locations"); setPage(1); }}
-                className={`flex items-center gap-2 px-4 py-2.5 type-tab font-semibold border-b-2 transition-all cursor-pointer whitespace-nowrap ${
-                  isActive
-                    ? "border-primary text-text-primary"
-                    : "border-transparent text-text-muted hover:text-text-primary hover:border-divider"
-                }`}
-              >
-                <span>{tab.label}</span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
+      <StatusTabs
+        plain
+        label="Distribution sections"
+        active={activeTab}
+        onSelect={(id) => { setActiveTab(id); setPage(1); }}
+        tabs={[
+          { key: "Stock Transfer", label: "Stock Transfers" },
+          { key: "Locations", label: "Locations" },
+        ]}
+      />
 
       {activeTab === "Stock Transfer" && (
         <>
-          <div className="mb-6 rounded-control border border-divider bg-surface p-3">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-sm">
+          <FilterCard className="mb-6">
+            <FilterRow>
               <SearchInput
-                containerClassName="flex-1"
                 placeholder="Search by Transfer ID (e.g. TR-...), Item, or Location..."
                 value={search}
                 onChange={(e) => { setSearch(e.target.value); setPage(1); }}
-                className="type-input"
               />
-              <div className="flex items-center gap-sm shrink-0">
-                <Select value={statusFilter} onValueChange={(val) => { setStatusFilter(val); setPage(1); }}>
-                  <SelectTrigger className="h-10 w-[180px] rounded-control border border-divider bg-surface px-3 type-input font-medium text-text-primary shadow-xs">
-                    <SelectValue placeholder="All Status" />
-                  </SelectTrigger>
-                  <SelectContent className="bg-surface border-divider text-text-primary">
-                    {["All", "Scheduled", "Dispatched", "Received", "Cancelled"].map((s) => (
-                      <SelectItem key={s} value={s}>{s}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-          </div>
+              <FilterSelect
+                label="Status"
+                value={statusFilter}
+                onChange={(val) => { setStatusFilter(val); setPage(1); }}
+                options={["All", "Scheduled", "Dispatched", "Received", "Cancelled"].map((s) => ({
+                  value: s,
+                  label: s === "All" ? "All statuses" : s,
+                }))}
+              />
+            </FilterRow>
+          </FilterCard>
 
           <StockTransferTable transfers={visibleTransfers} onDispatch={(t) => updateStatus(t, "Dispatched")} onReceive={(t) => updateStatus(t, "Received")} onCancel={(t) => updateStatus(t, "Cancelled")} />
           <Pagination currentPage={currentPage} totalPages={totalPages} totalCount={filtered.length} onPageChange={setPage} />

@@ -1,5 +1,6 @@
 "use client";
 
+import { StatusTabs } from "@/components/shared/StatusTabs";
 import { useRouter } from "next/navigation";
 import React, { useState, useEffect } from "react";
 import { toast } from "sonner";
@@ -297,45 +298,17 @@ export default function OrdersProcurementPage({
       />
 
       {/* 3 Main Process Tabs */}
-      <div className="border-b border-divider">
-        <div className="flex items-center gap-2 overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          <button
-            type="button"
-            onClick={() => setMainTab("pr")}
-            className={`flex items-center gap-2 px-4 py-2.5 type-label-tab font-semibold border-b-2 transition-all cursor-pointer whitespace-nowrap outline-none focus:outline-none focus-visible:outline-none focus:ring-0 ${
-              mainTab === "pr"
-                ? "border-primary text-primary"
-                : "border-transparent text-ink-muted hover:text-ink"
-            }`}
-          >
-            <span>PURCHASE REQUISITION</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setMainTab("po")}
-            className={`flex items-center gap-2 px-4 py-2.5 type-label-tab font-semibold border-b-2 transition-all cursor-pointer whitespace-nowrap outline-none focus:outline-none focus-visible:outline-none focus:ring-0 ${
-              mainTab === "po"
-                ? "border-primary text-primary"
-                : "border-transparent text-ink-muted hover:text-ink"
-            }`}
-          >
-            <span>PURCHASE ORDER</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setMainTab("delivery")}
-            className={`flex items-center gap-2 px-4 py-2.5 type-label-tab font-semibold border-b-2 transition-all cursor-pointer whitespace-nowrap outline-none focus:outline-none focus-visible:outline-none focus:ring-0 ${
-              mainTab === "delivery"
-                ? "border-primary text-primary"
-                : "border-transparent text-ink-muted hover:text-ink"
-            }`}
-          >
-            <span>DELIVERY</span>
-          </button>
-        </div>
-      </div>
+      <StatusTabs
+        plain
+        label="Procurement sections"
+        active={mainTab}
+        onSelect={setMainTab}
+        tabs={[
+          { key: "pr", label: "Purchase Requisition" },
+          { key: "po", label: "Purchase Order" },
+          { key: "delivery", label: "Delivery" },
+        ]}
+      />
 
       {/* MAIN TAB 1: PRODUCT REQUISITION */}
       {mainTab === "pr" && (

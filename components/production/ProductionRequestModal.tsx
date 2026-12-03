@@ -1080,10 +1080,10 @@ export default function ProductionRequestModal({
                 <thead className="table-head-row border-b border-divider">
                   <tr className="text-left whitespace-nowrap">
                     <th className="table-th py-2.5 px-3">Supply No.</th>
-                    <th className="table-th py-2.5 px-3">Ingredient Name</th>
-                    <th className="table-th py-2.5 px-3">Unit of Measure</th>
-                    <th className="table-th py-2.5 px-3 text-right">Required Quantity</th>
-                    <th className="table-th py-2.5 px-3 text-right">Available in Stock</th>
+                    <th className="table-th py-2.5 px-3">Ingredient name</th>
+                    <th className="table-th py-2.5 px-3">Unit of measure</th>
+                    <th className="table-th py-2.5 px-3 text-right">Required quantity</th>
+                    <th className="table-th py-2.5 px-3 text-right">Available in stock</th>
                     <th className="table-th py-2.5 px-3 min-w-[140px]">
                       {isViewMode
                         ? initialRequest?.status === "Rejected"
@@ -1098,9 +1098,9 @@ export default function ProductionRequestModal({
                       const a = (ing.lots || []).filter((l: any) => Number(l.suggestedQuantity) > 0);
                       return (initialRequest?.status === "Rejected" && r.length > 0 ? r : a).some((l: any) => Boolean(l.expiryDate));
                     }) && (
-                      <th className="table-th py-2.5 px-3 min-w-[110px]">Expiry Date</th>
+                      <th className="table-th py-2.5 px-3 min-w-[110px]">Expiry date</th>
                     )}
-                    <th className="table-th py-2.5 px-3 text-center">Stock Status</th>
+                    <th className="table-th py-2.5 px-3 text-center">Stock status</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-divider">

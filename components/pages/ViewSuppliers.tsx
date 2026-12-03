@@ -1,5 +1,6 @@
 "use client";
 
+import { StatusTabs } from "@/components/shared/StatusTabs";
 import React, { useState, useEffect, useMemo } from "react";
 import { toast } from "sonner";
 import {
@@ -238,9 +239,9 @@ export default function ResourcesSuppliersPage({ data }: { data: ResourcesData }
   };
 
   const visibleTabs = [
-    { id: "category", label: "CATEGORIES" },
-    { id: "supplier", label: "SUPPLIER LIST" },
-    { id: "supply", label: "SUPPLY LIST" },
+    { id: "category", label: "Categories" },
+    { id: "supplier", label: "Supplier List" },
+    { id: "supply", label: "Supply List" },
   ];
 
   return (
@@ -251,27 +252,13 @@ export default function ResourcesSuppliersPage({ data }: { data: ResourcesData }
       />
 
       {/* Process Tabs in Uniform Order: Categories -> Supplier List -> Supply List -> BOM */}
-      <div className="border-b border-divider">
-        <div className="flex items-center gap-2 overflow-x-auto">
-          {visibleTabs.map((tab) => {
-            const isActive = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setActiveTab(tab.id as typeof activeTab)}
-                className={`flex items-center gap-2 px-4 py-2.5 type-label-tab font-semibold border-b-2 transition-all cursor-pointer whitespace-nowrap outline-none focus:outline-none focus-visible:outline-none focus:ring-0 ${
-                  isActive
-                    ? "border-primary text-primary -mb-px"
-                    : "border-transparent text-ink-muted hover:text-ink"
-                }`}
-              >
-                <span>{tab.label}</span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
+      <StatusTabs
+        plain
+        label="Resources sections"
+        active={activeTab as string}
+        onSelect={(id) => setActiveTab(id as typeof activeTab)}
+        tabs={visibleTabs.map((tab) => ({ key: tab.id, label: tab.label }))}
+      />
 
       {activeTab === "category" && (
         <CategoryTab

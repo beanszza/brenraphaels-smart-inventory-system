@@ -25,11 +25,11 @@ export default function QaTable({ inspections, loading, onSelectInspection, pend
   }
 
   return (
-    <div className="overflow-x-auto custom-scrollbar rounded-card border border-divider bg-surface shadow-card">
+    <div className="overflow-x-auto custom-scrollbar rounded-card border border-border bg-surface">
       <table className="w-full border-collapse">
-        <thead className="table-head-row border-b border-divider bg-surface-muted/30">
+        <thead className="table-head-row border-b border-divider bg-surface">
           <tr className="text-left table-th text-text-muted whitespace-nowrap">
-            <th className="sticky left-0 z-20 bg-surface-muted px-4 py-4 min-w-[160px] w-48 whitespace-nowrap border-r border-divider shadow-sticky">{pendingView ? "Goods Receipt Note No." : "Inspection No."}</th>
+            <th className="sticky left-0 z-20 bg-surface px-4 py-4 min-w-[160px] w-48 whitespace-nowrap shadow-sticky">{pendingView ? "Goods Receipt Note No." : "Inspection No."}</th>
             <th className="px-4 py-4 whitespace-nowrap">{pendingView ? "Supplier" : "Goods Receipt Note No."}</th>
             {!pendingView && <th className="px-4 py-4">Supplier</th>}
             <th className="px-4 py-4">Date</th>
@@ -39,7 +39,7 @@ export default function QaTable({ inspections, loading, onSelectInspection, pend
               <th className="px-4 py-4 text-right">Rejected</th>
             </>}
             <th className="px-4 py-4 text-center">Status</th>
-            <th className="w-16 px-4 py-4 text-center">Actions</th>
+            <th className="w-16 px-4 py-4 text-right">Actions</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-divider">
@@ -63,7 +63,7 @@ export default function QaTable({ inspections, loading, onSelectInspection, pend
                 onClick={() => onSelectInspection(qc)}
                 className="table-row group hover:bg-surface-hover transition-colors cursor-pointer"
               >
-                <td className="sticky left-0 z-10 bg-surface group-hover:bg-surface-hover px-4 py-4 table-td font-semibold text-text-primary whitespace-nowrap min-w-[160px] w-48 border-r border-divider shadow-sticky transition-colors">
+                <td className="sticky left-0 z-10 bg-surface group-hover:bg-surface-hover px-4 py-4 table-td font-semibold text-text-primary whitespace-nowrap min-w-[160px] w-48 shadow-sticky transition-colors">
                   {pendingView ? (qc.referenceNumber || qc.grnNumber) : qc.inspectionNumber}
                 </td>
                 <td className="px-4 py-4 table-td font-medium text-text-primary truncate" title={qc.supplierName}>
@@ -82,7 +82,7 @@ export default function QaTable({ inspections, loading, onSelectInspection, pend
                   <StatusBadge status={qc.status} />
                 </td>
                 <td
-                  className="w-16 px-4 py-4 text-center whitespace-nowrap relative"
+                  className="w-16 px-4 py-4 text-right whitespace-nowrap relative"
                   onClick={(e) => e.stopPropagation()}
                 >
                   <DropdownMenu>

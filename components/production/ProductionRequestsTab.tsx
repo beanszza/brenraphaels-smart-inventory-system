@@ -1,4 +1,6 @@
 "use client";
+import { FilterRow, StatusTabs } from "@/components/shared/StatusTabs";
+import { FilterSelect } from "@/components/shared/FilterSelect";
 import { ProductionSkeleton } from "./ProductionSkeleton";
 import { listProductionRequests as productionListProductionRequests } from "@/app/actions/production/requests";
 import { updateProductionRequest as productionUpdateProductionRequest } from "@/app/actions/production/request-detail";
@@ -9,7 +11,6 @@ import { ProductionActionModal } from "./ProductionActionModal";
 import React, { useState, useEffect, useCallback, useMemo } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -202,78 +203,43 @@ export default function ProductionRequestsTab({
         )}
       </div>
 
-      {/* Status Sub-tabs */}
-      <div className="overflow-x-auto">
-        <div className="flex items-center gap-1 min-w-max">
-          {statusTabs.map((tab) => {
-            const isSelected = activeTab === tab;
-            const count = statusCounts[tab] || 0;
+      {/* Status tabs with the search & filter row */}
+      <StatusTabs
+        label="Request status"
+        active={activeTab}
+        onSelect={(tab) => {
+          setActiveTab(tab as typeof activeTab);
+          setCurrentPage(1);
+        }}
+        tabs={statusTabs.map((tab) => ({ key: tab as string, label: tab, count: statusCounts[tab] || 0 }))}
+      >
+        <FilterRow>
+          <SearchInput
+            placeholder="Search request, product, or variant..."
+            value={searchQuery}
+            onChange={(e) => {
+              setSearchQuery(e.target.value);
+              setCurrentPage(1);
+            }}
+          />
+          <FilterSelect
+            label="Priority"
+            prefix="Priority:"
+            value={priorityFilter}
+            onChange={(val) => {
+              setPriorityFilter(val);
+              setCurrentPage(1);
+            }}
+            options={[
+              { value: "All", label: "All priorities" },
+              { value: "Low", label: "Low" },
+              { value: "Medium", label: "Medium" },
+              { value: "High", label: "High" },
+            ]}
+          />
+        </FilterRow>
+      </StatusTabs>
 
-            return (
-              <button
-                key={tab}
-                type="button"
-                onClick={() => {
-                  setActiveTab(tab);
-                  setCurrentPage(1);
-                }}
-                aria-pressed={isSelected}
-                className={`flex items-center gap-1.5 px-3.5 py-2 rounded-control type-label-tab transition-colors cursor-pointer whitespace-nowrap ${
-                  isSelected
-                    ? "bg-status-purple-bg text-primary"
-                    : "text-ink-muted hover:text-ink hover:bg-subtle"
-                }`}
-              >
-                <span>{tab}</span>
-                <span className="tabular-nums">{count}</span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Standalone Filters & Search Row */}
-      <div className="flex flex-wrap items-center gap-2">
-        <Select
-          value={priorityFilter}
-          onValueChange={(val) => {
-            setPriorityFilter(val);
-            setCurrentPage(1);
-          }}
-        >
-          <SelectTrigger className="h-[38px] w-full sm:w-auto sm:min-w-[210px] rounded-control border border-input bg-surface px-3 type-body text-ink shadow-none focus:ring-1 focus:ring-ring">
-            <span className="truncate">
-              <span className="text-ink-muted font-normal mr-1.5">Priority:</span>
-              <span className="font-medium text-ink">
-                <SelectValue placeholder="All Priorities" />
-              </span>
-            </span>
-          </SelectTrigger>
-          <SelectContent
-            position="popper"
-            side="bottom"
-            align="start"
-            sideOffset={4}
-            avoidCollisions={false}
-            className="min-w-[210px] max-h-72"
-          >
-            <SelectItem value="All">All Priorities</SelectItem>
-            <SelectItem value="Low">Low</SelectItem>
-            <SelectItem value="Medium">Medium</SelectItem>
-            <SelectItem value="High">High</SelectItem>
-          </SelectContent>
-        </Select>
-
-        <SearchInput
-          containerClassName="flex-none w-full sm:w-[300px] h-[38px]"
-          placeholder="Search request, product, or variant..."
-          value={searchQuery}
-          onChange={(e) => {
-            setSearchQuery(e.target.value);
-            setCurrentPage(1);
-          }}
-        />
-      </div>
 
       {/* Padded Table Card */}
       <div className="rounded-card border border-border bg-surface p-5">
@@ -292,11 +258,11 @@ export default function ProductionRequestsTab({
                   Product
                 </th>
                 <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">Variant</th>
-                <th className="pb-2.5 pt-1 pr-6 type-table-header text-ink-muted text-right whitespace-nowrap">Target Output</th>
+                <th className="pb-2.5 pt-1 pr-6 type-table-header text-ink-muted text-right whitespace-nowrap">Target output</th>
                 <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">Priority</th>
                 <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">Status</th>
-                <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">Required Date</th>
-                <th className="w-16 pb-2.5 pt-1 pl-4 type-table-header text-ink-muted text-center whitespace-nowrap">Actions</th>
+                <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">Required date</th>
+                <th className="w-16 pb-2.5 pt-1 pl-4 type-table-header text-ink-muted text-right whitespace-nowrap">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-divider">
@@ -384,7 +350,7 @@ export default function ProductionRequestsTab({
                       </td>
 
                       {/* Actions */}
-                      <td className="w-16 py-3 pl-4 text-center whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                      <td className="w-16 py-3 pl-4 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
                             <button

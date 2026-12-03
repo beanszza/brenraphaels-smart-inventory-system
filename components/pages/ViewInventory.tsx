@@ -1,5 +1,7 @@
 "use client";
 
+import { FilterRow, StatusTabs } from "@/components/shared/StatusTabs";
+import { FilterSelect } from "@/components/shared/FilterSelect";
 import React, { useState, useMemo, useEffect } from "react";
 import Link from "next/link";
 import { History } from "lucide-react";
@@ -13,13 +15,6 @@ import InventoryTable from "@/components/inventory/InventoryTable";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { SearchInput } from "@/components/shared/SearchInput";
 import { Button } from "@/components/ui/button";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { CreatePRModal } from "@/components/orders-procurement/pr/CreatePRForm";
 import { PurchaseRequisition } from "@/components/orders-procurement/types";
 import { useIsAdmin, useIsHeadCook } from "@/context/StaffContext";
@@ -151,11 +146,24 @@ export default function ViewInventory({
 
     const dynamicTabs = baseList.map((c) => ({
       id: c.categoryName,
-      label: c.categoryName === "Tools and Supplies" ? "TOOLS & SUPPLIES" : c.categoryName.toUpperCase(),
+      label: c.categoryName === "Tools and Supplies" ? "Tools & Supplies" : c.categoryName,
     }));
 
-    return [{ id: "All", label: "ALL" }, ...dynamicTabs];
+    return [{ id: "All", label: "All" }, ...dynamicTabs];
   }, [section, initialCategories, sectionInventories]);
+
+  // Distinct items per category tab, for the tab count chips
+  const tabCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const tab of categoryTabs) {
+      const ids = new Set<number>();
+      sectionInventories.forEach((item) => {
+        if (matchesCategory(item.categoryName, tab.id)) ids.add(item.itemId);
+      });
+      counts[tab.id] = ids.size;
+    }
+    return counts;
+  }, [categoryTabs, sectionInventories]);
 
   // Reset category filter if it becomes invalid
   useEffect(() => {
@@ -363,135 +371,65 @@ export default function ViewInventory({
         categoryCounts={categoryCounts}
       />
 
-      {/* Category Sub-tabs: Visible on Raw Materials and Tools */}
-      {categoryTabs.length > 0 && (
-        <div className="overflow-x-auto">
-          <div className="flex items-center gap-1 min-w-max">
-            {categoryTabs.map((tab) => {
-              const isActive = categoryFilter === tab.id;
-              const displayLabel = tab.id === "Tools and Supplies" ? "TOOLS & SUPPLIES" : tab.label;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => {
-                    setCategoryFilter(tab.id);
-                    setPage(1);
-                  }}
-                  aria-pressed={isActive}
-                  className={`flex items-center gap-1.5 px-3.5 py-2 rounded-control type-label-tab transition-colors cursor-pointer whitespace-nowrap ${
-                    isActive
-                      ? "bg-status-purple-bg text-primary font-semibold"
-                      : "text-ink-muted hover:text-ink hover:bg-subtle"
-                  }`}
-                >
-                  <span>{displayLabel}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      {/* Standalone Filters & Search Row */}
-      <div className="flex flex-wrap items-center gap-2">
-        {/* Product Filter Dropdown: Show strictly only on Finished Products */}
-        {section === "finished-products" && availableFinishedProducts.length > 0 && (
-          <Select
-            value={productFilter}
-            onValueChange={(val) => {
-              setProductFilter(val);
+      {/* Category tabs with the search & filter row */}
+      <StatusTabs
+        label="Inventory categories"
+        active={categoryFilter}
+        onSelect={(id) => {
+          setCategoryFilter(id);
+          setPage(1);
+        }}
+        tabs={categoryTabs.map((tab) => ({ key: tab.id, label: tab.label, count: tabCounts[tab.id] ?? 0 }))}
+      >
+        <FilterRow>
+          <SearchInput
+            aria-label="Search inventory"
+            placeholder="Search item name or code..."
+            value={searchQuery}
+            onChange={(e) => {
+              setSearchQuery(e.target.value);
               setPage(1);
             }}
-          >
-            <SelectTrigger className="h-[38px] w-full sm:w-auto sm:min-w-[220px] rounded-control border border-input bg-surface px-3 type-body text-ink shadow-none focus:ring-1 focus:ring-ring">
-              <span className="truncate">
-                <span className="text-ink-muted font-normal mr-1.5">Product:</span>
-                <span className="font-medium text-ink">
-                  <SelectValue placeholder="All Products" />
-                </span>
-              </span>
-            </SelectTrigger>
-            <SelectContent
-              position="popper"
-              side="bottom"
-              align="start"
-              sideOffset={4}
-              avoidCollisions={false}
-              className="min-w-[220px] max-h-72"
+          />
+          {section === "finished-products" && availableFinishedProducts.length > 0 && (
+            <FilterSelect
+              label="Product"
+              prefix="Product:"
+              value={productFilter}
+              onChange={(val) => {
+                setProductFilter(val);
+                setPage(1);
+              }}
+              options={[{ value: "All", label: "All products" }, ...availableFinishedProducts.map((p) => ({ value: p, label: p }))]}
+            />
+          )}
+          {categoryTabs.length > 0 && (
+            <FilterSelect
+              label="Category"
+              prefix="Category:"
+              value={categoryFilter}
+              onChange={(val) => {
+                setCategoryFilter(val);
+                setPage(1);
+              }}
+              options={categoryTabs.map((tab) => ({ value: tab.id, label: tab.id === "All" ? "All categories" : tab.label }))}
+            />
+          )}
+          {isAdmin && (
+            <Button
+              asChild
+              variant="outline"
+              size="sm"
+              className="ml-auto h-9 rounded-control border border-border bg-surface px-3.5 type-label-button-sm text-ink hover:bg-subtle shadow-none cursor-pointer"
             >
-              <SelectItem value="All">All Products</SelectItem>
-              {availableFinishedProducts.map((p) => (
-                <SelectItem key={p} value={p}>
-                  {p}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        )}
-
-        {/* Dynamic Category Selector: Shown on Raw Materials and Tools */}
-        {categoryTabs.length > 0 && (
-          <Select
-            value={categoryFilter}
-            onValueChange={(val) => {
-              setCategoryFilter(val);
-              setPage(1);
-            }}
-          >
-            <SelectTrigger className="h-[38px] w-full sm:w-auto sm:min-w-[230px] rounded-control border border-input bg-surface px-3 type-body text-ink shadow-none focus:ring-1 focus:ring-ring">
-              <span className="truncate">
-                <span className="text-ink-muted font-normal mr-1.5">Category:</span>
-                <span className="font-medium text-ink">
-                  <SelectValue placeholder="Select Category" />
-                </span>
-              </span>
-            </SelectTrigger>
-            <SelectContent
-              position="popper"
-              side="bottom"
-              align="start"
-              sideOffset={4}
-              avoidCollisions={false}
-              className="min-w-[230px] max-h-72"
-            >
-              <SelectItem value="All">All Categories</SelectItem>
-              {categoryTabs
-                .filter((tab) => tab.id !== "All")
-                .map((tab) => (
-                  <SelectItem key={tab.id} value={tab.id}>
-                    {tab.id === "Tools and Supplies" ? "Tools & Supplies" : tab.id}
-                  </SelectItem>
-                ))}
-            </SelectContent>
-          </Select>
-        )}
-
-        <SearchInput
-          containerClassName="flex-none w-full sm:w-[300px] h-[38px]"
-          aria-label="Search inventory"
-          placeholder="Search item name or code..."
-          value={searchQuery}
-          onChange={(e) => {
-            setSearchQuery(e.target.value);
-            setPage(1);
-          }}
-        />
-
-        {isAdmin && (
-          <Button
-            asChild
-            variant="outline"
-            size="sm"
-            className="sm:ml-auto h-9 rounded-control border border-border bg-surface px-3.5 py-2 type-label-button text-ink hover:bg-subtle shadow-none cursor-pointer"
-          >
-            <Link href="/inventory/logs">
-              <History className="w-4 h-4 mr-1.5" />
-              Transaction History
-            </Link>
-          </Button>
-        )}
-      </div>
+              <Link href="/inventory/logs">
+                <History className="w-4 h-4 mr-1.5" />
+                Transaction History
+              </Link>
+            </Button>
+          )}
+        </FilterRow>
+      </StatusTabs>
 
       {/* Padded Table Card */}
       <div className="rounded-card border border-border bg-surface p-5">

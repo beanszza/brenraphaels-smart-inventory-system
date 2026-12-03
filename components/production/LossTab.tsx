@@ -1,4 +1,5 @@
 "use client";
+import { FilterCard, FilterRow } from "@/components/shared/StatusTabs";
 import { ProductionSkeleton } from "./ProductionSkeleton";
 import { listBatches as productionListBatches } from "@/app/actions/production/batches";
 import { actionResponse } from "@/lib/resources/action-response";
@@ -171,18 +172,21 @@ export default function LossTab({ initialRows }: { initialRows: Parameters<typeo
         </div>
       </div>
 
-      {/* Standalone Search Row */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <SearchInput
-          containerClassName="flex-none w-full sm:w-[300px] h-[38px]"
-          placeholder="Search loss ID, batch, or product..."
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-        />
-        <span className="type-caption text-ink-muted font-medium hidden sm:inline">
-          Showing {filteredReports.length} records
-        </span>
-      </div>
+      {/* Search row */}
+      <FilterCard>
+        <FilterRow>
+          <SearchInput
+            placeholder="Search loss ID, batch, or product..."
+            value={searchQuery}
+            onChange={(e) => {
+              setSearchQuery(e.target.value);
+            }}
+          />
+          <span className="ml-auto type-caption text-ink-muted hidden sm:inline">
+            Showing {filteredReports.length} records
+          </span>
+        </FilterRow>
+      </FilterCard>
 
       {/* Padded Table Card */}
       <div className="rounded-card border border-border bg-surface p-5">
@@ -200,13 +204,13 @@ export default function LossTab({ initialRows }: { initialRows: Parameters<typeo
               <thead>
                 <tr className="border-b border-divider">
                   <th className="sticky left-0 z-20 bg-surface pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap min-w-[130px]">Loss ID</th>
-                  <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">Batch Number</th>
-                  <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">Product Name</th>
+                  <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">Batch number</th>
+                  <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">Product name</th>
                   <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">Variant</th>
-                  <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">Failure Stage</th>
-                  <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">Date Logged</th>
-                  <th className="pb-2.5 pt-1 pr-6 type-table-header text-ink-muted text-right whitespace-nowrap">Estimated Loss</th>
-                  <th className="w-16 pb-2.5 pt-1 pl-4 type-table-header text-ink-muted text-center whitespace-nowrap">Actions</th>
+                  <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">Failure stage</th>
+                  <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">Date logged</th>
+                  <th className="pb-2.5 pt-1 pr-6 type-table-header text-ink-muted text-right whitespace-nowrap">Estimated loss</th>
+                  <th className="w-16 pb-2.5 pt-1 pl-4 type-table-header text-ink-muted text-right whitespace-nowrap">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-divider">
@@ -239,7 +243,7 @@ export default function LossTab({ initialRows }: { initialRows: Parameters<typeo
                     <td className="py-3 pr-6 type-body font-medium text-destructive text-right whitespace-nowrap tabular-nums">
                       ₱{report.totalEstimatedLoss.toLocaleString()}
                     </td>
-                    <td className="w-16 py-3 pl-4 text-center whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                    <td className="w-16 py-3 pl-4 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
                           <button
@@ -354,15 +358,15 @@ export default function LossTab({ initialRows }: { initialRows: Parameters<typeo
                 <h4 className="type-table-header uppercase tracking-wider text-text-primary mb-2">
                   Issued Ingredients &amp; Supplies Forfeited ({selectedReport.items.length})
                 </h4>
-                <div className="border border-divider rounded-control overflow-hidden bg-surface shadow-card">
+                <div className="rounded-card border border-border overflow-hidden bg-surface">
                   <table className="w-full text-left border-collapse type-body">
-                    <thead className="border-b border-divider bg-surface-secondary">
-                      <tr className="table-head-row text-left type-table-header uppercase text-text-muted whitespace-nowrap">
-                        <th className="table-th px-4 py-3">Item Name</th>
-                        <th className="table-th px-4 py-3">Lot Number</th>
+                    <thead className="border-b border-divider bg-surface">
+                      <tr className="table-head-row text-left type-table-header text-text-muted whitespace-nowrap">
+                        <th className="table-th px-4 py-3">Item name</th>
+                        <th className="table-th px-4 py-3">Lot number</th>
                         <th className="table-th px-4 py-3">Quantity</th>
-                        <th className="table-th px-4 py-3">Unit Cost</th>
-                        <th className="table-th px-4 py-3 text-right">Total Cost</th>
+                        <th className="table-th px-4 py-3">Unit cost</th>
+                        <th className="table-th px-4 py-3 text-right">Total cost</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-divider">

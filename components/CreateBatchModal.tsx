@@ -489,12 +489,12 @@ export default function CreateBatchModal({ open, onClose, onCreated }: Props) {
               </div>
               <div className="overflow-x-auto rounded-xl border border-border">
                 <table className="w-full text-sm">
-                  <thead className="bg-muted">
-                    <tr className="text-left text-xs uppercase text-muted-foreground">
-                      <th className="px-4 py-2">Ingredient Item</th>
-                      <th className="px-4 py-2">Item Quantity</th>
+                  <thead className="bg-surface">
+                    <tr className="text-left text-xs text-muted-foreground">
+                      <th className="px-4 py-2">Ingredient item</th>
+                      <th className="px-4 py-2">Item quantity</th>
                       <th className="px-4 py-2">Current Stock &amp; Unit</th>
-                      <th className="px-4 py-2">Stock Status</th>
+                      <th className="px-4 py-2">Stock status</th>
                     </tr>
                   </thead>
                   <tbody>

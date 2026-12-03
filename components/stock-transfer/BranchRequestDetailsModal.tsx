@@ -190,7 +190,7 @@ export function BranchRequestDetailsModal({
           </span>
           <div className="overflow-x-auto rounded-control border border-border bg-surface">
             <table className="w-full border-collapse text-left">
-              <thead className="border-b border-divider bg-page">
+              <thead className="border-b border-divider bg-surface">
                 <tr>
                   <th className="px-3.5 py-2.5 type-table-header text-ink-muted whitespace-nowrap">
                     Product
@@ -202,7 +202,7 @@ export function BranchRequestDetailsModal({
                     Branch
                   </th>
                   <th className="px-3.5 py-2.5 text-right type-table-header text-ink-muted whitespace-nowrap">
-                    IMS
+                    Ims
                   </th>
                   <th className="px-3.5 py-2.5 text-right type-table-header text-ink-muted whitespace-nowrap">
                     Requested
@@ -263,13 +263,13 @@ export function BranchRequestDetailsModal({
             </span>
             <div className="overflow-x-auto rounded-control border border-border bg-surface">
               <table className="w-full border-collapse text-left">
-                <thead className="border-b border-divider bg-page">
+                <thead className="border-b border-divider bg-surface">
                   <tr>
                     <th className="px-3.5 py-2.5 type-table-header text-ink-muted whitespace-nowrap">
-                      Transfer Request No.
+                      Transfer request No.
                     </th>
                     <th className="px-3.5 py-2.5 text-right type-table-header text-ink-muted whitespace-nowrap">
-                      Allocated Qty
+                      Allocated qty
                     </th>
                     <th className="px-3.5 py-2.5 text-right type-table-header text-ink-muted whitespace-nowrap">
                       Status

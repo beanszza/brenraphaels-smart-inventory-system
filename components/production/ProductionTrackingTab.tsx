@@ -1,4 +1,5 @@
 "use client";
+import { FilterRow, StatusTabs } from "@/components/shared/StatusTabs";
 import { ProductionSkeleton } from "./ProductionSkeleton";
 import { listBatches as productionListBatches } from "@/app/actions/production/batches";
 import { actionResponse } from "@/lib/resources/action-response";
@@ -174,43 +175,21 @@ export default function ProductionTrackingTab({
         }
       />
 
-      {/* Filter Pills + Search Controls Row */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-1" role="tablist" aria-label="Filter active batches">
-          {filterOptions.map((opt) => {
-            const isActive = statusFilter === opt.key;
-            return (
-              <button
-                key={opt.key}
-                type="button"
-                role="tab"
-                aria-selected={isActive}
-                onClick={() => setStatusFilter(opt.key)}
-                className={`px-3 h-8 rounded-control type-label-button-sm transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
-                  isActive
-                    ? "bg-status-purple-bg text-primary"
-                    : "text-ink-muted hover:text-ink hover:bg-subtle"
-                }`}
-              >
-                <span>{opt.label}</span>
-                <span className={`tabular-nums ${isActive ? "text-primary" : "text-ink-disabled"}`}>
-                  {opt.count}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-
-        <div className="w-full sm:w-[280px]">
+      {/* Status tabs with the search row */}
+      <StatusTabs
+        label="Filter active batches"
+        active={statusFilter}
+        onSelect={(key) => setStatusFilter(key as typeof statusFilter)}
+        tabs={filterOptions.map((opt) => ({ key: opt.key as string, label: opt.label, count: opt.count }))}
+      >
+        <FilterRow>
           <SearchInput
-            containerClassName="h-9"
             placeholder="Search batch, request, or product..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="type-body-secondary"
           />
-        </div>
-      </div>
+        </FilterRow>
+      </StatusTabs>
 
       {/* Flat White Active Batches Table Card */}
       <div className="rounded-card border border-border bg-surface overflow-hidden">
@@ -220,7 +199,7 @@ export default function ProductionTrackingTab({
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="border-b border-border bg-page">
+                <tr className="border-b border-border bg-surface">
                   <th className="py-2.5 px-4 type-table-header text-ink-muted whitespace-nowrap">Batch ID</th>
                   <th className="py-2.5 px-4 type-table-header text-ink-muted whitespace-nowrap">Product</th>
                   <th className="py-2.5 px-4 type-table-header text-ink-muted whitespace-nowrap">Request</th>
