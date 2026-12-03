@@ -651,7 +651,7 @@ export async function postReceipt(idInput: string | number) {
       return refuse(`Only GRNs in Draft status can be posted for QA. Current status: ${grn.Status}.`);
     }
 
-    const updatedGrn = await (async () => {
+    const { updatedGrn, inspection } = await (async () => {
       // 1. Advance GRN status to QaPending
       const result = await tx.goodsReceipts.update({
         where: { GrnId: id },
@@ -663,11 +663,12 @@ export async function postReceipt(idInput: string | number) {
         where: { ReferenceType: "GRN", ReferenceId: grn.GrnId },
       });
 
+      let createdOrUpdatedInspection;
       if (existingInspection) {
         await tx.qualityInspectionItems.deleteMany({
           where: { InspectionId: existingInspection.InspectionId },
         });
-        await tx.qualityInspections.update({
+        createdOrUpdatedInspection = await tx.qualityInspections.update({
           where: { InspectionId: existingInspection.InspectionId },
           data: {
             Status: "Pending",
@@ -683,7 +684,8 @@ export async function postReceipt(idInput: string | number) {
                 ConcessionQuantity: 0,
               }))
             }
-          }
+          },
+          include: { QualityInspectionItems: true },
         });
       } else {
         let inspectionNumber = grn.GrnNumber;
@@ -694,7 +696,7 @@ export async function postReceipt(idInput: string | number) {
           inspectionNumber = `${grn.GrnNumber}-${grn.GrnId}`;
         }
 
-        await tx.qualityInspections.create({
+        createdOrUpdatedInspection = await tx.qualityInspections.create({
           data: {
             InspectionNumber: inspectionNumber,
             InspectionType: "Receiving",
@@ -714,14 +716,31 @@ export async function postReceipt(idInput: string | number) {
                 ConcessionQuantity: 0,
               }))
             }
-          }
+          },
+          include: { QualityInspectionItems: true },
         });
       }
 
-      return result;
+      const mappedInspection = {
+        inspectionId: createdOrUpdatedInspection.InspectionId,
+        inspectionNumber: createdOrUpdatedInspection.ReferenceNumber || createdOrUpdatedInspection.InspectionNumber,
+        referenceId: createdOrUpdatedInspection.ReferenceId,
+        status: createdOrUpdatedInspection.Status,
+        items: (createdOrUpdatedInspection.QualityInspectionItems || []).map((qi) => ({
+          inspectionItemId: qi.InspectionItemId,
+          itemId: qi.ItemId,
+          lotId: qi.LotId,
+          deliveredQuantity: Number(qi.DeliveredQuantity),
+          acceptedQuantity: Number(qi.AcceptedQuantity),
+          rejectedQuantity: Number(qi.RejectedQuantity),
+          concessionQuantity: Number(qi.ConcessionQuantity),
+        })),
+      };
+
+      return { updatedGrn: result, inspection: mappedInspection };
     })();
 
-    return { result: resourceResult({ success: true, message: "GRN posted for QA inspection.", data: updatedGrn }), audit: { module: MODULE, action: "record.updated", target: { type: "goods-receipt", id: updatedGrn.GrnId, name: updatedGrn.GrnNumber }, description: `${staff.name} posted goods receipt for QA ${updatedGrn.GrnNumber}` } };
+    return { result: resourceResult({ success: true, message: "GRN posted for QA inspection.", data: { ...updatedGrn, inspection } }), audit: { module: MODULE, action: "record.updated", target: { type: "goods-receipt", id: updatedGrn.GrnId, name: updatedGrn.GrnNumber }, description: `${staff.name} posted goods receipt for QA ${updatedGrn.GrnNumber}` } };
 
   }, { module: "Goods Receiving", action: "record.updated", target: { type: "operation", id: String(idInput), name: "postReceipt" }, description: "Validation refused for postReceipt", version: auditVersion([idInput]) });
 }

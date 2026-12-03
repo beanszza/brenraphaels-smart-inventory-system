@@ -46,13 +46,30 @@ export default function GrnTab({ initialReceipts, initialDeliveries }: GrnTabPro
   const [loading, startRefresh] = useTrackedTransition();
   const [search, setSearch] = useState("");
   const [supplierFilter, setSupplierFilter] = useState("All");
+  const [sortOrder, setSortOrder] = useState<"newest" | "oldest">("newest");
   const [page, setPage] = useState(1);
   const pageSize = 10;
 
+  // Optimistic GRN overrides so a newly signed-off GRN appears immediately before router.refresh() completes
+  const [recentReceipts, setRecentReceipts] = useState<Record<number, GRN>>({});
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setRecentReceipts({});
+  }, [initialReceipts]);
+
+  const mergedReceipts = useMemo(() => {
+    const overrides = Object.values(recentReceipts);
+    if (overrides.length === 0) return initialReceipts;
+    const byId = new Map<number, GRN>();
+    for (const r of initialReceipts) byId.set(r.grnId, r);
+    for (const ov of overrides) byId.set(ov.grnId, ov);
+    return Array.from(byId.values());
+  }, [initialReceipts, recentReceipts]);
+
   // Data states
   const postedGrns = useMemo(
-    () => initialReceipts.filter((g) => g.status !== "Draft" && g.status !== "Cancelled"),
-    [initialReceipts]
+    () => mergedReceipts.filter((g) => g.status !== "Draft" && g.status !== "Cancelled"),
+    [mergedReceipts]
   );
   const pendingDeliveries = useMemo(() => {
     const postedDeliveryIds = new Set(postedGrns.map((g) => g.deliveryId));
@@ -100,7 +117,7 @@ export default function GrnTab({ initialReceipts, initialDeliveries }: GrnTabPro
     return Array.from(set).sort();
   }, [pendingDeliveries, postedGrns]);
 
-  // Filter pending deliveries
+  // Filter & sort pending deliveries
   const filteredDeliveries = useMemo(() => {
     let filtered = pendingDeliveries;
 
@@ -121,10 +138,15 @@ export default function GrnTab({ initialReceipts, initialDeliveries }: GrnTabPro
       });
     }
 
-    return filtered;
-  }, [pendingDeliveries, search, supplierFilter]);
+    return [...filtered].sort((a, b) => {
+      const aTime = new Date(a.actualArrival || a.estimatedArrival || 0).getTime();
+      const bTime = new Date(b.actualArrival || b.estimatedArrival || 0).getTime();
+      const cmp = aTime !== bTime ? aTime - bTime : (a.deliveryId ?? 0) - (b.deliveryId ?? 0);
+      return sortOrder === "newest" ? -cmp : cmp;
+    });
+  }, [pendingDeliveries, search, supplierFilter, sortOrder]);
 
-  // Filter posted GRNs
+  // Filter & sort posted GRNs
   const filteredGrns = useMemo(() => {
     let filtered = postedGrns;
 
@@ -145,8 +167,13 @@ export default function GrnTab({ initialReceipts, initialDeliveries }: GrnTabPro
       });
     }
 
-    return filtered;
-  }, [postedGrns, search, supplierFilter]);
+    return [...filtered].sort((a, b) => {
+      const aTime = new Date(a.receivedDate || a.createdAt || 0).getTime();
+      const bTime = new Date(b.receivedDate || b.createdAt || 0).getTime();
+      const cmp = aTime !== bTime ? aTime - bTime : (a.grnId ?? 0) - (b.grnId ?? 0);
+      return sortOrder === "newest" ? -cmp : cmp;
+    });
+  }, [postedGrns, search, supplierFilter, sortOrder]);
 
   // Pagination for active list
   const currentList = activeSubTab === "pending" ? filteredDeliveries : filteredGrns;
@@ -188,12 +215,15 @@ export default function GrnTab({ initialReceipts, initialDeliveries }: GrnTabPro
         embedded
         initialDeliveryId={targetDeliveryId}
         initialDeliveries={pendingDeliveries}
-        initialReceipts={initialReceipts}
+        initialReceipts={mergedReceipts}
         onClose={() => {
           setCreatePageOpen(false);
           setTargetDeliveryId(undefined);
         }}
         onSuccess={(grn) => {
+          if (grn?.grnId) {
+            setRecentReceipts((prev) => ({ ...prev, [grn.grnId]: grn }));
+          }
           fetchData();
           setCreatePageOpen(false);
           setTargetDeliveryId(undefined);
@@ -208,7 +238,7 @@ export default function GrnTab({ initialReceipts, initialDeliveries }: GrnTabPro
   // Full-page GRN Details view (matching CreateGrnForm & Figma 142:433)
   if (detailsPageOpen && selectedGrn) {
     const latestGrn =
-      initialReceipts.find((r) => r.grnId === selectedGrn.grnId) || selectedGrn;
+      mergedReceipts.find((r) => r.grnId === selectedGrn.grnId) || selectedGrn;
     return (
       <GrnDetailsView
         embedded
@@ -305,6 +335,19 @@ export default function GrnTab({ initialReceipts, initialDeliveries }: GrnTabPro
               setPage(1);
             }}
             options={[{ value: "All", label: "All suppliers" }, ...uniqueSuppliers.map((supp) => ({ value: supp, label: supp }))]}
+          />
+          <FilterSelect
+            label="Sort"
+            prefix="Sort:"
+            value={sortOrder}
+            onChange={(val) => {
+              setSortOrder(val as "newest" | "oldest");
+              setPage(1);
+            }}
+            options={[
+              { value: "newest", label: "Newest to oldest" },
+              { value: "oldest", label: "Oldest to newest" },
+            ]}
           />
         </FilterRow>
       </StatusTabs>

@@ -3,7 +3,7 @@
 import { receiving } from "@/lib/receiving/client";
 
 import React, { useState } from "react";
-import { AlertTriangle, ChevronLeft, Download } from "lucide-react";
+import { AlertTriangle, Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import ModalWrapper from "@/components/resources-suppliers/ModalWrapper";
 import { ModalNativeCloseButton } from "@/components/shared/ModalCloseContext";
@@ -169,75 +169,64 @@ function GrnDetailsBody({
   return (
     <>
       <div className={containerClasses}>
-        {/* Top Back Breadcrumb, Page Title, Status Badge & Top-Right Actions (Page Mode) */}
+        {/* Page Title, Status Badge & Top-Right Actions (Page Mode) */}
         {variant === "page" && (
-          <div className="space-y-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="inline-flex items-center gap-1 type-breadcrumb text-ink-muted hover:text-ink transition-colors cursor-pointer"
-            >
-              <ChevronLeft className="w-4 h-4" />
-              <span>Goods receipt notes</span>
-            </button>
-
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div className="space-y-1">
-                <div className="flex flex-wrap items-center gap-3">
-                  <h1 className="type-page-title text-ink tabular-nums">{grn.grnNumber}</h1>
-                  <StatusBadge status={grn.status} />
-                </div>
-                <p className="type-body text-ink-muted">
-                  Goods receipt note details
-                  {grn.deliveryNumber ? ` · ${grn.deliveryNumber}` : ""}
-                  {grn.supplierName ? ` · ${grn.supplierName}` : ""}
-                </p>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-3">
+                <h1 className="type-page-title text-ink tabular-nums">{grn.grnNumber}</h1>
+                <StatusBadge status={grn.status} />
               </div>
+              <p className="type-body text-ink-muted">
+                Goods receipt note details
+                {grn.deliveryNumber ? ` · ${grn.deliveryNumber}` : ""}
+                {grn.supplierName ? ` · ${grn.supplierName}` : ""}
+              </p>
+            </div>
 
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
-                {isDraft && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => setCancelModalOpen(true)}
-                    disabled={loading}
-                    className="rounded-control border border-border bg-surface px-4 h-9 type-label-button text-destructive hover:bg-notice-danger-bg shadow-none cursor-pointer"
-                  >
-                    Cancel Draft
-                  </Button>
-                )}
-
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {isDraft && (
                 <Button
                   type="button"
                   variant="outline"
-                  onClick={handleExport}
+                  onClick={() => setCancelModalOpen(true)}
                   disabled={loading}
-                  className="rounded-control border border-border bg-surface px-4 h-9 type-label-button-sm text-ink hover:bg-subtle shadow-none cursor-pointer inline-flex items-center gap-1.5"
+                  className="rounded-control border border-border bg-surface px-4 h-9 type-label-button text-destructive hover:bg-notice-danger-bg shadow-none cursor-pointer"
                 >
-                  <Download className="w-4 h-4 text-primary" />
-                  <span>Export Goods Receipt Note</span>
+                  Cancel Draft
                 </Button>
+              )}
 
-                {isDraft ? (
-                  <Button
-                    type="button"
-                    onClick={() => setPostModalOpen(true)}
-                    disabled={loading}
-                    className="rounded-control bg-primary text-on-brand px-4 h-9 type-label-button hover:bg-primary-hover shadow-none cursor-pointer"
-                  >
-                    {loading ? "Posting…" : "Post Goods Receipt Note"}
-                  </Button>
-                ) : (
-                  <Button
-                    type="button"
-                    onClick={onClose}
-                    disabled={loading}
-                    className="rounded-control bg-primary text-on-brand px-5 h-9 type-label-button hover:bg-primary-hover shadow-none cursor-pointer"
-                  >
-                    Close
-                  </Button>
-                )}
-              </div>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={handleExport}
+                disabled={loading}
+                className="rounded-control border border-border bg-surface px-4 h-9 type-label-button-sm text-ink hover:bg-subtle shadow-none cursor-pointer inline-flex items-center gap-1.5"
+              >
+                <Download className="w-4 h-4 text-primary" />
+                <span>Export Goods Receipt Note</span>
+              </Button>
+
+              {isDraft ? (
+                <Button
+                  type="button"
+                  onClick={() => setPostModalOpen(true)}
+                  disabled={loading}
+                  className="rounded-control bg-primary text-on-brand px-4 h-9 type-label-button hover:bg-primary-hover shadow-none cursor-pointer"
+                >
+                  {loading ? "Posting…" : "Post Goods Receipt Note"}
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  onClick={onClose}
+                  disabled={loading}
+                  className="rounded-control bg-primary text-on-brand px-5 h-9 type-label-button hover:bg-primary-hover shadow-none cursor-pointer"
+                >
+                  Close
+                </Button>
+              )}
             </div>
           </div>
         )}
@@ -365,17 +354,6 @@ function GrnDetailsBody({
                   </div>
                 </div>
 
-                {grn.poNumber && (
-                  <div>
-                    <label className="mb-1.5 block type-label-field text-ink-strong whitespace-nowrap">
-                      Purchase Order Ref.
-                    </label>
-                    <div className="flex items-center h-10 px-3.5 rounded-control border border-input bg-page type-body-secondary text-ink-secondary tabular-nums">
-                      {grn.poNumber}
-                    </div>
-                  </div>
-                )}
-
                 {grn.postedBy &&
                   grn.postedBy !== "System" &&
                   grn.postedBy !== "Not Posted" && (
@@ -388,17 +366,6 @@ function GrnDetailsBody({
                       </div>
                     </div>
                   )}
-
-                {grn.carrier && grn.carrier !== "N/A" && (
-                  <div>
-                    <label className="mb-1.5 block type-label-field text-ink-strong whitespace-nowrap">
-                      Carrier / Vehicle
-                    </label>
-                    <div className="flex items-center h-10 px-3.5 rounded-control border border-input bg-page type-body-secondary text-ink-secondary truncate">
-                      {grn.carrier}
-                    </div>
-                  </div>
-                )}
 
                 {grn.supplierDrNumber && grn.supplierDrNumber !== "N/A" && (
                   <div>

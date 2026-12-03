@@ -16,7 +16,6 @@ import { toast } from "sonner";
 import {
   ChevronDown,
   ChevronUp,
-  ChevronLeft,
   Plus,
   Trash2,
   AlertTriangle,
@@ -363,14 +362,72 @@ function CreateGrnBody({
 
   const loadSource = async (delivery: ArrivedDelivery) => {
     setSelected(delivery);
-    setLoading(true);
     setError(null);
     setFieldErrors({});
+    setActiveGrn(null);
+    setQaInspection(null);
+
+    const buildRowsFromLines = (
+      lines: any[],
+      poItems: any[],
+      categoryMap: Record<number, { categoryName: string; hasExpiry: boolean }>
+    ) => {
+      const initialQaMap: Record<string, BatchQaState> = {};
+      const initialExpandMap: Record<string, boolean> = {};
+      const now = Date.now();
+
+      const rows: ItemRow[] = lines.map((line: any, idx: number) => {
+        const po = poItems.find((p: any) => p.poItemId === line.poItemId) || line;
+        const declared = Number(line.declaredQuantity);
+        const catInfo = categoryMap[line.itemId];
+        const resolvedCategory =
+          line.categoryName || catInfo?.categoryName || po.categoryName || "Raw Materials";
+        const resolvedHasExpiry =
+          typeof line.categoryHasExpiry === "boolean"
+            ? line.categoryHasExpiry
+            : catInfo?.hasExpiry ?? po.categoryHasExpiry ?? true;
+
+        const batchId = `batch-${delivery.deliveryId}-${line.deliveryItemId}-${idx}-${now}`;
+        initialQaMap[batchId] = createDefaultBatchQa(0);
+        initialExpandMap[batchId] = true;
+
+        return {
+          poItemId: line.poItemId,
+          deliveryItemId: line.deliveryItemId,
+          itemId: line.itemId,
+          itemName: line.itemName || `Item #${line.itemId}`,
+          categoryName: resolvedCategory,
+          hasExpiry: resolvedHasExpiry,
+          ordered: Number(po.quantity ?? line.poOrderedQuantity ?? 0),
+          previous: Number(po.receivedQuantity ?? line.poTotalReceivedQuantity ?? 0),
+          declared,
+          uom: line.purchaseUomName || line.uomName || "Unit",
+          batches: [
+            {
+              id: batchId,
+              expiryDate: "",
+              deliveredQuantity: "",
+            },
+          ],
+        };
+      });
+
+      setItems(rows);
+      setQaByBatchId(initialQaMap);
+      setExpandedQaBatches(initialExpandMap);
+    };
+
+    // Fast path: delivery.items already carries item metadata, category, hasExpiry, and PO quantities
+    if (Array.isArray(delivery.items) && delivery.items.length > 0) {
+      buildRowsFromLines(delivery.items, [], categoryCacheRef.current || {});
+      setLoading(false);
+      return;
+    }
+
+    setLoading(true);
     setItems([]);
     setQaByBatchId({});
     setExpandedQaBatches({});
-    setActiveGrn(null);
-    setQaInspection(null);
     try {
       const [deliveryResult, poResult, categoryMap] = await Promise.all([
         actionResponse(getDeliveryForReceiving(delivery.deliveryId)),
@@ -379,48 +436,7 @@ function CreateGrnBody({
       ]);
 
       const poItems = poResult.data?.data?.items || [];
-      const initialQaMap: Record<string, BatchQaState> = {};
-      const initialExpandMap: Record<string, boolean> = {};
-
-      const rows: ItemRow[] = (deliveryResult.data?.data?.items || []).map(
-        (line: any, idx: number) => {
-          const po = poItems.find((p: any) => p.poItemId === line.poItemId) || line;
-          const declared = Number(line.declaredQuantity);
-          const catInfo = categoryMap[line.itemId];
-          const resolvedCategory =
-            catInfo?.categoryName || po.categoryName || line.categoryName || "Raw Materials";
-          const resolvedHasExpiry =
-            catInfo?.hasExpiry ?? po.categoryHasExpiry ?? line.categoryHasExpiry ?? true;
-
-          const batchId = `batch-${delivery.deliveryId}-${line.deliveryItemId}-${idx}-${Date.now()}`;
-          initialQaMap[batchId] = createDefaultBatchQa(0);
-          initialExpandMap[batchId] = true;
-
-          return {
-            poItemId: line.poItemId,
-            deliveryItemId: line.deliveryItemId,
-            itemId: line.itemId,
-            itemName: line.itemName || `Item #${line.itemId}`,
-            categoryName: resolvedCategory,
-            hasExpiry: resolvedHasExpiry,
-            ordered: Number(po.quantity ?? line.poOrderedQuantity ?? 0),
-            previous: Number(po.receivedQuantity ?? line.poTotalReceivedQuantity ?? 0),
-            declared,
-            uom: line.purchaseUomName || line.uomName || "Unit",
-            batches: [
-              {
-                id: batchId,
-                expiryDate: "",
-                deliveredQuantity: "",
-              },
-            ],
-          };
-        }
-      );
-
-      setItems(rows);
-      setQaByBatchId(initialQaMap);
-      setExpandedQaBatches(initialExpandMap);
+      buildRowsFromLines(deliveryResult.data?.data?.items || [], poItems, categoryMap);
     } catch {
       setError("Unable to load delivery source lines.");
     } finally {
@@ -961,11 +977,16 @@ function CreateGrnBody({
     setError(null);
     try {
       let resolvedGrn: GRN | null = activeGrn;
+      let inspection: QAInspection | null = qaInspection;
 
-      const existingGrnRes = await receiving.listReceipts(`deliveryId=${selected.deliveryId}`);
-      const existingGrns: GRN[] = Array.isArray(existingGrnRes.data?.data)
-        ? existingGrnRes.data.data
-        : [];
+      // Reuse already-loaded initialReceipts when available (avoids redundant listReceipts round-trip)
+      let existingGrns: GRN[];
+      if (initialReceipts !== undefined && !activeGrn) {
+        existingGrns = initialReceipts.filter((g) => g.deliveryId === selected.deliveryId);
+      } else {
+        const existingGrnRes = await receiving.listReceipts(`deliveryId=${selected.deliveryId}`);
+        existingGrns = Array.isArray(existingGrnRes.data?.data) ? existingGrnRes.data.data : [];
+      }
 
       const completedGrn = existingGrns.find(
         (g) =>
@@ -1042,14 +1063,19 @@ function CreateGrnBody({
           status: rawData?.status ?? rawData?.Status ?? "QaPending",
         };
         setActiveGrn(resolvedGrn);
+
+        // Use inspection returned directly by postReceipt (eliminates redundant listInspections round-trip)
+        if (rawData?.inspection?.inspectionId && Array.isArray(rawData.inspection.items)) {
+          inspection = rawData.inspection as QAInspection;
+          setQaInspection(inspection);
+        }
       }
 
       const targetGrnId = resolvedGrn?.grnId ?? (resolvedGrn as any)?.GrnId;
       const targetGrnNumber = resolvedGrn?.grnNumber ?? (resolvedGrn as any)?.GrnNumber;
       if (targetGrnNumber) setPreviewGrnNo(targetGrnNumber);
 
-      // Locate the QA inspection linked to this GRN
-      let inspection: QAInspection | null = qaInspection;
+      // Locate the QA inspection linked to this GRN only if not already returned by postReceipt
       if (!inspection?.inspectionId || !inspection.items?.length) {
         const qaRes = await receiving.listInspections(`grnId=${targetGrnId}`);
         const inspectionList: QAInspection[] = Array.isArray(qaRes.data?.data)
@@ -1136,8 +1162,50 @@ function CreateGrnBody({
         throw new Error(res.data?.message || "Failed to complete Quality Assurance inspection.");
       }
 
-      const grnRes = await receiving.getReceipt(targetGrnId);
-      const finalGrn: GRN = grnRes.data?.data || resolvedGrn!;
+      // Build finalGrn directly from resolvedGrn + completed QA rows (avoids redundant getReceipt round-trip)
+      const totalAcc = payloadItems.reduce((sum, p) => sum + Number(p.acceptedQuantity || 0), 0);
+      const totalRej = payloadItems.reduce((sum, p) => sum + Number(p.rejectedQuantity || 0), 0);
+      const finalStatus = totalAcc === 0 && totalRej > 0 ? "Rejected" : "QaCompleted";
+      const baseItems = resolvedGrn?.items || [];
+      const finalGrn: GRN = {
+        ...(resolvedGrn as GRN),
+        grnId: targetGrnId,
+        grnNumber: targetGrnNumber || previewGrnNo,
+        deliveryId: selected.deliveryId,
+        deliveryNumber: selected.deliveryNumber,
+        poId: selected.poId,
+        poNumber: selected.poNumber,
+        supplierId: selected.supplierId,
+        supplierName: selected.supplierName,
+        status: finalStatus,
+        receivedDate: resolvedGrn?.receivedDate || new Date().toISOString(),
+        notes: notes.trim() || resolvedGrn?.notes,
+        items:
+          baseItems.length === payloadItems.length && baseItems.length > 0
+            ? baseItems.map((it, idx) => ({
+                ...it,
+                deliveredQuantity: Number(payloadItems[idx]?.acceptedQuantity ?? it.deliveredQuantity),
+              }))
+            : qaRows.map((row, idx) => {
+                const src = items.find((s) => s.itemId === row.itemId);
+                return {
+                  grnItemId: idx + 1,
+                  poItemId: src?.poItemId || 0,
+                  itemId: row.itemId,
+                  itemName: row.itemName,
+                  categoryName: row.categoryName,
+                  orderedQuantity: src?.ordered || row.deliveredQuantity,
+                  previouslyReceivedQuantity: src?.previous || 0,
+                  declaredQuantity: src?.declared ?? row.deliveredQuantity,
+                  deliveredQuantity: Number(row.acceptedQuantity || 0),
+                  varianceQuantity: Number(row.acceptedQuantity || 0) - Number(src?.declared ?? row.deliveredQuantity),
+                  purchaseUomId: 0,
+                  purchaseUomName: row.uom || "Unit",
+                  expiryDate: row.expiryDate,
+                  notes: row.notes || undefined,
+                };
+              }),
+      };
 
       setConfirmFinishGrnOpen(false);
       onSuccess(finalGrn);
@@ -1490,28 +1558,65 @@ function CreateGrnBody({
   return (
     <>
       <div className={containerClasses}>
-        {/* Top Back Breadcrumb & Page Title (Page Mode — Matching PR Redesign) */}
+        {/* Page Title & Top-Right Action Bar (Page Mode — Matching PR Redesign) */}
         {variant === "page" && (
-          <div className="space-y-2">
-            <button
-              type="button"
-              onClick={handleRequestClose}
-              className="inline-flex items-center gap-1 type-breadcrumb text-ink-muted hover:text-ink transition-colors cursor-pointer"
-            >
-              <ChevronLeft className="w-4 h-4" />
-              <span>Goods receipt notes</span>
-            </button>
-
-            <div className="flex flex-wrap items-center gap-3">
-              <h1 className="type-page-title text-ink">New goods receipt note</h1>
-              <span className="inline-flex items-center rounded-pill bg-status-purple-bg px-2.5 py-0.5 type-badge text-status-purple-fg">
-                Receiving &amp; QA
-              </span>
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-3">
+                <h1 className="type-page-title text-ink">New goods receipt note</h1>
+                <span className="inline-flex items-center rounded-pill bg-status-purple-bg px-2.5 py-0.5 type-badge text-status-purple-fg">
+                  Receiving &amp; QA
+                </span>
+              </div>
+              <p className="type-body text-ink-muted">
+                Record physical counts, verify expiry dates, and complete Quality Assurance review for
+                an arrived delivery.
+              </p>
             </div>
-            <p className="type-body text-ink-muted">
-              Record physical counts, verify expiry dates, and complete Quality Assurance review for
-              an arrived delivery.
-            </p>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={handleRequestClose}
+                disabled={submitting}
+                className="rounded-control border border-border bg-surface px-3.5 h-9 type-label-button-sm text-ink hover:bg-subtle shadow-none cursor-pointer"
+              >
+                Cancel
+              </Button>
+
+              {selected && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={submitting}
+                  onClick={() => setShowRejectModal(true)}
+                  className="rounded-control border border-border bg-surface px-3.5 h-9 type-label-button-sm text-destructive hover:bg-notice-danger-bg shadow-none cursor-pointer"
+                >
+                  Reject Entire Shipment
+                </Button>
+              )}
+
+              <Button
+                type="button"
+                variant="outline"
+                disabled={!isReadyToSignOff || submitting}
+                onClick={handleExportGrnReport}
+                className="rounded-control border border-border bg-surface px-3.5 h-9 type-label-button-sm text-ink hover:bg-subtle shadow-none disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed inline-flex items-center gap-1.5"
+              >
+                <Download className="w-4 h-4 text-primary" />
+                <span>Export GRN</span>
+              </Button>
+
+              <Button
+                type="button"
+                disabled={submitting || !isReadyToSignOff}
+                onClick={handlePromptSignOff}
+                className="rounded-control bg-primary text-on-brand px-4 h-9 type-label-button-sm hover:bg-primary-hover shadow-none disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
+              >
+                {submitting ? "Signing Off..." : "Confirm & Sign Off QA Review"}
+              </Button>
+            </div>
           </div>
         )}
 
@@ -1637,26 +1742,6 @@ function CreateGrnBody({
                     title={selected?.supplierName || undefined}
                   >
                     {selected?.supplierName || "—"}
-                  </div>
-                </div>
-
-                {/* Purchase Order Ref. */}
-                <div>
-                  <label className="mb-1.5 block type-label-field text-ink-strong whitespace-nowrap">
-                    Purchase Order Ref.
-                  </label>
-                  <div className="flex items-center h-10 px-3.5 rounded-control border border-input bg-page type-body-secondary text-ink-secondary tabular-nums">
-                    {selected?.poNumber || "—"}
-                  </div>
-                </div>
-
-                {/* Carrier / Vehicle */}
-                <div>
-                  <label className="mb-1.5 block type-label-field text-ink-strong whitespace-nowrap">
-                    Carrier / Vehicle
-                  </label>
-                  <div className="flex items-center h-10 px-3.5 rounded-control border border-input bg-page type-body-secondary text-ink-secondary truncate">
-                    {selected?.carrier && selected.carrier !== "N/A" ? selected.carrier : "—"}
                   </div>
                 </div>
               </div>
@@ -2149,23 +2234,10 @@ function CreateGrnBody({
           )}
         </div>
 
-        {/* Bottom Action Bar (Non-sticky — Single-row right-aligned buttons matching Figma) */}
-        <div
-          className={
-            variant === "page"
-              ? "flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 border-t border-divider pt-4"
-              : "flex flex-wrap items-center justify-between gap-3 border-t border-divider pt-4"
-          }
-        >
-          {variant === "page" && (
-            <p className="type-caption text-ink-muted min-w-0 lg:max-w-[280px] xl:max-w-[340px]">
-              Signing off posts the GRN, completes QA review, and releases accepted units for
-              Stock-In.
-            </p>
-          )}
-
-          <div className="flex flex-wrap items-center justify-end gap-2 shrink-0 ml-auto">
-            {variant === "modal" ? (
+        {/* Bottom Action Bar (Modal Mode only; Page Mode renders actions in the top-right header) */}
+        {variant === "modal" && (
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-divider pt-4">
+            <div className="flex flex-wrap items-center justify-end gap-2 shrink-0 ml-auto">
               <ModalNativeCloseButton
                 fallbackOnClose={onClose}
                 disabled={submitting}
@@ -2173,51 +2245,41 @@ function CreateGrnBody({
               >
                 Cancel
               </ModalNativeCloseButton>
-            ) : (
+
+              {selected && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={submitting}
+                  onClick={() => setShowRejectModal(true)}
+                  className="rounded-control border border-border bg-surface px-3.5 h-9 type-label-button-sm text-destructive hover:bg-notice-danger-bg shadow-none cursor-pointer"
+                >
+                  Reject Entire Shipment
+                </Button>
+              )}
+
               <Button
                 type="button"
                 variant="outline"
-                onClick={handleRequestClose}
-                disabled={submitting}
-                className="rounded-control border border-border bg-surface px-3.5 h-9 type-label-button-sm text-ink hover:bg-subtle shadow-none cursor-pointer"
+                disabled={!isReadyToSignOff || submitting}
+                onClick={handleExportGrnReport}
+                className="rounded-control border border-border bg-surface px-3.5 h-9 type-label-button-sm text-ink hover:bg-subtle shadow-none disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed inline-flex items-center gap-1.5"
               >
-                Cancel
+                <Download className="w-4 h-4 text-primary" />
+                <span>Export GRN</span>
               </Button>
-            )}
 
-            {selected && (
               <Button
                 type="button"
-                variant="outline"
-                disabled={submitting}
-                onClick={() => setShowRejectModal(true)}
-                className="rounded-control border border-border bg-surface px-3.5 h-9 type-label-button-sm text-destructive hover:bg-notice-danger-bg shadow-none cursor-pointer"
+                disabled={submitting || !isReadyToSignOff}
+                onClick={handlePromptSignOff}
+                className="rounded-control bg-primary text-on-brand px-4 h-9 type-label-button-sm hover:bg-primary-hover shadow-none disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
               >
-                Reject Entire Shipment
+                {submitting ? "Signing Off..." : "Confirm & Sign Off QA Review"}
               </Button>
-            )}
-
-            <Button
-              type="button"
-              variant="outline"
-              disabled={!isReadyToSignOff || submitting}
-              onClick={handleExportGrnReport}
-              className="rounded-control border border-border bg-surface px-3.5 h-9 type-label-button-sm text-ink hover:bg-subtle shadow-none disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed inline-flex items-center gap-1.5"
-            >
-              <Download className="w-4 h-4 text-primary" />
-              <span>Export GRN</span>
-            </Button>
-
-            <Button
-              type="button"
-              disabled={submitting || !isReadyToSignOff}
-              onClick={handlePromptSignOff}
-              className="rounded-control bg-primary text-on-brand px-4 h-9 type-label-button-sm hover:bg-primary-hover shadow-none disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
-            >
-              {submitting ? "Signing Off..." : "Confirm & Sign Off QA Review"}
-            </Button>
+            </div>
           </div>
-        </div>
+        )}
       </div>
 
       {/* Discard Unsaved Changes Modal (Page Mode) */}
