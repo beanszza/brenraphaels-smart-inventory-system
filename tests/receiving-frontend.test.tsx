@@ -53,7 +53,13 @@ it.each(["grn", "discrepancies", "stockin", "rtv", "loss"] as const)("server loa
   const page = await Page({ searchParams: Promise.resolve({ tab }) });
   const html = renderToStaticMarkup(page);
   expect(fake.guard).toHaveBeenCalledWith(module);
-  expect(html).toMatch(new RegExp(`aria-current="page"[^>]*href="/${path}\\?tab=${tab}"`));
+  if (tab === "grn") {
+    expect(html).toContain("Pending Receiving");
+    expect(html).toContain("Posted GRNs");
+    expect(html).not.toContain("Goods Receipt Notes / Receive");
+  } else {
+    expect(html).toMatch(new RegExp(`aria-current="page"[^>]*href="/${path}\\?tab=${tab}"`));
+  }
   expect(html).not.toContain("Loading Goods Receiving");
   const expected = { grn: fake.receipts, discrepancies: fake.discrepancies, stockin: fake.stock, rtv: fake.returns, loss: fake.losses }[tab]!;
   expect(expected).toHaveBeenCalledOnce();
@@ -64,7 +70,8 @@ it.each(["grn", "discrepancies", "stockin", "rtv", "loss"] as const)("server loa
 
 it("shows only the receiving tab on Goods Receiving and only the four processing tabs on Inbound Processing", async () => {
   const grn = renderToStaticMarkup(await GoodsReceivingPage({ searchParams: Promise.resolve({}) }));
-  expect(grn).toContain('href="/goods-receiving?tab=grn"');
+  expect(grn).toContain("Pending Receiving");
+  expect(grn).toContain("Posted GRNs");
   expect(grn).not.toMatch(/tab=(discrepancies|stockin|rtv|loss)/);
   const inbound = renderToStaticMarkup(await InboundProcessingPage({ searchParams: Promise.resolve({}) }));
   for (const tab of ["discrepancies", "stockin", "rtv", "loss"]) expect(inbound).toContain(`href="/inbound-processing?tab=${tab}"`);
@@ -87,7 +94,9 @@ it.each(["denied", "invalid session", "Portal unavailable"])("does not load data
 it("defaults unknown and repeated tab parameters to each page's first screen", async () => {
   for (const tab of ["unknown", ["rtv", "loss"]]) {
     const page = await GoodsReceivingPage({ searchParams: Promise.resolve({ tab }) });
-    expect(renderToStaticMarkup(page)).toMatch(/aria-current="page"[^>]*href="\/goods-receiving\?tab=grn"/);
+    const grnHtml = renderToStaticMarkup(page);
+    expect(grnHtml).toContain("Pending Receiving");
+    expect(grnHtml).toContain("Posted GRNs");
     const inbound = await InboundProcessingPage({ searchParams: Promise.resolve({ tab }) });
     expect(renderToStaticMarkup(inbound)).toMatch(/aria-current="page"[^>]*href="\/inbound-processing\?tab=stockin"/);
   }
