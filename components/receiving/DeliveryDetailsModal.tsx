@@ -89,38 +89,37 @@ export function DeliveryDetailsView({
   const displayPoNo = detail?.poNumber || delivery.poNumber || "—";
   const displaySupplier = detail?.supplierName || delivery.supplierName || "—";
   const displayStatus = detail?.status || delivery.status;
+  const arrivalDate = detail?.actualArrival || delivery.actualArrival || detail?.estimatedArrival;
   const items = detail?.items ?? [];
   const totalDeclaredQty = items.reduce((sum, item) => sum + Number(item.declaredQuantity || 0), 0);
 
   return (
-    <div className="space-y-5 animate-page-in">
-      {/* Page Header */}
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h2 className="type-page-title text-ink">
-              Delivery Details — {displayDeliveryNo}
-            </h2>
+    <div className="space-y-6 pb-12 animate-page-in">
+      {/* Page Title, Status Badge & Top-Right Actions (Matching CreateGrnForm & GrnDetailsView) */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="space-y-1 min-w-0">
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="type-page-title text-ink tabular-nums">{displayDeliveryNo}</h1>
             <StatusBadge status={displayStatus} />
           </div>
-          <p className="mt-1 type-body text-ink-muted">
-            {displayPoNo} · {displaySupplier}
+          <p className="type-body text-ink-muted">
+            Pending delivery details · {displayPoNo} · {displaySupplier}
           </p>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           <Button
             type="button"
             variant="outline"
             onClick={onClose}
-            className="h-9 px-4 rounded-control border border-border bg-surface hover:bg-subtle type-label-button text-ink cursor-pointer shadow-none"
+            className="rounded-control border border-border bg-surface px-4 h-9 type-label-button-sm text-ink hover:bg-subtle shadow-none cursor-pointer"
           >
             Close
           </Button>
           <Button
             type="button"
             onClick={() => onCreateGrn(delivery.deliveryId)}
-            className="h-9 px-4 rounded-control bg-primary type-label-button text-on-brand hover:bg-primary-hover cursor-pointer shadow-none"
+            className="rounded-control bg-primary text-on-brand px-4 h-9 type-label-button-sm hover:bg-primary-hover shadow-none cursor-pointer"
           >
             Create Goods Receipt Note for this Delivery
           </Button>
@@ -130,21 +129,101 @@ export function DeliveryDetailsView({
       {error && (
         <div
           role="alert"
-          className="rounded-control border border-status-red/30 bg-status-red/10 p-3 type-caption text-status-red"
+          className="rounded-control border border-notice-danger-border bg-notice-danger-bg text-notice-danger-text type-body p-3"
         >
           {error}
         </div>
       )}
 
-      {/* 2-Column Body */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
-        {/* Left: Delivery Line Items */}
-        <div className="xl:col-span-8 min-w-0">
-          <div className="rounded-card border border-border bg-surface p-5 space-y-3">
-            <div className="flex items-center justify-between gap-2">
+      {/* Main 2-Column Layout (Matching CreateGrnForm & GrnDetailsView) */}
+      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_300px] 2xl:grid-cols-[minmax(0,1fr)_360px] gap-6 items-start">
+        {/* Left Column: Delivery Details Card + Line Items Card */}
+        <div className="min-w-0 space-y-6">
+          {/* Card 1: Delivery details (2-column read-only text boxes matching Create GRN) */}
+          <div className="rounded-card border border-border bg-surface p-6 space-y-5">
+            <h2 className="type-subsection text-ink">Delivery details</h2>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-4 items-end">
               <div>
-                <div className="type-label-field text-ink-strong">Delivery Line Items</div>
-                <p className="type-caption text-ink-muted mt-0.5">
+                <label className="mb-1.5 block type-label-field text-ink-strong whitespace-nowrap">
+                  Delivery No.
+                </label>
+                <div className="flex items-center h-10 px-3.5 rounded-control border border-input bg-page type-body-secondary text-ink-secondary select-all tabular-nums">
+                  {displayDeliveryNo}
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1.5 block type-label-field text-ink-strong whitespace-nowrap">
+                  Purchase Order No.
+                </label>
+                <div className="flex items-center h-10 px-3.5 rounded-control border border-input bg-page type-body-secondary text-ink-secondary tabular-nums">
+                  {displayPoNo}
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1.5 block type-label-field text-ink-strong whitespace-nowrap">
+                  Supplier
+                </label>
+                <div
+                  className="flex items-center h-10 px-3.5 rounded-control border border-input bg-page type-body-secondary text-ink-secondary truncate"
+                  title={displaySupplier}
+                >
+                  {displaySupplier}
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1.5 block type-label-field text-ink-strong whitespace-nowrap">
+                  Arrival Date
+                </label>
+                <div className="flex items-center h-10 px-3.5 rounded-control border border-input bg-page type-body-secondary text-ink-secondary tabular-nums">
+                  {formatDate(arrivalDate)}
+                </div>
+              </div>
+
+              {detail?.prNumber && (
+                <div>
+                  <label className="mb-1.5 block type-label-field text-ink-strong whitespace-nowrap">
+                    Purchase Requisition Ref.
+                  </label>
+                  <div className="flex items-center h-10 px-3.5 rounded-control border border-input bg-page type-body-secondary text-ink-secondary tabular-nums">
+                    {detail.prNumber}
+                  </div>
+                </div>
+              )}
+
+              {detail?.carrier && (
+                <div>
+                  <label className="mb-1.5 block type-label-field text-ink-strong whitespace-nowrap">
+                    Carrier / Truck
+                  </label>
+                  <div className="flex items-center h-10 px-3.5 rounded-control border border-input bg-page type-body-secondary text-ink-secondary truncate">
+                    {detail.carrier}
+                  </div>
+                </div>
+              )}
+
+              {detail?.trackingNumber && (
+                <div>
+                  <label className="mb-1.5 block type-label-field text-ink-strong whitespace-nowrap">
+                    Tracking No.
+                  </label>
+                  <div className="flex items-center h-10 px-3.5 rounded-control border border-input bg-page type-body-secondary text-ink-secondary tabular-nums">
+                    {detail.trackingNumber}
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Card 2: Delivery Line Items */}
+          <div className="rounded-card border border-border bg-surface p-6 space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <div className="space-y-0.5">
+                <h2 className="type-subsection text-ink">Delivery line items</h2>
+                <p className="type-caption text-ink-muted">
                   Declared supplier quantities awaiting Goods Receipt Note verification.
                 </p>
               </div>
@@ -158,135 +237,110 @@ export function DeliveryDetailsView({
             {loading ? (
               <ReceivingSkeleton />
             ) : (
-              <div className="overflow-x-auto custom-scrollbar">
-                <table className="w-full border-collapse text-left">
-                  <thead>
-                    <tr className="border-b border-divider whitespace-nowrap">
-                      <th className="pb-2.5 pr-4 type-table-header text-ink-muted">Item name</th>
-                      <th className="pb-2.5 pr-4 type-table-header text-ink-muted text-right">
-                        Declared quantity
-                      </th>
-                      <th className="pb-2.5 type-table-header text-ink-muted">Unit of measure</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-divider">
-                    {items.length === 0 ? (
-                      <tr>
-                        <td
-                          colSpan={3}
-                          className="py-10 text-center type-body-secondary text-ink-muted"
-                        >
-                          No line items found for this delivery.
-                        </td>
+              <div className="rounded-inner border border-input bg-surface overflow-hidden">
+                <div className="overflow-x-auto custom-scrollbar">
+                  <table className="w-full border-collapse text-left">
+                    <thead>
+                      <tr className="bg-page border-b border-divider whitespace-nowrap">
+                        <th className="px-4 py-3 type-table-header text-ink-muted">Item name</th>
+                        <th className="px-4 py-3 type-table-header text-ink-muted text-right">
+                          Declared quantity
+                        </th>
+                        <th className="px-4 py-3 type-table-header text-ink-muted">
+                          Unit of measure
+                        </th>
                       </tr>
-                    ) : (
-                      items.map((item) => (
-                        <tr
-                          key={item.deliveryItemId}
-                          className="hover:bg-page/70 transition-colors"
-                        >
-                          <td className="py-3 pr-4 type-body font-medium text-ink whitespace-nowrap">
-                            {item.itemName}
-                          </td>
-                          <td className="py-3 pr-4 type-body font-semibold text-ink text-right whitespace-nowrap tabular-nums">
-                            {Number(item.declaredQuantity || 0).toLocaleString()}
-                          </td>
-                          <td className="py-3 type-body-secondary text-ink-muted whitespace-nowrap">
-                            {item.purchaseUomName || item.uomName || "Unit"}
+                    </thead>
+                    <tbody className="divide-y divide-divider">
+                      {items.length === 0 ? (
+                        <tr>
+                          <td
+                            colSpan={3}
+                            className="px-4 py-10 text-center type-body-secondary text-ink-muted"
+                          >
+                            No line items found for this delivery.
                           </td>
                         </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
+                      ) : (
+                        items.map((item) => (
+                          <tr
+                            key={item.deliveryItemId}
+                            className="hover:bg-page/70 transition-colors"
+                          >
+                            <td className="px-4 py-3.5 type-body font-medium text-ink whitespace-nowrap">
+                              {item.itemName}
+                            </td>
+                            <td className="px-4 py-3.5 type-body font-semibold text-ink text-right whitespace-nowrap tabular-nums">
+                              {Number(item.declaredQuantity || 0).toLocaleString()}
+                            </td>
+                            <td className="px-4 py-3.5 type-body-secondary text-ink-muted whitespace-nowrap">
+                              {item.purchaseUomName || item.uomName || "Unit"}
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             )}
           </div>
         </div>
 
-        {/* Right: Delivery Summary Card */}
-        <div className="xl:col-span-4 min-w-0">
-          <div className="rounded-card border border-border bg-surface p-5 space-y-4">
-            <div className="type-label-field text-ink">Delivery summary</div>
+        {/* Right Column: Summary Card (Matching CreateGrnForm & GrnDetailsView) */}
+        <div className="rounded-card border border-border bg-surface p-6 space-y-4">
+          <h2 className="type-subsection text-ink">Delivery summary</h2>
 
-            <dl className="space-y-2.5 text-sm">
-              <div className="flex items-start justify-between gap-3">
-                <dt className="type-caption text-ink-muted">Delivery No.</dt>
-                <dd className="type-body-secondary font-medium text-ink text-right tabular-nums">
-                  {displayDeliveryNo}
-                </dd>
-              </div>
-              <div className="flex items-start justify-between gap-3">
-                <dt className="type-caption text-ink-muted">Purchase Order</dt>
-                <dd className="type-body-secondary font-medium text-ink text-right tabular-nums">
-                  {displayPoNo}
-                </dd>
-              </div>
-              {detail?.prNumber && (
-                <div className="flex items-start justify-between gap-3">
-                  <dt className="type-caption text-ink-muted">PR Reference</dt>
-                  <dd className="type-body-secondary font-medium text-ink text-right tabular-nums">
-                    {detail.prNumber}
-                  </dd>
-                </div>
-              )}
-              <div className="flex items-start justify-between gap-3">
-                <dt className="type-caption text-ink-muted">Supplier</dt>
-                <dd className="type-body-secondary font-medium text-ink text-right">
-                  {displaySupplier}
-                </dd>
-              </div>
-              <div className="flex items-start justify-between gap-3">
-                <dt className="type-caption text-ink-muted">Status</dt>
-                <dd className="text-right">
-                  <StatusBadge status={displayStatus} />
-                </dd>
-              </div>
-              {detail?.carrier && (
-                <div className="flex items-start justify-between gap-3">
-                  <dt className="type-caption text-ink-muted">Carrier / Truck</dt>
-                  <dd className="type-body-secondary font-medium text-ink text-right">
-                    {detail.carrier}
-                  </dd>
-                </div>
-              )}
-              {detail?.trackingNumber && (
-                <div className="flex items-start justify-between gap-3">
-                  <dt className="type-caption text-ink-muted">Tracking No.</dt>
-                  <dd className="type-body-secondary font-medium text-ink text-right tabular-nums">
-                    {detail.trackingNumber}
-                  </dd>
-                </div>
-              )}
-              {detail?.estimatedArrival && (
-                <div className="flex items-start justify-between gap-3">
-                  <dt className="type-caption text-ink-muted">Estimated arrival</dt>
-                  <dd className="type-body-secondary font-medium text-ink text-right tabular-nums">
-                    {formatDate(detail.estimatedArrival)}
-                  </dd>
-                </div>
-              )}
-              {(detail?.actualArrival || delivery.actualArrival) && (
-                <div className="flex items-start justify-between gap-3">
-                  <dt className="type-caption text-ink-muted">Actual arrival</dt>
-                  <dd className="type-body-secondary font-medium text-ink text-right tabular-nums">
-                    {formatDate(detail?.actualArrival || delivery.actualArrival)}
-                  </dd>
-                </div>
-              )}
-            </dl>
-
-            <div className="pt-3 border-t border-divider flex items-baseline justify-between gap-3">
-              <span className="type-label-field text-ink">Total declared</span>
-              <span className="type-body-strong text-primary tabular-nums">
-                {loading ? "…" : `${totalDeclaredQty.toLocaleString()} units`}
-              </span>
+          <dl className="space-y-3">
+            <div className="flex items-start justify-between gap-3">
+              <dt className="type-body-secondary text-ink-muted">Delivery No.</dt>
+              <dd className="type-body-secondary font-medium text-ink text-right tabular-nums">
+                {displayDeliveryNo}
+              </dd>
             </div>
+            <div className="flex items-start justify-between gap-3">
+              <dt className="type-body-secondary text-ink-muted">Purchase Order</dt>
+              <dd className="type-body-secondary font-medium text-ink text-right tabular-nums">
+                {displayPoNo}
+              </dd>
+            </div>
+            <div className="flex items-start justify-between gap-3">
+              <dt className="type-body-secondary text-ink-muted">Supplier</dt>
+              <dd className="type-body-secondary font-medium text-ink text-right">
+                {displaySupplier}
+              </dd>
+            </div>
+            <div className="flex items-start justify-between gap-3">
+              <dt className="type-body-secondary text-ink-muted">Arrival Date</dt>
+              <dd className="type-body-secondary font-medium text-ink text-right tabular-nums">
+                {formatDate(arrivalDate)}
+              </dd>
+            </div>
+            <div className="flex items-start justify-between gap-3">
+              <dt className="type-body-secondary text-ink-muted">Status</dt>
+              <dd className="text-right">
+                <StatusBadge status={displayStatus} />
+              </dd>
+            </div>
+            <div className="flex items-start justify-between gap-3">
+              <dt className="type-body-secondary text-ink-muted">Line items</dt>
+              <dd className="type-body-secondary font-medium text-ink text-right tabular-nums">
+                {loading ? "…" : items.length}
+              </dd>
+            </div>
+          </dl>
 
-            <p className="type-caption text-ink-muted">
-              Proceed to create a Goods Receipt Note to record physical counts and complete QA inspection.
-            </p>
+          <div className="pt-4 border-t border-divider flex items-baseline justify-between gap-3">
+            <span className="type-label-field text-ink">Total declared</span>
+            <span className="type-subsection text-primary tabular-nums">
+              {loading ? "…" : `${totalDeclaredQty.toLocaleString()} units`}
+            </span>
           </div>
+
+          <p className="type-caption text-ink-muted leading-relaxed">
+            Proceed to create a Goods Receipt Note to record physical counts and complete Quality
+            Assurance inspection.
+          </p>
         </div>
       </div>
     </div>
