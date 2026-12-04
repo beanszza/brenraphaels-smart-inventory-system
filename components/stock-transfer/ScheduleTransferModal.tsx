@@ -338,10 +338,8 @@ function ScheduleTransferBody({
             : "space-y-4"
         }
       >
-        {/* Left Column */}
-        <div className="min-w-0 space-y-6">
-          {/* Section 1: Finished products to transfer */}
-          <div className="rounded-card border border-border bg-surface p-6 space-y-4">
+        {/* Section 1: Finished products to transfer (Full-width across both columns in page mode) */}
+        <div className={variant === "page" ? "xl:col-span-2 rounded-card border border-border bg-surface p-6 space-y-4" : "rounded-card border border-border bg-surface p-6 space-y-4"}>
             <div className="space-y-0.5">
               <h2 className="type-subsection text-ink">
                 Finished products to transfer ({request.items?.length || 0})
@@ -416,6 +414,7 @@ function ScheduleTransferBody({
           </div>
 
           {/* Section 2: Transportation & driver */}
+          <div className="min-w-0 space-y-6">
           <div className="rounded-card border border-border bg-surface p-6 space-y-4">
             <div className="space-y-0.5">
               <h2 className="type-subsection text-ink">Transportation &amp; driver</h2>

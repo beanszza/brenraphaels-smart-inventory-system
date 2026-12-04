@@ -312,10 +312,8 @@ function DispatchTransferBody({
             : "space-y-4"
         }
       >
-        {/* Left Column */}
-        <div className="min-w-0 space-y-6">
-          {/* Modal-only Scheduled Summary (Page mode shows it in right rail) */}
-          {variant === "modal" && (
+        {/* Modal-only Scheduled Summary (Page mode shows it in right rail) */}
+        {variant === "modal" && (
             <div className="rounded-card border border-border bg-surface p-5 space-y-3.5">
               <div className="space-y-0.5">
                 <h3 className="type-subsection text-ink">Scheduled transfer summary</h3>
@@ -345,8 +343,8 @@ function DispatchTransferBody({
             </div>
           )}
 
-          {/* Section 1: Finished products to dispatch */}
-          <div className="rounded-card border border-border bg-surface p-6 space-y-4">
+          {/* Section 1: Finished products to dispatch (Full-width across both columns in page mode) */}
+          <div className={variant === "page" ? "xl:col-span-2 rounded-card border border-border bg-surface p-6 space-y-4" : "rounded-card border border-border bg-surface p-6 space-y-4"}>
             <div className="space-y-0.5">
               <h2 className="type-subsection text-ink">
                 Finished products to dispatch ({displayItems.length})
@@ -420,6 +418,8 @@ function DispatchTransferBody({
             </div>
           </div>
 
+        {/* Left Column */}
+        <div className="min-w-0 space-y-6">
           {/* Section 2: Dispatch details & proof */}
           <div className="rounded-card border border-border bg-surface p-6 space-y-4">
             <div className="space-y-0.5">

@@ -350,9 +350,65 @@ function STRDetailsBody({
             )}
           </div>
         )}
+      </div>
 
-        {/* Section 3: Requested finished products */}
-        <div className="rounded-card border border-border bg-surface p-6 space-y-4">
+      {/* Right Column: Sticky Transfer Summary (Page Mode) */}
+      {variant === "page" && (
+        <div className="space-y-6 xl:sticky xl:top-5">
+          <div className="rounded-card border border-border bg-surface p-6 space-y-4">
+            <h2 className="type-subsection text-ink">Transfer summary</h2>
+
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-3 type-body-secondary">
+                <span className="text-ink-muted">Request No.</span>
+                <span className="font-medium text-ink tabular-nums">{request.requestNumber}</span>
+              </div>
+              <div className="flex items-center justify-between gap-3 type-body-secondary">
+                <span className="text-ink-muted">Status</span>
+                <StatusBadge status={displayStatus} />
+              </div>
+              <div className="flex items-start justify-between gap-3 type-body-secondary">
+                <span className="text-ink-muted shrink-0">Destination</span>
+                <span className="font-medium text-ink text-right break-words">
+                  {request.toLocationName || "—"}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-3 type-body-secondary">
+                <span className="text-ink-muted">Requested By</span>
+                <span className="font-medium text-ink truncate max-w-[160px]">{requesterName}</span>
+              </div>
+              <div className="flex items-center justify-between gap-3 type-body-secondary">
+                <span className="text-ink-muted">Request Date</span>
+                <span className="font-medium text-ink">{formatDateDisplay(request.requestDate)}</span>
+              </div>
+              <div className="flex items-center justify-between gap-3 type-body-secondary">
+                <span className="text-ink-muted">Required Date</span>
+                <span className="font-medium text-ink">{formatDateDisplay(request.requiredDate)}</span>
+              </div>
+              <div className="flex items-center justify-between gap-3 type-body-secondary">
+                <span className="text-ink-muted">Priority</span>
+                <span className="font-medium text-ink">{request.priority || "Medium"}</span>
+              </div>
+              <div className="flex items-start justify-between gap-3 type-body-secondary">
+                <span className="text-ink-muted shrink-0">Reason</span>
+                <span className="font-medium text-ink text-right break-words">
+                  {request.reason || "Branch Replenishment"}
+                </span>
+              </div>
+            </div>
+
+            <div className="border-t border-divider pt-3.5 flex items-center justify-between gap-3">
+              <span className="type-subsection text-ink">Total requested</span>
+              <span className="type-card-title text-primary tabular-nums">
+                {totalRequestedQty.toLocaleString()} {totalRequestedQty === 1 ? "unit" : "units"}
+              </span>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Section 3: Requested finished products (Full-width across both columns in page mode) */}
+      <div className={variant === "page" ? "xl:col-span-2 rounded-card border border-border bg-surface p-6 space-y-4" : "rounded-card border border-border bg-surface p-6 space-y-4"}>
           <div className="space-y-0.5">
             <h2 className="type-subsection text-ink">
               Requested finished products ({request.items?.length || 0})
@@ -431,63 +487,7 @@ function STRDetailsBody({
               </tbody>
             </table>
           </div>
-        </div>
       </div>
-
-      {/* Right Column: Sticky Transfer Summary (Page Mode) */}
-      {variant === "page" && (
-        <div className="space-y-6 xl:sticky xl:top-5">
-          <div className="rounded-card border border-border bg-surface p-6 space-y-4">
-            <h2 className="type-subsection text-ink">Transfer summary</h2>
-
-            <div className="space-y-3">
-              <div className="flex items-center justify-between gap-3 type-body-secondary">
-                <span className="text-ink-muted">Request No.</span>
-                <span className="font-medium text-ink tabular-nums">{request.requestNumber}</span>
-              </div>
-              <div className="flex items-center justify-between gap-3 type-body-secondary">
-                <span className="text-ink-muted">Status</span>
-                <StatusBadge status={displayStatus} />
-              </div>
-              <div className="flex items-start justify-between gap-3 type-body-secondary">
-                <span className="text-ink-muted shrink-0">Destination</span>
-                <span className="font-medium text-ink text-right break-words">
-                  {request.toLocationName || "—"}
-                </span>
-              </div>
-              <div className="flex items-center justify-between gap-3 type-body-secondary">
-                <span className="text-ink-muted">Requested By</span>
-                <span className="font-medium text-ink truncate max-w-[160px]">{requesterName}</span>
-              </div>
-              <div className="flex items-center justify-between gap-3 type-body-secondary">
-                <span className="text-ink-muted">Request Date</span>
-                <span className="font-medium text-ink">{formatDateDisplay(request.requestDate)}</span>
-              </div>
-              <div className="flex items-center justify-between gap-3 type-body-secondary">
-                <span className="text-ink-muted">Required Date</span>
-                <span className="font-medium text-ink">{formatDateDisplay(request.requiredDate)}</span>
-              </div>
-              <div className="flex items-center justify-between gap-3 type-body-secondary">
-                <span className="text-ink-muted">Priority</span>
-                <span className="font-medium text-ink">{request.priority || "Medium"}</span>
-              </div>
-              <div className="flex items-start justify-between gap-3 type-body-secondary">
-                <span className="text-ink-muted shrink-0">Reason</span>
-                <span className="font-medium text-ink text-right break-words">
-                  {request.reason || "Branch Replenishment"}
-                </span>
-              </div>
-            </div>
-
-            <div className="border-t border-divider pt-3.5 flex items-center justify-between gap-3">
-              <span className="type-subsection text-ink">Total requested</span>
-              <span className="type-card-title text-primary tabular-nums">
-                {totalRequestedQty.toLocaleString()} {totalRequestedQty === 1 ? "unit" : "units"}
-              </span>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 
