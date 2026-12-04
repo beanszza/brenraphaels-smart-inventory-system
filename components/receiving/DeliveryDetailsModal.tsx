@@ -1,18 +1,16 @@
 "use client";
 import { ReceivingSkeleton } from "./ReceivingSkeleton";
-
 import { getDeliveryForReceiving } from "@/app/actions/receiving/procurement-reads";
 import { actionResponse } from "@/lib/resources/action-response";
 
 import React, { useEffect, useState } from "react";
-import ModalWrapper from "@/components/resources-suppliers/ModalWrapper";
-import { ModalNativeCloseButton } from "@/components/shared/ModalCloseContext";
+import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { ArrivedDelivery } from "./types";
 
-interface DeliveryDetailsModalProps {
+export interface DeliveryDetailsViewProps {
   delivery: ArrivedDelivery | null;
-  open: boolean;
+  open?: boolean;
   onClose: () => void;
   onCreateGrn: (deliveryId: number) => void;
 }
@@ -39,137 +37,161 @@ interface DeliveryDetail {
   }[];
 }
 
-export default function DeliveryDetailsModal({
+function formatDate(raw?: string | null) {
+  if (!raw) return "—";
+  const d = new Date(raw);
+  if (Number.isNaN(d.getTime())) return raw;
+  return d.toLocaleDateString("en-GB", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+export function DeliveryDetailsView({
   delivery,
-  open,
+  open = true,
   onClose,
   onCreateGrn,
-}: DeliveryDetailsModalProps) {
+}: DeliveryDetailsViewProps) {
   const [detail, setDetail] = useState<DeliveryDetail | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open || !delivery) return;
+    let active = true;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Reset fetch state when delivery changes
     setLoading(true);
     setError(null);
+    setDetail(null);
     actionResponse(getDeliveryForReceiving(delivery.deliveryId))
       .then(({ data }) => {
+        if (!active) return;
         setDetail(data?.data || null);
       })
-      .catch(() => setError("Unable to load delivery details."))
-      .finally(() => setLoading(false));
+      .catch(() => {
+        if (!active) return;
+        setError("Unable to load delivery details.");
+      })
+      .finally(() => {
+        if (!active) return;
+        setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, [open, delivery]);
 
-  if (!delivery) return null;
+  if (!open || !delivery) return null;
+
+  const displayDeliveryNo = detail?.deliveryNumber || delivery.deliveryNumber;
+  const displayPoNo = detail?.poNumber || delivery.poNumber || "—";
+  const displaySupplier = detail?.supplierName || delivery.supplierName || "—";
+  const displayStatus = detail?.status || delivery.status;
+  const items = detail?.items ?? [];
+  const totalDeclaredQty = items.reduce((sum, item) => sum + Number(item.declaredQuantity || 0), 0);
 
   return (
-    <ModalWrapper
-      open={open}
-      title={`Delivery Details — ${delivery.deliveryNumber}`}
-      onClose={onClose}
-      size="max-w-[640px]"
-    >
-      <div className="space-y-6 text-text-primary">
-        {error && (
-          <div role="alert" className="rounded-control border border-status-red/30 bg-status-red/10 p-3 type-caption text-status-red">
-            {error}
+    <div className="space-y-5 animate-page-in">
+      {/* Page Header */}
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h2 className="type-page-title text-ink">
+              Delivery Details — {displayDeliveryNo}
+            </h2>
+            <StatusBadge status={displayStatus} />
           </div>
-        )}
+          <p className="mt-1 type-body text-ink-muted">
+            {displayPoNo} · {displaySupplier}
+          </p>
+        </div>
 
-        {loading ? (
-          <ReceivingSkeleton />
-        ) : detail ? (
-          <>
-            {/* Header Summary */}
-            <div className="bg-surface-muted/30 border border-divider rounded-control p-4 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-4">
+        <div className="flex items-center gap-2 shrink-0">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={onClose}
+            className="h-9 px-4 rounded-control border border-border bg-surface hover:bg-subtle type-label-button text-ink cursor-pointer shadow-none"
+          >
+            Close
+          </Button>
+          <Button
+            type="button"
+            onClick={() => onCreateGrn(delivery.deliveryId)}
+            className="h-9 px-4 rounded-control bg-primary type-label-button text-on-brand hover:bg-primary-hover cursor-pointer shadow-none"
+          >
+            Create Goods Receipt Note for this Delivery
+          </Button>
+        </div>
+      </div>
+
+      {error && (
+        <div
+          role="alert"
+          className="rounded-control border border-status-red/30 bg-status-red/10 p-3 type-caption text-status-red"
+        >
+          {error}
+        </div>
+      )}
+
+      {/* 2-Column Body */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+        {/* Left: Delivery Line Items */}
+        <div className="xl:col-span-8 min-w-0">
+          <div className="rounded-card border border-border bg-surface p-5 space-y-3">
+            <div className="flex items-center justify-between gap-2">
               <div>
-                <div className="type-caption text-text-muted">Delivery No.</div>
-                <div className="type-body font-semibold text-text-primary mt-0.5">{detail.deliveryNumber}</div>
+                <div className="type-label-field text-ink-strong">Delivery Line Items</div>
+                <p className="type-caption text-ink-muted mt-0.5">
+                  Declared supplier quantities awaiting Goods Receipt Note verification.
+                </p>
               </div>
-              <div>
-                <div className="type-caption text-text-muted">Purchase Order</div>
-                <div className="type-body font-semibold text-text-primary mt-0.5">{detail.poNumber}</div>
-              </div>
-              {detail.prNumber && (
-                <div>
-                  <div className="type-caption text-text-muted">Purchase Requisition Ref.</div>
-                  <div className="type-body font-semibold text-text-primary mt-0.5">{detail.prNumber}</div>
-                </div>
+              {!loading && detail && (
+                <span className="inline-flex items-center rounded-pill bg-status-purple-bg px-2.5 py-0.5 type-badge-compact text-primary tabular-nums">
+                  {items.length} {items.length === 1 ? "item" : "items"}
+                </span>
               )}
-              <div>
-                <div className="type-caption text-text-muted">Supplier</div>
-                <div className="type-body font-semibold text-text-primary mt-0.5 truncate" title={detail.supplierName}>{detail.supplierName}</div>
-              </div>
-              <div>
-                <div className="type-caption text-text-muted">Status</div>
-                <div className="mt-1"><StatusBadge status={detail.status} /></div>
-              </div>
             </div>
 
-            {/* Secondary details */}
-            {(detail.carrier || detail.trackingNumber || detail.estimatedArrival || detail.actualArrival) && (
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-                {detail.carrier && (
-                  <div>
-                    <div className="type-caption text-text-muted">Carrier / Truck</div>
-                    <div className="type-body font-semibold text-text-primary mt-0.5">{detail.carrier}</div>
-                  </div>
-                )}
-                {detail.trackingNumber && (
-                  <div>
-                    <div className="type-caption text-text-muted">Tracking No.</div>
-                    <div className="type-body font-semibold text-text-primary mt-0.5">{detail.trackingNumber}</div>
-                  </div>
-                )}
-                {detail.estimatedArrival && (
-                  <div>
-                    <div className="type-caption text-text-muted">Estimated Arrival</div>
-                    <div className="type-body font-semibold text-text-primary mt-0.5">
-                      {new Date(detail.estimatedArrival).toLocaleDateString()}
-                    </div>
-                  </div>
-                )}
-                {detail.actualArrival && (
-                  <div>
-                    <div className="type-caption text-text-muted">Actual Arrival</div>
-                    <div className="type-body font-semibold text-text-primary mt-0.5">
-                      {new Date(detail.actualArrival).toLocaleDateString()}
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* Line Items */}
-            <div className="border-t border-divider pt-4 space-y-3">
-              <div className="type-table-header uppercase text-text-muted">
-                Delivery Line Items
-              </div>
-              <div className="overflow-x-auto rounded-control border border-divider bg-surface shadow-card">
-                <table className="w-full border-collapse">
-                  <thead className="table-head-row border-b border-divider bg-surface">
-                    <tr className="text-left table-th text-text-muted whitespace-nowrap">
-                      <th className="px-4 py-4">Item name</th>
-                      <th className="px-4 py-4 text-right">Declared qty</th>
-                      <th className="px-4 py-4">Unit of measure</th>
+            {loading ? (
+              <ReceivingSkeleton />
+            ) : (
+              <div className="overflow-x-auto custom-scrollbar">
+                <table className="w-full border-collapse text-left">
+                  <thead>
+                    <tr className="border-b border-divider whitespace-nowrap">
+                      <th className="pb-2.5 pr-4 type-table-header text-ink-muted">Item name</th>
+                      <th className="pb-2.5 pr-4 type-table-header text-ink-muted text-right">
+                        Declared quantity
+                      </th>
+                      <th className="pb-2.5 type-table-header text-ink-muted">Unit of measure</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-divider">
-                    {(detail.items || []).length === 0 ? (
+                    {items.length === 0 ? (
                       <tr>
-                        <td colSpan={3} className="px-4 py-12 text-center type-body font-normal text-text-muted">
+                        <td
+                          colSpan={3}
+                          className="py-10 text-center type-body-secondary text-ink-muted"
+                        >
                           No line items found for this delivery.
                         </td>
                       </tr>
                     ) : (
-                      detail.items.map((item) => (
-                        <tr key={item.deliveryItemId} className="table-row hover:bg-surface-hover transition-colors">
-                          <td className="px-4 py-4 table-td font-semibold text-text-primary whitespace-nowrap">{item.itemName}</td>
-                          <td className="px-4 py-4 table-td text-right font-semibold text-text-primary whitespace-nowrap">
-                            {item.declaredQuantity.toLocaleString()}
+                      items.map((item) => (
+                        <tr
+                          key={item.deliveryItemId}
+                          className="hover:bg-page/70 transition-colors"
+                        >
+                          <td className="py-3 pr-4 type-body font-medium text-ink whitespace-nowrap">
+                            {item.itemName}
                           </td>
-                          <td className="px-4 py-4 table-td text-text-muted whitespace-nowrap">
+                          <td className="py-3 pr-4 type-body font-semibold text-ink text-right whitespace-nowrap tabular-nums">
+                            {Number(item.declaredQuantity || 0).toLocaleString()}
+                          </td>
+                          <td className="py-3 type-body-secondary text-ink-muted whitespace-nowrap">
                             {item.purchaseUomName || item.uomName || "Unit"}
                           </td>
                         </tr>
@@ -178,32 +200,97 @@ export default function DeliveryDetailsModal({
                   </tbody>
                 </table>
               </div>
-            </div>
-          </>
-        ) : null}
+            )}
+          </div>
+        </div>
 
-        {/* Footer Actions */}
-        <div className="flex items-center justify-end gap-3 pt-4 border-t border-divider mt-2">
-          <ModalNativeCloseButton
-            fallbackOnClose={onClose}
-            disabled={loading}
-            className="rounded-control border border-divider bg-surface px-5 py-2 type-label-button text-text-primary hover:bg-surface-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
-          >
-            Close
-          </ModalNativeCloseButton>
-          <button
-            type="button"
-            disabled={loading}
-            onClick={() => {
-              onClose();
-              onCreateGrn(delivery.deliveryId);
-            }}
-            className="rounded-control bg-button-primary px-5 py-2 type-label-button text-text-inverse hover:bg-button-primary-hover transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
-          >
-            Create Goods Receipt Note for this Delivery
-          </button>
+        {/* Right: Delivery Summary Card */}
+        <div className="xl:col-span-4 min-w-0">
+          <div className="rounded-card border border-border bg-surface p-5 space-y-4">
+            <div className="type-label-field text-ink">Delivery summary</div>
+
+            <dl className="space-y-2.5 text-sm">
+              <div className="flex items-start justify-between gap-3">
+                <dt className="type-caption text-ink-muted">Delivery No.</dt>
+                <dd className="type-body-secondary font-medium text-ink text-right tabular-nums">
+                  {displayDeliveryNo}
+                </dd>
+              </div>
+              <div className="flex items-start justify-between gap-3">
+                <dt className="type-caption text-ink-muted">Purchase Order</dt>
+                <dd className="type-body-secondary font-medium text-ink text-right tabular-nums">
+                  {displayPoNo}
+                </dd>
+              </div>
+              {detail?.prNumber && (
+                <div className="flex items-start justify-between gap-3">
+                  <dt className="type-caption text-ink-muted">PR Reference</dt>
+                  <dd className="type-body-secondary font-medium text-ink text-right tabular-nums">
+                    {detail.prNumber}
+                  </dd>
+                </div>
+              )}
+              <div className="flex items-start justify-between gap-3">
+                <dt className="type-caption text-ink-muted">Supplier</dt>
+                <dd className="type-body-secondary font-medium text-ink text-right">
+                  {displaySupplier}
+                </dd>
+              </div>
+              <div className="flex items-start justify-between gap-3">
+                <dt className="type-caption text-ink-muted">Status</dt>
+                <dd className="text-right">
+                  <StatusBadge status={displayStatus} />
+                </dd>
+              </div>
+              {detail?.carrier && (
+                <div className="flex items-start justify-between gap-3">
+                  <dt className="type-caption text-ink-muted">Carrier / Truck</dt>
+                  <dd className="type-body-secondary font-medium text-ink text-right">
+                    {detail.carrier}
+                  </dd>
+                </div>
+              )}
+              {detail?.trackingNumber && (
+                <div className="flex items-start justify-between gap-3">
+                  <dt className="type-caption text-ink-muted">Tracking No.</dt>
+                  <dd className="type-body-secondary font-medium text-ink text-right tabular-nums">
+                    {detail.trackingNumber}
+                  </dd>
+                </div>
+              )}
+              {detail?.estimatedArrival && (
+                <div className="flex items-start justify-between gap-3">
+                  <dt className="type-caption text-ink-muted">Estimated arrival</dt>
+                  <dd className="type-body-secondary font-medium text-ink text-right tabular-nums">
+                    {formatDate(detail.estimatedArrival)}
+                  </dd>
+                </div>
+              )}
+              {(detail?.actualArrival || delivery.actualArrival) && (
+                <div className="flex items-start justify-between gap-3">
+                  <dt className="type-caption text-ink-muted">Actual arrival</dt>
+                  <dd className="type-body-secondary font-medium text-ink text-right tabular-nums">
+                    {formatDate(detail?.actualArrival || delivery.actualArrival)}
+                  </dd>
+                </div>
+              )}
+            </dl>
+
+            <div className="pt-3 border-t border-divider flex items-baseline justify-between gap-3">
+              <span className="type-label-field text-ink">Total declared</span>
+              <span className="type-body-strong text-primary tabular-nums">
+                {loading ? "…" : `${totalDeclaredQty.toLocaleString()} units`}
+              </span>
+            </div>
+
+            <p className="type-caption text-ink-muted">
+              Proceed to create a Goods Receipt Note to record physical counts and complete QA inspection.
+            </p>
+          </div>
         </div>
       </div>
-    </ModalWrapper>
+    </div>
   );
 }
+
+export default DeliveryDetailsView;

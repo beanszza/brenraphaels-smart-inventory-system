@@ -4,7 +4,6 @@ import { FilterSelect } from "@/components/shared/FilterSelect";
 import { useTrackedTransition } from "@/hooks/use-loading-bar";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import dynamic from "next/dynamic";
 
 import React, { useState, useEffect, useMemo } from "react";
 import { RefreshCw, Plus, History } from "lucide-react";
@@ -14,13 +13,12 @@ import GrnTable from "./GrnTable";
 import PendingReceivingTable from "./PendingReceivingTable";
 import { CreateGrnForm } from "./CreateGrnModal";
 import { GrnDetailsView } from "./GrnDetailsModal";
+import { DeliveryDetailsView } from "./DeliveryDetailsModal";
 import { useReceivingFullPage } from "./ReceivingFullPageContext";
 import Pagination from "@/components/Pagination";
 import { useStaff } from "@/context/StaffContext";
 import { isQaStaff, isAdminStaff } from "@/lib/auth-roles";
 import { GRN, ArrivedDelivery } from "./types";
-
-const DeliveryDetailsModal = dynamic(() => import("./DeliveryDetailsModal"), { ssr: false });
 
 type SubTab = "pending" | "posted";
 
@@ -85,14 +83,18 @@ export default function GrnTab({ initialReceipts, initialDeliveries }: GrnTabPro
   const [selectedGrn, setSelectedGrn] = useState<GRN | null>(null);
   const [detailsPageOpen, setDetailsPageOpen] = useState(false);
 
-  // Delivery details modal
+  // Full-page Delivery details view
   const [viewDelivery, setViewDelivery] = useState<ArrivedDelivery | null>(null);
   const [deliveryDetailsOpen, setDeliveryDetailsOpen] = useState(false);
 
   useEffect(() => {
-    setFullPageActive(createPageOpen || (detailsPageOpen && !!selectedGrn));
+    setFullPageActive(
+      createPageOpen ||
+        (detailsPageOpen && !!selectedGrn) ||
+        (deliveryDetailsOpen && !!viewDelivery)
+    );
     return () => setFullPageActive(false);
-  }, [createPageOpen, detailsPageOpen, selectedGrn, setFullPageActive]);
+  }, [createPageOpen, detailsPageOpen, selectedGrn, deliveryDetailsOpen, viewDelivery, setFullPageActive]);
 
   const fetchData = () => startRefresh(() => router.refresh());
 
@@ -199,6 +201,8 @@ export default function GrnTab({ initialReceipts, initialDeliveries }: GrnTabPro
   const handleCreateGrn = (deliveryId?: number) => {
     setTargetDeliveryId(deliveryId);
     setDetailsPageOpen(false);
+    setDeliveryDetailsOpen(false);
+    setViewDelivery(null);
     setCreatePageOpen(true);
   };
 
@@ -251,6 +255,21 @@ export default function GrnTab({ initialReceipts, initialDeliveries }: GrnTabPro
           fetchData();
         }}
         onPosted={onPosted}
+      />
+    );
+  }
+
+  // Full-page Pending Delivery Details view
+  if (deliveryDetailsOpen && viewDelivery) {
+    return (
+      <DeliveryDetailsView
+        open={deliveryDetailsOpen}
+        delivery={viewDelivery}
+        onClose={() => {
+          setDeliveryDetailsOpen(false);
+          setViewDelivery(null);
+        }}
+        onCreateGrn={(deliveryId) => handleCreateGrn(deliveryId)}
       />
     );
   }
@@ -378,16 +397,6 @@ export default function GrnTab({ initialReceipts, initialDeliveries }: GrnTabPro
           embedded
         />
       </div>
-
-      {/* Delivery Details Modal (read-only) */}
-      {deliveryDetailsOpen && (
-        <DeliveryDetailsModal
-          open={deliveryDetailsOpen}
-          delivery={viewDelivery}
-          onClose={() => setDeliveryDetailsOpen(false)}
-          onCreateGrn={(deliveryId) => handleCreateGrn(deliveryId)}
-        />
-      )}
     </div>
   );
 }
