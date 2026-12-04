@@ -20,10 +20,10 @@ export async function listProductionQa(query = "") {
             where.Status = "For QA";
         }
         else if (status === "completed") {
-            where.Status = { in: ["For Stock-in", "Stocked In", "Completed"] };
+            where.Status = { in: ["For Stock-in", "Stocked In", "Completed", "Rejected"] };
         }
         else {
-            where.Status = { in: ["For QA", "For Stock-in", "Stocked In", "Completed"] };
+            where.Status = { in: ["For QA", "For Stock-in", "Stocked In", "Completed", "Rejected"] };
         }
         const batches = await prisma.productionBatches.findMany({
             where,
@@ -43,34 +43,87 @@ export async function listProductionQa(query = "") {
             },
             orderBy: { BatchId: "desc" },
         });
-        const mapped = batches.map((b) => ({
-            batchId: b.BatchId,
-            batchNumber: formatBatchNumber(b.BatchNumber, b.FinishedProducts?.Items?.ItemName),
-            prodReqId: b.ProdReqId,
-            reqNumber: b.ProductionRequests?.ReqNumber ?? "",
-            requestedBy: b.ProductionRequests?.RequestedBy ?? "",
-            approvedBy: b.ProductionRequests?.ApprovedBy ?? "",
-            productId: b.ProductId,
-            productName: b.FinishedProducts?.Items?.ItemName ?? "",
-            productCode: b.FinishedProducts?.Items?.ItemCode ?? "",
-            variant: b.FinishedProducts?.Variant ?? "",
-            fgLotId: b.FgLotId,
-            fgLotCode: b.InventoryLots?.LotCode ?? "",
-            mfgDate: b.PackagedAt ? b.PackagedAt.toISOString() : b.ProductionDate.toISOString(),
-            expiryDate: b.ExpiryDate ? b.ExpiryDate.toISOString() : null,
-            requestQty: Number(b.ProductionRequests?.Quantity ?? b.EstimatedQuantity),
-            packedQty: Number(b.FinalQuantity ?? b.ActualQuantity),
-            yieldPercentage: Number(b.YieldPercentage),
-            status: b.Status,
-            qualityStatus: b.QualityStatus,
-            imageUrl: b.ImageUrl ?? "",
-            packagedBy: b.PackagedBy ?? "",
-            materials: (b.BatchConsumptions ?? []).map((c) => ({
-                itemName: c.Items?.ItemName ?? "",
-                quantity: Number(c.QuantityUsed),
-                uom: c.UnitOfMeasures?.Abbreviation ?? "",
-            })),
-        }));
+        const batchIds = batches.map((b) => b.BatchId);
+        const inspections = batchIds.length > 0
+            ? await prisma.qualityInspections.findMany({
+                where: {
+                    ReferenceType: "ProductionBatch",
+                    ReferenceId: { in: batchIds },
+                },
+                orderBy: { InspectionId: "desc" },
+            })
+            : [];
+        const inspectionByBatchId = new Map<number, typeof inspections[number]>();
+        for (const insp of inspections) {
+            if (!inspectionByBatchId.has(insp.ReferenceId)) {
+                inspectionByBatchId.set(insp.ReferenceId, insp);
+            }
+        }
+        const mapped = batches.map((b) => {
+            const insp = inspectionByBatchId.get(b.BatchId);
+            let parsedNotes: {
+                acceptedReason?: string;
+                rejectedReason?: string;
+                remarks?: string;
+                checklist?: Record<string, boolean>;
+                lossReportNumber?: string | null;
+            } = {};
+            if (insp?.OverallNotes) {
+                try {
+                    const parsed = JSON.parse(insp.OverallNotes);
+                    if (parsed && typeof parsed === "object") {
+                        parsedNotes = parsed;
+                    }
+                } catch {
+                    parsedNotes = { remarks: insp.OverallNotes };
+                }
+            }
+            const qaReport = insp
+                ? {
+                    pqaNumber: insp.InspectionNumber,
+                    status: insp.Status,
+                    inspectorName: insp.InspectorName || insp.CompletedBy || "Quality Assurance",
+                    inspectedAt: (insp.CompletedAt || insp.InspectionDate)?.toISOString() ?? null,
+                    totalPacked: Number(insp.TotalReceivedQuantity ?? b.FinalQuantity ?? b.ActualQuantity ?? 0),
+                    acceptedQty: Number(insp.TotalAcceptedQuantity ?? 0),
+                    rejectedQty: Number(insp.TotalRejectedQuantity ?? 0),
+                    acceptedReason: parsedNotes.acceptedReason || "",
+                    rejectedReason: parsedNotes.rejectedReason || "",
+                    remarks: parsedNotes.remarks || "",
+                    checklist: parsedNotes.checklist || {},
+                    lossReportNumber: parsedNotes.lossReportNumber || null,
+                }
+                : null;
+            return {
+                batchId: b.BatchId,
+                batchNumber: formatBatchNumber(b.BatchNumber, b.FinishedProducts?.Items?.ItemName),
+                prodReqId: b.ProdReqId,
+                reqNumber: b.ProductionRequests?.ReqNumber ?? "",
+                requestedBy: b.ProductionRequests?.RequestedBy ?? "",
+                approvedBy: b.ProductionRequests?.ApprovedBy ?? "",
+                productId: b.ProductId,
+                productName: b.FinishedProducts?.Items?.ItemName ?? "",
+                productCode: b.FinishedProducts?.Items?.ItemCode ?? "",
+                variant: b.FinishedProducts?.Variant ?? "",
+                fgLotId: b.FgLotId,
+                fgLotCode: b.InventoryLots?.LotCode ?? "",
+                mfgDate: b.PackagedAt ? b.PackagedAt.toISOString() : b.ProductionDate.toISOString(),
+                expiryDate: b.ExpiryDate ? b.ExpiryDate.toISOString() : null,
+                requestQty: Number(b.ProductionRequests?.Quantity ?? b.EstimatedQuantity),
+                packedQty: Number(b.FinalQuantity ?? b.ActualQuantity),
+                yieldPercentage: Number(b.YieldPercentage),
+                status: b.Status,
+                qualityStatus: b.QualityStatus,
+                imageUrl: b.ImageUrl ?? "",
+                packagedBy: b.PackagedBy ?? "",
+                materials: (b.BatchConsumptions ?? []).map((c) => ({
+                    itemName: c.Items?.ItemName ?? "",
+                    quantity: Number(c.QuantityUsed),
+                    uom: c.UnitOfMeasures?.Abbreviation ?? "",
+                })),
+                qaReport,
+            };
+        });
         return resourceResult({ success: true, data: mapped });
     });
 }

@@ -8,7 +8,8 @@ import { actionResponse } from "@/lib/resources/action-response";
 import React, { useState, useEffect, useCallback } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
-import { AlertTriangle, Check, History, RotateCw, X } from "lucide-react";
+import { AlertTriangle, Check, Download, History, RotateCw, X } from "lucide-react";
+import { downloadProductionQaPdf } from "./downloadProductionQaPdf";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -73,7 +74,34 @@ export default function ProductionQaTab({ initialRows, currentUser }: Production
     fillWeightTolerance: true,
   });
   const [submitting, setSubmitting] = useState<boolean>(false);
+  const [downloadingReport, setDownloadingReport] = useState<boolean>(false);
   const [confirmModal, setConfirmModal] = useState<boolean>(false);
+
+  const handleDownloadQaReport = async (batch: any) => {
+    try {
+      setDownloadingReport(true);
+      await downloadProductionQaPdf({
+        lotCode: formatLotCode(batch),
+        batchNumber: batch.batchNumber || "",
+        reqNumber: batch.reqNumber || "",
+        productName: batch.productName || "",
+        variant: batch.variant || "",
+        mfgDate: batch.mfgDate,
+        expiryDate: batch.expiryDate,
+        requestQty: Number(batch.requestQty || 0),
+        packedQty: Number(batch.packedQty || 0),
+        yieldPercentage: Number(batch.yieldPercentage || 0),
+        batchStatus: batch.status || "",
+        qualityStatus: batch.qualityStatus || null,
+        qaReport: batch.qaReport || null,
+      });
+    } catch (err) {
+      console.error("Failed to download QA report PDF:", err);
+      toast.error("Unable to generate QA report PDF.");
+    } finally {
+      setDownloadingReport(false);
+    }
+  };
 
   // Fetch batches
   const fetchBatches = useCallback(async () => {
@@ -215,7 +243,14 @@ export default function ProductionQaTab({ initialRows, currentUser }: Production
         active={subTab}
         onSelect={(key) => {
           setSubTab(key);
-          setSelectedBatchId(null);
+          const nextList = allBatches.filter((b) =>
+            key === "pending" ? b.status === "For QA" : b.status !== "For QA"
+          );
+          if (nextList.length > 0) {
+            handleSelectBatch(nextList[0]);
+          } else {
+            setSelectedBatchId(null);
+          }
         }}
         tabs={[
           { key: "pending", label: "Pending inspection", count: pendingCount },
@@ -585,17 +620,190 @@ export default function ProductionQaTab({ initialRows, currentUser }: Production
                   </div>
                 </div>
               ) : (
-                <div className="rounded-card border border-border bg-surface p-5 flex items-start gap-3.5 animate-in fade-in">
-                  <div className="w-9 h-9 rounded-full bg-status-green-bg text-status-green-fg flex items-center justify-center shrink-0">
-                    <Check className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <h3 className="type-subsection text-ink">Inspection completed</h3>
-                    <p className="mt-0.5 type-body-secondary text-ink-muted">
-                      This batch has passed QA and is ready for inventory stock-in.
-                    </p>
-                  </div>
-                </div>
+                (() => {
+                  const report = selectedBatch.qaReport;
+                  const qaOutcome =
+                    report?.status ||
+                    selectedBatch.qualityStatus ||
+                    (selectedBatch.status === "Rejected" ? "Rejected" : "Passed");
+                  const totalPacked = report?.totalPacked ?? Number(selectedBatch.packedQty || 0);
+                  const repAccepted =
+                    report?.acceptedQty ?? (qaOutcome === "Rejected" ? 0 : totalPacked);
+                  const repRejected =
+                    report?.rejectedQty ?? Math.max(0, totalPacked - repAccepted);
+                  const checklistObj = report?.checklist || {};
+                  const hasChecklist = Object.keys(checklistObj).length > 0;
+                  const passedChecksCount = CHECKLIST_ITEMS.filter((item) =>
+                    hasChecklist ? Boolean(checklistObj[item.key]) : qaOutcome !== "Rejected"
+                  ).length;
+                  const inspectedDateDisplay = report?.inspectedAt
+                    ? new Date(report.inspectedAt).toLocaleDateString("en-US", {
+                        month: "short",
+                        day: "numeric",
+                        year: "numeric",
+                      })
+                    : selectedBatch.mfgDate
+                    ? new Date(selectedBatch.mfgDate).toLocaleDateString("en-US", {
+                        month: "short",
+                        day: "numeric",
+                        year: "numeric",
+                      })
+                    : "—";
+
+                  return (
+                    <div className="rounded-card border border-border bg-surface p-5 space-y-5 animate-in fade-in">
+                      {/* Summary Card Header + Download QA Report Button */}
+                      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                        <div className="space-y-1 min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h3 className="type-subsection text-ink">QA inspection summary</h3>
+                            {report?.pqaNumber && (
+                              <span className="inline-flex items-center rounded-pill bg-status-purple-bg px-2.5 py-0.5 type-badge-compact text-status-purple-fg tabular-nums">
+                                {report.pqaNumber}
+                              </span>
+                            )}
+                          </div>
+                          <p className="type-caption text-ink-muted">
+                            Inspected by{" "}
+                            <span className="font-medium text-ink">
+                              {report?.inspectorName || "Quality Assurance"}
+                            </span>{" "}
+                            &middot; {inspectedDateDisplay}
+                          </p>
+                        </div>
+
+                        <Button
+                          type="button"
+                          variant="outline"
+                          disabled={downloadingReport}
+                          onClick={() => void handleDownloadQaReport(selectedBatch)}
+                          className="h-9 px-3.5 rounded-control border border-border bg-surface hover:bg-subtle type-label-button-sm text-ink shadow-none cursor-pointer inline-flex items-center gap-1.5 shrink-0"
+                        >
+                          <Download className="w-4 h-4 text-primary" />
+                          <span>{downloadingReport ? "Generating PDF..." : "Download QA Report"}</span>
+                        </Button>
+                      </div>
+
+                      {/* Disposition Metrics Grid */}
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                        {/* Accepted */}
+                        <div className="rounded-inner border border-border bg-page p-3.5 space-y-1">
+                          <p className="type-caption text-ink-muted">Accepted (Stock-In)</p>
+                          <p className="type-modal-title text-status-green-fg tabular-nums">
+                            {Number(repAccepted).toLocaleString()}{" "}
+                            <span className="type-caption font-normal text-ink-muted">
+                              / {Number(totalPacked).toLocaleString()} units
+                            </span>
+                          </p>
+                          <p className="type-caption text-ink-secondary">
+                            {report?.acceptedReason ||
+                              (repAccepted > 0
+                                ? "Meets All Sensory & Packaging Standards"
+                                : "No units accepted")}
+                          </p>
+                        </div>
+
+                        {/* Rejected */}
+                        <div className="rounded-inner border border-border bg-page p-3.5 space-y-1">
+                          <p className="type-caption text-ink-muted">Rejected (Loss &amp; Disposal)</p>
+                          <p
+                            className={`type-modal-title tabular-nums ${
+                              repRejected > 0 ? "text-destructive" : "text-ink"
+                            }`}
+                          >
+                            {Number(repRejected).toLocaleString()}{" "}
+                            <span className="type-caption font-normal text-ink-muted">units</span>
+                          </p>
+                          <p className="type-caption text-ink-secondary">
+                            {repRejected > 0
+                              ? report?.rejectedReason || "Logged to Loss & Disposal"
+                              : "No rejected units"}
+                          </p>
+                          {report?.lossReportNumber && (
+                            <p className="type-caption font-medium text-destructive tabular-nums pt-0.5">
+                              Loss Report: {report.lossReportNumber}
+                            </p>
+                          )}
+                        </div>
+
+                        {/* QA Outcome */}
+                        <div className="rounded-inner border border-border bg-page p-3.5 space-y-1.5">
+                          <p className="type-caption text-ink-muted">QA Outcome</p>
+                          <div className="flex items-center gap-2">
+                            <span
+                              className={`inline-flex items-center rounded-pill px-2.5 py-0.5 type-badge ${getStatusPillClasses(
+                                qaOutcome
+                              )}`}
+                            >
+                              {qaOutcome}
+                            </span>
+                          </div>
+                          <p className="type-caption text-ink-secondary">
+                            {qaOutcome === "Rejected"
+                              ? "Batch rejected and logged for disposal."
+                              : "Cleared for inventory stock-in."}
+                          </p>
+                        </div>
+                      </div>
+
+                      {/* Quality Inspection Checklist Summary */}
+                      <div className="pt-4 border-t border-divider space-y-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <h4 className="type-subsection text-ink">Quality inspection checklist</h4>
+                          <span className="type-caption text-ink-muted tabular-nums">
+                            {passedChecksCount} of {CHECKLIST_ITEMS.length} passed
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2.5">
+                          {CHECKLIST_ITEMS.map((item) => {
+                            const passed = hasChecklist
+                              ? Boolean(checklistObj[item.key])
+                              : qaOutcome !== "Rejected";
+                            return (
+                              <div
+                                key={item.key}
+                                className="flex items-center gap-2.5 type-body-secondary text-ink"
+                              >
+                                <span
+                                  className={`size-5 rounded-pill flex items-center justify-center shrink-0 ${
+                                    passed
+                                      ? "bg-status-green-bg text-status-green-fg"
+                                      : "bg-status-red-bg text-status-red-fg"
+                                  }`}
+                                >
+                                  {passed ? (
+                                    <Check className="w-3 h-3" />
+                                  ) : (
+                                    <X className="w-3 h-3" />
+                                  )}
+                                </span>
+                                <span className={passed ? "text-ink" : "text-ink-muted"}>
+                                  {item.label}
+                                </span>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      {/* Inspector Remarks */}
+                      <div className="pt-4 border-t border-divider space-y-2">
+                        <h4 className="type-subsection text-ink">Inspector remarks</h4>
+                        <div
+                          className={`w-full rounded-control border border-border bg-page px-3.5 py-2.5 type-body-secondary leading-relaxed whitespace-pre-wrap ${
+                            report?.remarks && report.remarks.trim()
+                              ? "text-ink"
+                              : "text-ink-muted"
+                          }`}
+                        >
+                          {report?.remarks && report.remarks.trim()
+                            ? report.remarks.trim()
+                            : "No additional inspector remarks recorded."}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })()
               )}
             </>
           ) : (
