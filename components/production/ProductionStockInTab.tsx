@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 import { FilterRow, StatusTabs } from "@/components/shared/StatusTabs";
 import { FilterSelect } from "@/components/shared/FilterSelect";
 import { ProductionSkeleton } from "./ProductionSkeleton";
@@ -176,7 +176,7 @@ export default function ProductionStockInTab({
   }, [pendingBatches, selectedBatchInModal]);
 
   const formatModalDate = (raw?: string | null) => {
-    if (!raw) return "â€”";
+    if (!raw) return "—";
     const d = new Date(raw);
     return isNaN(d.getTime())
       ? raw
@@ -336,7 +336,7 @@ export default function ProductionStockInTab({
                 className="h-9 px-4 rounded-control bg-primary type-label-button text-on-brand hover:bg-primary-hover disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer shadow-none"
               >
                 {committing
-                  ? "Committingâ€¦"
+                  ? "Committing..."
                   : selectedBatchInModal && selectedBatchInModal.status !== "For Stock-in"
                     ? "Already Stocked In"
                     : "Commit to Inventory"}
@@ -376,7 +376,7 @@ export default function ProductionStockInTab({
                     <option value="">Select Finished Goods Lot...</option>
                     {availableLotsForDropdown.map((b) => (
                       <option key={b.batchId} value={b.batchId} className="text-ink">
-                        {formatLotDisplay(b)} â€” {b.productName} ({Number(b.finalQuantity || b.actualQuantity).toLocaleString()} {b.yieldUom || "jars"})
+                        {formatLotDisplay(b)} — {b.productName} ({Number(b.finalQuantity || b.actualQuantity).toLocaleString()} {b.yieldUom || "jars"})
                       </option>
                     ))}
                   </select>
@@ -502,19 +502,19 @@ export default function ProductionStockInTab({
                 <div className="flex items-start justify-between gap-3">
                   <dt className="type-caption text-ink-muted">Finished goods lot</dt>
                   <dd className="type-body-secondary font-medium text-ink text-right tabular-nums">
-                    {selectedBatchInModal ? formatLotDisplay(selectedBatchInModal) : "â€”"}
+                    {selectedBatchInModal ? formatLotDisplay(selectedBatchInModal) : "—"}
                   </dd>
                 </div>
                 <div className="flex items-start justify-between gap-3">
                   <dt className="type-caption text-ink-muted">Batch No.</dt>
                   <dd className="type-body-secondary font-medium text-ink text-right tabular-nums">
-                    {selectedBatchInModal?.batchNumber || "â€”"}
+                    {selectedBatchInModal?.batchNumber || "—"}
                   </dd>
                 </div>
                 <div className="flex items-start justify-between gap-3">
                   <dt className="type-caption text-ink-muted">Production request ref.</dt>
                   <dd className="type-body-secondary font-medium text-ink text-right tabular-nums">
-                    {selectedBatchInModal?.reqNumber || "â€”"}
+                    {selectedBatchInModal?.reqNumber || "—"}
                   </dd>
                 </div>
                 <div className="flex items-start justify-between gap-3">
@@ -523,20 +523,20 @@ export default function ProductionStockInTab({
                     {selectedBatchInModal ? (
                       <StatusBadge status={selectedBatchInModal.status} />
                     ) : (
-                      <span className="type-body-secondary text-ink-muted">â€”</span>
+                      <span className="type-body-secondary text-ink-muted">—</span>
                     )}
                   </dd>
                 </div>
                 <div className="flex items-start justify-between gap-3">
                   <dt className="type-caption text-ink-muted">Expiry date</dt>
                   <dd className="type-body-secondary font-medium text-ink text-right tabular-nums">
-                    {selectedBatchInModal ? formatModalDate(selectedBatchInModal.expiryDate) : "â€”"}
+                    {selectedBatchInModal ? formatModalDate(selectedBatchInModal.expiryDate) : "—"}
                   </dd>
                 </div>
                 <div className="flex items-start justify-between gap-3">
                   <dt className="type-caption text-ink-muted">Current stock</dt>
                   <dd className="type-body-secondary font-medium text-ink text-right tabular-nums">
-                    {selectedBatchInModal ? `${currentStockForSelected.toLocaleString()} ${uomLabel}` : "â€”"}
+                    {selectedBatchInModal ? `${currentStockForSelected.toLocaleString()} ${uomLabel}` : "—"}
                   </dd>
                 </div>
               </dl>
@@ -550,8 +550,8 @@ export default function ProductionStockInTab({
 
               <p className="type-caption text-ink-muted tabular-nums">
                 {!selectedBatchInModal
-                  ? "Step 1 of 2 Â· Select a finished goods lot to continue."
-                  : `Step 2 of 2 Â· 1 item Â· ${unitsToStock.toLocaleString()} ${uomLabel} ready to commit.`}
+                  ? "Step 1 of 2 · Select a finished goods lot to continue."
+                  : `Step 2 of 2 · 1 item · ${unitsToStock.toLocaleString()} ${uomLabel} ready to commit.`}
               </p>
             </div>
           </div>
@@ -569,7 +569,7 @@ export default function ProductionStockInTab({
           }
           confirmText="Confirm & Commit"
           loading={committing}
-          loadingText="Committingâ€¦"
+          loadingText="Committing..."
           onConfirm={async () => {
             setConfirmCommitModal(false);
             await handleCommitStockIn();
@@ -604,7 +604,7 @@ export default function ProductionStockInTab({
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2.5">
               <h2 className="type-page-title text-ink">
-                Stock-In Details â€” {formatLotDisplay(viewingBatch)}
+                Stock-In Details — {formatLotDisplay(viewingBatch)}
               </h2>
               <StatusBadge status={viewingBatch.status} />
             </div>
@@ -734,19 +734,19 @@ export default function ProductionStockInTab({
                 <div className="flex items-start justify-between gap-3">
                   <dt className="type-caption text-ink-muted">Batch reference</dt>
                   <dd className="type-body-secondary font-medium text-ink text-right tabular-nums">
-                    {viewingBatch.batchNumber || "â€”"}
+                    {viewingBatch.batchNumber || "—"}
                   </dd>
                 </div>
                 <div className="flex items-start justify-between gap-3">
                   <dt className="type-caption text-ink-muted">Request ref.</dt>
                   <dd className="type-body-secondary font-medium text-ink text-right tabular-nums">
-                    {viewingBatch.reqNumber || "â€”"}
+                    {viewingBatch.reqNumber || "—"}
                   </dd>
                 </div>
                 <div className="flex items-start justify-between gap-3">
                   <dt className="type-caption text-ink-muted">Packaged by</dt>
                   <dd className="type-body-secondary font-medium text-ink text-right">
-                    {resolveStaffName(viewingBatch.packagedBy || viewingBatch.assignedCook) || "â€”"}
+                    {resolveStaffName(viewingBatch.packagedBy || viewingBatch.assignedCook) || "—"}
                   </dd>
                 </div>
                 <div className="flex items-start justify-between gap-3">
@@ -775,7 +775,7 @@ export default function ProductionStockInTab({
               </div>
 
               <p className="type-caption text-ink-muted tabular-nums">
-                1 item Â· {qtyValue.toLocaleString()} {uomLabel}{" "}
+                1 item · {qtyValue.toLocaleString()} {uomLabel}{" "}
                 {viewingBatch.status === "For Stock-in" ? "ready for stock-in" : "committed"}
               </p>
             </div>
@@ -787,7 +787,7 @@ export default function ProductionStockInTab({
 
   return (
     <div className="space-y-5 animate-page-in">
-      {/* â”€â”€ Header â”€â”€ */}
+      {/* ── Header ── */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="type-page-title text-ink">Finished Goods Stock-In</h2>
@@ -859,7 +859,7 @@ export default function ProductionStockInTab({
       </StatusTabs>
 
 
-      {/* â”€â”€ Padded Table Card â”€â”€ */}
+      {/* ── Padded Table Card ── */}
       <div className="rounded-card border border-border bg-surface p-5">
         {loading ? (
           <ProductionSkeleton />
@@ -913,7 +913,7 @@ export default function ProductionStockInTab({
                           month: "short",
                           year: "numeric",
                         })
-                        : "â€”"}
+                        : "—"}
                     </td>
                     <td className="w-16 py-3 pl-4 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                       <DropdownMenu>
