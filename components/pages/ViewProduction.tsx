@@ -65,8 +65,12 @@ export default function ProductionPage({ area, activeTab, initialRows, initialIt
   const [issuanceViewOpen, setIssuanceViewOpen] = React.useState(
     Boolean(activeTab === "issuance" && initialIssuanceId)
   );
+  const [stockInViewOpen, setStockInViewOpen] = React.useState(false);
   const hideAreaChrome =
-    area === "kitchen" || area === "quality" || (activeTab === "issuance" && issuanceViewOpen);
+    area === "kitchen" ||
+    area === "quality" ||
+    (activeTab === "issuance" && issuanceViewOpen) ||
+    (activeTab === "stockin" && stockInViewOpen);
 
   return (
     <div className="page-container px-4 sm:px-8 w-full min-h-full space-y-5 animate-page-in">
@@ -130,7 +134,12 @@ export default function ProductionPage({ area, activeTab, initialRows, initialIt
       {activeTab === "qa" && <ProductionQaTab initialRows={initialRows} currentUser={staff.username} />}
 
       {activeTab === "stockin" && (
-        <ProductionStockInTab initialRows={initialRows} initialItems={initialItems} currentUser={staff.username} />
+        <ProductionStockInTab
+          initialRows={initialRows}
+          initialItems={initialItems}
+          currentUser={staff.username}
+          onViewOpenChange={setStockInViewOpen}
+        />
       )}
 
       {activeTab === "configuration" && <ConfigurationTab initialRows={initialRows} />}
