@@ -18,7 +18,7 @@ import { SearchInput } from "@/components/shared/SearchInput";
 import Pagination from "@/components/Pagination";
 import { toast } from "sonner";
 import { MaterialIssuanceDTO } from "./types";
-import MaterialIssuanceModal from "./MaterialIssuanceModal";
+import { MaterialIssuanceView } from "./MaterialIssuanceModal";
 
 interface MaterialIssuanceTabProps {
   initialRows: MaterialIssuanceDTO[];
@@ -125,6 +125,28 @@ export default function MaterialIssuanceTab({ initialRows, initialIssuanceId }: 
     (currentPage - 1) * pageSize,
     currentPage * pageSize
   );
+
+  if (isModalOpen && selectedIssuanceId) {
+    return (
+      <MaterialIssuanceView
+        open={isModalOpen}
+        onClose={() => {
+          setIsModalOpen(false);
+          setSelectedIssuanceId(null);
+        }}
+        issuanceId={selectedIssuanceId}
+        initialIssuance={issuances.find((i) => i.issuanceId === selectedIssuanceId) ?? null}
+        onIssuanceChange={handleIssuanceChange}
+        onSuccess={(updated) => {
+          if (updated) {
+            handleIssuanceChange(updated);
+          } else {
+            void fetchIssuances();
+          }
+        }}
+      />
+    );
+  }
 
   return (
     <div className="space-y-5 animate-page-in">
@@ -303,7 +325,7 @@ export default function MaterialIssuanceTab({ initialRows, initialIssuanceId }: 
 
         {/* Subtle Figma Helper Strip */}
         <div className="rounded-control bg-subtle/70 px-3.5 py-2.5 type-caption text-ink-muted">
-          Click any issuance row to open its lot verification dialog. Once all reserved ingredient lots are verified, materials can be released to Production Tracking.
+          Click any issuance row to open its lot verification view. Once all reserved ingredient lots are verified, materials can be released to Production Tracking.
         </div>
 
         <Pagination
@@ -314,25 +336,6 @@ export default function MaterialIssuanceTab({ initialRows, initialIssuanceId }: 
           embedded
         />
       </div>
-
-      {/* Material Issuance Modal */}
-      <MaterialIssuanceModal
-        open={isModalOpen}
-        onClose={() => {
-          setIsModalOpen(false);
-          setSelectedIssuanceId(null);
-        }}
-        issuanceId={selectedIssuanceId}
-        initialIssuance={issuances.find((i) => i.issuanceId === selectedIssuanceId) ?? null}
-        onIssuanceChange={handleIssuanceChange}
-        onSuccess={(updated) => {
-          if (updated) {
-            handleIssuanceChange(updated);
-          } else {
-            void fetchIssuances();
-          }
-        }}
-      />
     </div>
   );
 }

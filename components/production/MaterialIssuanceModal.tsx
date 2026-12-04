@@ -23,13 +23,14 @@ import { MaterialIssuanceDTO } from "./types";
 import { useIsAdmin } from "@/context/StaffContext";
 import ActionConfirmModal from "@/components/shared/ActionConfirmModal";
 
-interface MaterialIssuanceModalProps {
+export interface MaterialIssuanceModalProps {
   open: boolean;
   onClose: () => void;
   issuanceId: number | null;
   initialIssuance?: MaterialIssuanceDTO | null;
   onIssuanceChange?: (updated: MaterialIssuanceDTO) => void;
   onSuccess: (updated?: MaterialIssuanceDTO) => void;
+  asPage?: boolean;
 }
 
 function formatShortDate(value: string | null | undefined) {
@@ -102,12 +103,14 @@ export default function MaterialIssuanceModal({
   initialIssuance = null,
   onIssuanceChange,
   onSuccess,
+  asPage = false,
 }: MaterialIssuanceModalProps) {
   const isAdmin = useIsAdmin();
   const [issuance, setIssuance] = useState<MaterialIssuanceDTO | null>(initialIssuance);
   const [loading, setLoading] = useState<boolean>(!initialIssuance);
   const [issuing, setIssuing] = useState<boolean>(false);
   const [confirmIssueOpen, setConfirmIssueOpen] = useState<boolean>(false);
+  const [confirmCloseOpen, setConfirmCloseOpen] = useState<boolean>(false);
 
   // Last scanned item for live scan feedback
   const [lastScanned, setLastScanned] = useState<{
@@ -124,6 +127,7 @@ export default function MaterialIssuanceModal({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const animFrameIdRef = useRef<number | null>(null);
   const scanInFlightRef = useRef<boolean>(false);
+  const streamRef = useRef<MediaStream | null>(null);
 
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [hasCamera, setHasCamera] = useState<boolean>(false);
@@ -158,15 +162,31 @@ export default function MaterialIssuanceModal({
       cancelAnimationFrame(animFrameIdRef.current);
       animFrameIdRef.current = null;
     }
-    if (stream) {
-      stream.getTracks().forEach((track) => track.stop());
+    const activeStream = streamRef.current;
+    if (activeStream) {
+      activeStream.getTracks().forEach((track) => track.stop());
+      streamRef.current = null;
       setStream(null);
     }
     if (videoRef.current) {
       videoRef.current.srcObject = null;
     }
     setHasCamera(false);
-  }, [stream]);
+  }, []);
+
+  // Ensure camera is always stopped when unmounting full-page view
+  useEffect(() => {
+    return () => {
+      if (animFrameIdRef.current) {
+        cancelAnimationFrame(animFrameIdRef.current);
+        animFrameIdRef.current = null;
+      }
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach((track) => track.stop());
+        streamRef.current = null;
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (open && issuanceId) {
@@ -224,6 +244,7 @@ export default function MaterialIssuanceModal({
           audio: false,
         });
 
+        streamRef.current = s;
         setStream(s);
         setHasCamera(true);
 
@@ -642,72 +663,98 @@ export default function MaterialIssuanceModal({
     </div>
   );
 
-  return (
-    <ModalWrapper
-      open={open}
-      title={issuance?.issuanceNumber || "Material Issuance"}
-      titleBadge={issuance ? <StatusBadge status={displayStatus} /> : undefined}
-      subtitle={
-        issuance
-          ? `${issuance.reqNumber} · ${issuance.productName} · ${issuance.requestQuantity} units`
-          : "Loading issuance details..."
-      }
-      onClose={() => {
-        stopCamera();
-        onClose();
-      }}
-      maxWidthPx={680}
-      confirmOnClose={!isAlreadyIssued}
-      footer={modalFooter}
-    >
-      {/* Hidden canvas for jsQR analysis */}
-      <canvas ref={canvasRef} className="hidden" />
+  const handleRequestClose = () => {
+    if (!isAlreadyIssued) {
+      setConfirmCloseOpen(true);
+      return;
+    }
+    stopCamera();
+    onClose();
+  };
 
-      <div className="space-y-4.5">
-        {loading && <ProductionSkeleton />}
+  const confirmModals = (
+    <>
+      {/* Confirm Material Issuance Modal (Unchanged Workflow) */}
+      <ActionConfirmModal
+        open={confirmIssueOpen}
+        title="Confirm Material Issuance"
+        subtitle={`Issuance No: ${issuance?.issuanceNumber || "—"} • Request No: ${issuance?.reqNumber || "—"}`}
+        description={`Are you sure you want to issue all ${totalLots} verified material lot(s) for ${issuance?.productName || "this request"}? This will deduct the reserved lots from stock and send the batch to Production Tracking as Not Yet Started.`}
+        confirmText="Confirm Issuance"
+        loading={issuing}
+        loadingText="Issuing..."
+        onConfirm={async () => {
+          await handleIssueMaterials();
+          setConfirmIssueOpen(false);
+        }}
+        onClose={() => setConfirmIssueOpen(false)}
+      />
 
-        {/* Clean 4-Column Metadata Strip */}
-        {issuance && (
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pb-3.5 border-b border-divider">
-            <div className="min-w-0">
-              <div className="type-caption text-ink-muted">Product</div>
-              <div className="type-body-secondary font-medium text-ink mt-0.5 truncate">
-                {issuance.productName}
-              </div>
-            </div>
-            <div className="min-w-0">
-              <div className="type-caption text-ink-muted">Recipe</div>
-              <div className="type-body-secondary font-medium text-ink mt-0.5 truncate">
-                {issuance.recipeName || "—"}
-              </div>
-            </div>
-            <div>
-              <div className="type-caption text-ink-muted">Target output</div>
-              <div className="type-body-secondary font-medium text-ink mt-0.5 tabular-nums">
-                {issuance.requestQuantity} units
-              </div>
-            </div>
-            <div>
-              <div className="type-caption text-ink-muted">
-                {isAlreadyIssued ? "Issued date" : "Verification"}
-              </div>
-              <div className="type-body-secondary font-medium text-ink mt-0.5 tabular-nums">
-                {isAlreadyIssued ? issuedDateLabel || "—" : `${verifiedCount} of ${totalLots} lots`}
-              </div>
+      {asPage && (
+        <ActionConfirmModal
+          open={confirmCloseOpen}
+          title="Close Material Issuance?"
+          subtitle={`Issuance No: ${issuance?.issuanceNumber || "—"} • Request No: ${issuance?.reqNumber || "—"}`}
+          description="Your verified QR scans are already saved. You can reopen this issuance anytime to finish scanning and release materials."
+          confirmText="Close"
+          cancelText="Stay"
+          onConfirm={() => {
+            setConfirmCloseOpen(false);
+            stopCamera();
+            onClose();
+          }}
+          onClose={() => setConfirmCloseOpen(false)}
+        />
+      )}
+    </>
+  );
+
+  const mainIssuanceBody = (
+    <div className={asPage ? "space-y-5" : "space-y-4.5"}>
+      {loading && <ProductionSkeleton />}
+
+      {/* Clean 4-Column Metadata Strip (modal mode only; page mode uses right-hand Summary card) */}
+      {!asPage && issuance && (
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pb-3.5 border-b border-divider">
+          <div className="min-w-0">
+            <div className="type-caption text-ink-muted">Product</div>
+            <div className="type-body-secondary font-medium text-ink mt-0.5 truncate">
+              {issuance.productName}
             </div>
           </div>
-        )}
+          <div className="min-w-0">
+            <div className="type-caption text-ink-muted">Recipe</div>
+            <div className="type-body-secondary font-medium text-ink mt-0.5 truncate">
+              {issuance.recipeName || "—"}
+            </div>
+          </div>
+          <div>
+            <div className="type-caption text-ink-muted">Target output</div>
+            <div className="type-body-secondary font-medium text-ink mt-0.5 tabular-nums">
+              {issuance.requestQuantity} units
+            </div>
+          </div>
+          <div>
+            <div className="type-caption text-ink-muted">
+              {isAlreadyIssued ? "Issued date" : "Verification"}
+            </div>
+            <div className="type-body-secondary font-medium text-ink mt-0.5 tabular-nums">
+              {isAlreadyIssued ? issuedDateLabel || "—" : `${verifiedCount} of ${totalLots} lots`}
+            </div>
+          </div>
+        </div>
+      )}
 
-        {/* QR Code Scanner Panel (Only when NOT issued and NOT all verified) */}
-        {!isAlreadyIssued && !allVerified && cameraVisible && (
-          <div className="rounded-inner border border-border bg-page p-4 space-y-3">
-            {/* Calm Panel Header */}
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <div className="type-label-field text-ink">QR code scanner</div>
-                <p className="type-caption text-ink-muted mt-0.5">
-                  Point camera at Goods &amp; Receiving packaging QR code
-                </p>
+      {/* QR Code Scanner Panel (Only when NOT issued and NOT all verified) */}
+      {!isAlreadyIssued && !allVerified && cameraVisible && (
+        <div className={asPage ? "rounded-card border border-border bg-surface p-5 space-y-4" : "rounded-inner border border-border bg-page p-4 space-y-3"}>
+          {/* Calm Panel Header */}
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <div className="type-label-field text-ink">QR code scanner</div>
+              <p className="type-caption text-ink-muted mt-0.5">
+                Point camera at Goods &amp; Receiving packaging QR code
+              </p>
               </div>
               <div className="flex items-center gap-1.5 shrink-0">
                 <button
@@ -922,7 +969,7 @@ export default function MaterialIssuanceModal({
         )}
 
         {/* Clean Figma Reserved Ingredient Lots Table */}
-        <div className="space-y-2">
+        <div className={asPage ? "rounded-card border border-border bg-surface p-5 space-y-3" : "space-y-2"}>
           <div className="type-label-field text-ink">Reserved ingredient lots</div>
 
           <div className="overflow-x-auto">
@@ -1027,22 +1074,176 @@ export default function MaterialIssuanceModal({
           </div>
         </div>
       </div>
+  );
 
-      {/* Confirm Material Issuance Modal (Unchanged Workflow) */}
-      <ActionConfirmModal
-        open={confirmIssueOpen}
-        title="Confirm Material Issuance"
-        subtitle={`Issuance No: ${issuance?.issuanceNumber || "—"} • Request No: ${issuance?.reqNumber || "—"}`}
-        description={`Are you sure you want to issue all ${totalLots} verified material lot(s) for ${issuance?.productName || "this request"}? This will deduct the reserved lots from stock and send the batch to Production Tracking as Not Yet Started.`}
-        confirmText="Confirm Issuance"
-        loading={issuing}
-        loadingText="Issuing..."
-        onConfirm={async () => {
-          await handleIssueMaterials();
-          setConfirmIssueOpen(false);
-        }}
-        onClose={() => setConfirmIssueOpen(false)}
-      />
+  if (asPage) {
+    if (!open) return null;
+
+    return (
+      <div className="space-y-5 animate-page-in">
+        {/* Hidden canvas for jsQR analysis */}
+        <canvas ref={canvasRef} className="hidden" />
+
+        {/* Page Header (no Back link, matching Production Requests) */}
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h2 className="type-page-title text-ink">
+                {issuance?.issuanceNumber || "Material Issuance"}
+              </h2>
+              {issuance && <StatusBadge status={displayStatus} />}
+            </div>
+            <p className="mt-1 type-body text-ink-muted">
+              {issuance
+                ? `${issuance.reqNumber} · ${issuance.productName} · ${issuance.requestQuantity} units`
+                : "Loading issuance details..."}
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={handleRequestClose}
+              className="h-9 px-3.5 rounded-control border border-border bg-surface hover:bg-subtle type-label-button text-ink cursor-pointer shadow-none"
+            >
+              Close
+            </Button>
+
+            {!isAlreadyIssued && !isAdmin && (
+              <Button
+                type="button"
+                onClick={() => {
+                  if (!allVerified && !isAlreadyIssued) {
+                    toast.error("Please verify all ingredient lots before issuing.");
+                    return;
+                  }
+                  setConfirmIssueOpen(true);
+                }}
+                disabled={!allVerified || issuing}
+                className={`h-9 px-4 rounded-control type-label-button transition-opacity shadow-none ${
+                  allVerified
+                    ? "bg-primary text-on-brand hover:bg-primary-hover cursor-pointer"
+                    : "bg-primary/45 text-on-brand cursor-not-allowed"
+                }`}
+              >
+                {issuing ? "Issuing..." : "Issue materials"}
+              </Button>
+            )}
+          </div>
+        </div>
+
+        {/* 2-Column Layout: Scanner + Reserved Lots (Left) & Issuance Summary (Right) */}
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+          <div className="xl:col-span-8 min-w-0">{mainIssuanceBody}</div>
+
+          <div className="xl:col-span-4 min-w-0">
+            <div className="rounded-card border border-border bg-surface p-5 space-y-4">
+              <div className="type-label-field text-ink">Issuance summary</div>
+
+              <dl className="space-y-2.5 text-sm">
+                <div className="flex items-start justify-between gap-3">
+                  <dt className="type-caption text-ink-muted">Issuance No.</dt>
+                  <dd className="type-body-secondary font-medium text-ink text-right tabular-nums">
+                    {issuance?.issuanceNumber || "—"}
+                  </dd>
+                </div>
+                <div className="flex items-start justify-between gap-3">
+                  <dt className="type-caption text-ink-muted">Request No.</dt>
+                  <dd className="type-body-secondary font-medium text-ink text-right tabular-nums">
+                    {issuance?.reqNumber || "—"}
+                  </dd>
+                </div>
+                <div className="flex items-start justify-between gap-3">
+                  <dt className="type-caption text-ink-muted">Product</dt>
+                  <dd className="type-body-secondary font-medium text-ink text-right">
+                    {issuance?.productName || "—"}
+                  </dd>
+                </div>
+                <div className="flex items-start justify-between gap-3">
+                  <dt className="type-caption text-ink-muted">Recipe</dt>
+                  <dd className="type-body-secondary font-medium text-ink text-right">
+                    {issuance?.recipeName || "—"}
+                  </dd>
+                </div>
+                <div className="flex items-start justify-between gap-3">
+                  <dt className="type-caption text-ink-muted">Target output</dt>
+                  <dd className="type-body-secondary font-medium text-ink text-right tabular-nums">
+                    {issuance ? `${issuance.requestQuantity} units` : "—"}
+                  </dd>
+                </div>
+                <div className="flex items-start justify-between gap-3">
+                  <dt className="type-caption text-ink-muted">Status</dt>
+                  <dd className="text-right">
+                    <StatusBadge status={displayStatus} />
+                  </dd>
+                </div>
+                <div className="flex items-start justify-between gap-3">
+                  <dt className="type-caption text-ink-muted">Verification</dt>
+                  <dd className="type-body-secondary font-medium text-ink text-right tabular-nums">
+                    {isAlreadyIssued ? `${totalLots} of ${totalLots} lots` : `${verifiedCount} of ${totalLots} lots`}
+                  </dd>
+                </div>
+                <div className="flex items-start justify-between gap-3">
+                  <dt className="type-caption text-ink-muted">Issued by</dt>
+                  <dd className="type-body-secondary font-medium text-ink text-right">
+                    {issuance?.issuedBy || "Inventory Manager"}
+                  </dd>
+                </div>
+                {isAlreadyIssued && issuedDateLabel && (
+                  <div className="flex items-start justify-between gap-3">
+                    <dt className="type-caption text-ink-muted">Issued date</dt>
+                    <dd className="type-body-secondary font-medium text-ink text-right tabular-nums">
+                      {issuedDateLabel}
+                    </dd>
+                  </div>
+                )}
+              </dl>
+
+              <div className="pt-3 border-t border-divider type-caption text-ink-muted">
+                {!isAlreadyIssued && isAdmin
+                  ? "Admin view-only mode (materials are verified and issued by the IMS Manager)."
+                  : isAlreadyIssued
+                    ? "Materials have been released and this batch is now in Production Tracking."
+                    : "Scan all reserved ingredient lot QR codes to enable releasing materials to Production Tracking."}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {confirmModals}
+      </div>
+    );
+  }
+
+  return (
+    <ModalWrapper
+      open={open}
+      title={issuance?.issuanceNumber || "Material Issuance"}
+      titleBadge={issuance ? <StatusBadge status={displayStatus} /> : undefined}
+      subtitle={
+        issuance
+          ? `${issuance.reqNumber} · ${issuance.productName} · ${issuance.requestQuantity} units`
+          : "Loading issuance details..."
+      }
+      onClose={() => {
+        stopCamera();
+        onClose();
+      }}
+      maxWidthPx={680}
+      confirmOnClose={!isAlreadyIssued}
+      footer={modalFooter}
+    >
+      {/* Hidden canvas for jsQR analysis */}
+      <canvas ref={canvasRef} className="hidden" />
+
+      {mainIssuanceBody}
+
+      {confirmModals}
     </ModalWrapper>
   );
+}
+
+export function MaterialIssuanceView(props: Omit<MaterialIssuanceModalProps, "asPage">) {
+  return <MaterialIssuanceModal {...props} asPage />;
 }
