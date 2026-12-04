@@ -2,6 +2,7 @@
 
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import React, { useEffect, useState } from "react";
+import { toast } from "sonner";
 import ModalWrapper from "./ModalWrapper";
 import { ModalCloseButton } from "@/components/shared/ModalCloseContext";
 import { Supplier } from "./types";
@@ -53,7 +54,6 @@ function SupplierDetailsModalContent({
   const [recentOrders, setRecentOrders] = useState<RecentOrder[]>([]);
   const [loading, setLoading] = useState(true);
 
-  const [error, setError] = useState("");
   useEffect(() => {
     let cancelled = false;
     if (!supplier) return;
@@ -63,7 +63,7 @@ function SupplierDetailsModalContent({
         setRecentOrders(data.recentOrders);
       }
     }).catch(() => {
-      if (!cancelled) setError("Unable to load details. Close and reopen to try again.");
+      if (!cancelled) toast.error("Unable to load details. Close and reopen to try again.");
     }).finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [supplier]);
@@ -94,15 +94,6 @@ function SupplierDetailsModalContent({
       bodyClassName="min-h-0 flex-1 flex flex-col overflow-hidden"
     >
       <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-6 py-6 space-y-5 custom-scrollbar">
-        {error && (
-          <div
-            role="alert"
-            className="rounded-control border border-notice-danger-border bg-notice-danger-bg px-3.5 py-2.5 type-body-secondary text-notice-danger-text"
-          >
-            {error}
-          </div>
-        )}
-
         {/* Contact Information */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-3.5 rounded-card border border-border bg-page px-4.5 py-4">
           <div className="min-w-0">

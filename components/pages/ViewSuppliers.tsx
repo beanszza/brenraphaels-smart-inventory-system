@@ -111,7 +111,6 @@ export default function ResourcesSuppliersPage({ data }: { data: ResourcesData }
   const [openCategoryModal, setOpenCategoryModal] = useState(false);
   const [editingCategory, setEditingCategory] = useState<CategoryItem | null>(null);
   const [deletingCategory, setDeletingCategory] = useState<CategoryItem | null>(null);
-  const [deleteCategoryError, setDeleteCategoryError] = useState<string | null>(null);
   // Shown after the user confirms deleting a category that still has linked supplies.
   const [blockedDeleteCategory, setBlockedDeleteCategory] = useState<CategoryItem | null>(null);
   const [isDeletingCategory, setIsDeletingCategory] = useState(false);
@@ -167,7 +166,6 @@ export default function ResourcesSuppliersPage({ data }: { data: ResourcesData }
   };
 
   const handleOpenDeleteCategory = (cat: CategoryItem) => {
-    setDeleteCategoryError(null);
     setDeletingCategory(cat);
   };
 
@@ -177,16 +175,13 @@ export default function ResourcesSuppliersPage({ data }: { data: ResourcesData }
     if ((deletingCategory.itemCount ?? 0) > 0) {
       setBlockedDeleteCategory(deletingCategory);
       setDeletingCategory(null);
-      setDeleteCategoryError(null);
       return;
     }
 
     try {
       setIsDeletingCategory(true);
-      setDeleteCategoryError(null);
       const res = await deleteCategory(deletingCategory.categoryId);
       if (!res.success) {
-        setDeleteCategoryError(res.message);
         toast.error(res.message);
         return;
       }
@@ -201,7 +196,6 @@ export default function ResourcesSuppliersPage({ data }: { data: ResourcesData }
     } catch (err: unknown) {
       const e = err as { message?: string };
       const msg = e?.message || "Failed to delete category.";
-      setDeleteCategoryError(msg);
       toast.error(msg);
     } finally {
       setIsDeletingCategory(false);
@@ -450,12 +444,10 @@ export default function ResourcesSuppliersPage({ data }: { data: ResourcesData }
         confirmText="Delete Category"
         loading={isDeletingCategory}
         loadingText="Deleting..."
-        errorMessage={deleteCategoryError}
         onConfirm={handleConfirmDeleteCategory}
         onClose={() => {
           if (!isDeletingCategory) {
             setDeletingCategory(null);
-            setDeleteCategoryError(null);
           }
         }}
       />

@@ -53,24 +53,31 @@ export async function saveSupply(input: SupplyInput, id?: number): Promise<Resul
     check(Number.isFinite(input.minStock) && input.minStock > 0 && Number.isFinite(input.maxStock) && input.maxStock >= input.minStock, "Stock limits must be positive; maximum must be at least minimum.");
     check(typeof input.isActive === "boolean", "Invalid status.");
     check(Array.isArray(input.supplierIds) && input.supplierIds.length > 0 && input.supplierIds.every(validId), "Select at least one supplier.");
+    const supplierIds = [...new Set(input.supplierIds)];
     const targetId = await prisma.$transaction(async tx => {
-      const category = await tx.categories.findUnique({ where: { CategoryId: input.categoryId } });
+      const [category, uom, duplicateItem, existingSupplierCount, existingItem] = await Promise.all([
+        tx.categories.findUnique({ where: { CategoryId: input.categoryId } }),
+        tx.unitOfMeasures.findUnique({ where: { UomId: input.uomId } }),
+        tx.items.findFirst({ where: { ItemName: { equals: input.itemName.trim(), mode: "insensitive" }, ...(id ? { ItemId: { not: id } } : {}) } }),
+        tx.suppliers.count({ where: { SupplierId: { in: supplierIds } } }),
+        id ? tx.items.findUnique({ where: { ItemId: id } }) : Promise.resolve(null),
+      ]);
       check(
         category &&
           !category.CategoryName.toLowerCase().includes("finished good") &&
           decodeCategoryDescription(category.Description, (category as { IsActive?: boolean }).IsActive).isActive,
         "Select an active supply category."
       );
-      check(await tx.unitOfMeasures.findUnique({ where: { UomId: input.uomId } }), "Invalid unit of measure.");
-      check(!await tx.items.findFirst({ where: { ItemName: { equals: input.itemName.trim(), mode: "insensitive" }, ...(id ? { ItemId: { not: id } } : {}) } }), "An item with this name already exists.");
-      const supplierIds = [...new Set(input.supplierIds)];
-      check(await tx.suppliers.count({ where: { SupplierId: { in: supplierIds } } }) === supplierIds.length, "One of the suppliers no longer exists.");
+      check(uom, "Invalid unit of measure.");
+      check(!duplicateItem, "An item with this name already exists.");
+      check(existingSupplierCount === supplierIds.length, "One of the suppliers no longer exists.");
       const data = { ItemName: input.itemName.trim(), CategoryId: input.categoryId, UomId: input.uomId,
         StockUomId: input.uomId, MinStockLevel: input.minStock, MaxStockLevel: input.maxStock, IsActive: input.isActive };
       let itemId = id;
       if (itemId) {
-        check(await tx.items.findUnique({ where: { ItemId: itemId } }), "Supply item no longer exists.");
+        check(existingItem, "Supply item no longer exists.");
         await tx.items.update({ where: { ItemId: itemId }, data });
+        await tx.supplierItems.deleteMany({ where: { ItemId: itemId, SupplierId: { notIn: supplierIds } } });
       } else {
         const year = new Date().getFullYear();
         const seq = await tx.documentSequences.upsert({ where: { DocType_Year: { DocType: "Item", Year: year } },
@@ -78,13 +85,31 @@ export async function saveSupply(input: SupplyInput, id?: number): Promise<Resul
         const item = await tx.items.create({ data: { ...data, ItemCode: `SPL-${year}-${String(seq.LastNumber).padStart(4, "0")}` } });
         itemId = item.ItemId;
       }
-      await tx.supplierItems.deleteMany({ where: { ItemId: itemId, SupplierId: { notIn: supplierIds } } });
-      for (const supplierId of supplierIds) {
-        await tx.supplierItems.upsert({ where: { SupplierId_ItemId: { SupplierId: supplierId, ItemId: itemId } },
-          update: {}, create: { ...linkDefaults, SupplierId: supplierId, ItemId: itemId, PurchaseUomId: input.uomId } });
+      const linkRows = supplierIds.map((supplierId) => ({
+        ...linkDefaults,
+        SupplierId: supplierId,
+        ItemId: itemId!,
+        PurchaseUomId: input.uomId,
+      }));
+      if (typeof tx.supplierItems.createMany === "function") {
+        await tx.supplierItems.createMany({ data: linkRows, skipDuplicates: true });
+        if (id && typeof tx.supplierItems.updateMany === "function") {
+          await tx.supplierItems.updateMany({
+            where: { ItemId: itemId, SupplierId: { in: supplierIds }, IsActive: false },
+            data: { IsActive: true },
+          });
+        }
+      } else {
+        for (const row of linkRows) {
+          await tx.supplierItems.upsert({
+            where: { SupplierId_ItemId: { SupplierId: row.SupplierId, ItemId: row.ItemId } },
+            update: { IsActive: true },
+            create: row,
+          });
+        }
       }
       return itemId;
-    });
+    }, { maxWait: 10000, timeout: 15000 });
     await recordAudit(staff, { module: "Resources & Suppliers", action: id ? "record.updated" : "record.created", version: auditVersion(input),
       target: { type: "item", id: targetId, name: input.itemName.trim() },
       description: `${staff.name} ${id ? "updated" : "created"} supply item ${input.itemName.trim()} and its supplier links` });
@@ -120,7 +145,7 @@ export async function saveSupplier(input: SupplierInput, id?: number): Promise<R
         return created.SupplierId;
       }
       return id;
-    });
+    }, { maxWait: 10000, timeout: 15000 });
     await recordAudit(staff, { module: "Resources & Suppliers", action: id ? "record.updated" : "record.created", version: auditVersion(input),
       target: { type: "supplier", id: targetId, name: input.companyName.trim() },
       description: `${staff.name} ${id ? "updated" : "created"} supplier ${input.companyName.trim()}` });

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { toast } from "sonner";
 import { Trash2 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -49,7 +50,6 @@ function CategoryModalForm({
   const [descError, setDescError] = useState("");
   const [descWarning, setDescWarning] = useState("");
   const [isSaving, setIsSaving] = useState(false);
-  const [saveError, setSaveError] = useState("");
   const [confirmSaveOpen, setConfirmSaveOpen] = useState(false);
 
   const validateName = (val: string) => {
@@ -143,7 +143,6 @@ function CategoryModalForm({
     setConfirmSaveOpen(false);
     try {
       setIsSaving(true);
-      setSaveError("");
       await onSave({
         categoryName: categoryName.trim(),
         description: description.trim(),
@@ -151,7 +150,7 @@ function CategoryModalForm({
         hasExpiry,
       });
     } catch (err: any) {
-      setSaveError(err instanceof Error ? err.message : "Unable to save category. Please try again.");
+      toast.error(err instanceof Error ? err.message : "Unable to save category. Please try again.");
     } finally {
       setIsSaving(false);
     }
@@ -173,11 +172,6 @@ function CategoryModalForm({
       maxWidthPx={540}
     >
       <div className="space-y-4.5">
-        {saveError && (
-          <div className="rounded-control border border-status-red-border bg-status-red-bg p-3 type-body text-status-red animate-in fade-in-50">
-            {saveError}
-          </div>
-        )}
         {/* Category Name */}
         <div className="space-y-1.5">
           <div className="flex items-center justify-between">

@@ -505,3 +505,78 @@ it("allows deleting a category only when it has zero connected items", async () 
   });
 });
 
+it("creates and edits a supply linked to many suppliers in bulk without per-supplier upsert loops", async () => {
+  const createdLinks: Array<{ SupplierId: number; ItemId: number; IsActive: boolean; UnitPrice: number }> = [];
+  const createMany = vi.fn(async ({ data }: { data: typeof createdLinks }) => {
+    for (const row of data) {
+      if (!createdLinks.some((l) => l.SupplierId === row.SupplierId && l.ItemId === row.ItemId)) {
+        createdLinks.push({ ...row });
+      }
+    }
+    return { count: data.length };
+  });
+  const updateMany = vi.fn(async ({ where, data }: { where: { SupplierId: { in: number[] } }; data: { IsActive: boolean } }) => {
+    for (const row of createdLinks) {
+      if (where.SupplierId.in.includes(row.SupplierId)) row.IsActive = data.IsActive;
+    }
+    return { count: 1 };
+  });
+  const deleteMany = vi.fn(async ({ where }: { where: { SupplierId: { notIn: number[] } } }) => {
+    for (let i = createdLinks.length - 1; i >= 0; i--) {
+      if (!where.SupplierId.notIn.includes(createdLinks[i].SupplierId)) createdLinks.splice(i, 1);
+    }
+    return { count: 0 };
+  });
+
+  const manySupplierIds = [1, 2, 3, 4, 5, 6, 7, 8];
+  db.$transaction.mockImplementationOnce(async (callback, options) => {
+    expect(options).toEqual({ maxWait: 10000, timeout: 15000 });
+    return callback({
+      categories: { findUnique: async () => ({ CategoryName: "Ingredients", Description: "" }) },
+      unitOfMeasures: { findUnique: async () => ({ UomId: 1 }) },
+      suppliers: { count: async () => manySupplierIds.length },
+      documentSequences: { upsert: async () => ({ LastNumber: 42 }) },
+      items: {
+        findFirst: async () => null,
+        create: async () => ({ ItemId: 101 }),
+      },
+      supplierItems: { createMany, updateMany, deleteMany },
+    });
+  });
+
+  const createRes = await saveSupply({ ...supply, itemName: "Vanilla Extract", supplierIds: manySupplierIds });
+  expect(createRes).toEqual({ success: true, message: "Supply item saved successfully." });
+  expect(createMany).toHaveBeenCalledTimes(1);
+  expect(createMany).toHaveBeenCalledWith(expect.objectContaining({ skipDuplicates: true }));
+  expect(deleteMany).not.toHaveBeenCalled();
+  expect(createdLinks.map((l) => l.SupplierId)).toEqual(manySupplierIds);
+
+  // Edit: keep 1, 2 (preserve custom UnitPrice), reactivate 3, remove 4..8, add 9 and 10
+  createdLinks[0].UnitPrice = 125;
+  createdLinks[2].IsActive = false;
+  const editedSupplierIds = [1, 2, 3, 9, 10];
+  db.$transaction.mockImplementationOnce(async (callback, options) => {
+    expect(options).toEqual({ maxWait: 10000, timeout: 15000 });
+    return callback({
+      categories: { findUnique: async () => ({ CategoryName: "Ingredients", Description: "" }) },
+      unitOfMeasures: { findUnique: async () => ({ UomId: 1 }) },
+      suppliers: { count: async () => editedSupplierIds.length },
+      items: {
+        findFirst: async () => null,
+        findUnique: async () => ({ ItemId: 101, ItemName: "Vanilla Extract" }),
+        update: async () => ({ ItemId: 101 }),
+      },
+      supplierItems: { createMany, updateMany, deleteMany },
+    });
+  });
+
+  const editRes = await saveSupply({ ...supply, itemName: "Vanilla Extract", supplierIds: editedSupplierIds }, 101);
+  expect(editRes).toEqual({ success: true, message: "Supply item saved successfully." });
+  expect(deleteMany).toHaveBeenCalledTimes(1);
+  expect(createMany).toHaveBeenCalledTimes(2);
+  expect(updateMany).toHaveBeenCalledTimes(1);
+  expect(createdLinks.map((l) => l.SupplierId)).toEqual(editedSupplierIds);
+  expect(createdLinks.find((l) => l.SupplierId === 1)?.UnitPrice).toBe(125);
+  expect(createdLinks.find((l) => l.SupplierId === 3)?.IsActive).toBe(true);
+});
+

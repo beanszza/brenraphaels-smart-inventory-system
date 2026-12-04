@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useMemo } from "react";
+import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -193,7 +194,6 @@ function SupplyModalForm({
   const availableCategories = rawCategories.filter((c) => c.isActive !== false);
 
   const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState("");
   const [confirmSaveOpen, setConfirmSaveOpen] = useState(false);
   const [itemName, setItemName] = useState(editingItem?.itemName ?? "");
   const [categoryId, setCategoryId] = useState(() => {
@@ -327,7 +327,6 @@ function SupplyModalForm({
     if (saving) return;
     setConfirmSaveOpen(false);
     setSaving(true);
-    setSaveError("");
     try {
       await onSave({
       itemName: itemName.trim(),
@@ -339,7 +338,7 @@ function SupplyModalForm({
       supplierIds: selectedSupplierIds,
     });
     } catch (error) {
-      setSaveError(error instanceof Error ? error.message : "Unable to save. Please try again.");
+      toast.error(error instanceof Error ? error.message : "Unable to save. Please try again.");
     } finally {
       setSaving(false);
     }
@@ -370,19 +369,6 @@ function SupplyModalForm({
         className="flex min-h-0 flex-1 flex-col overflow-hidden"
       >
         <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-6 py-6 custom-scrollbar">
-          {saveError && (
-            <div
-              role="alert"
-              className="mb-5 rounded-control border border-notice-danger-border bg-notice-danger-bg px-3.5 py-2.5 type-body-secondary text-notice-danger-text"
-            >
-              {saveError}
-            </div>
-          )}
-          {saving && (
-            <p role="status" className="mb-4 type-body-secondary text-ink-muted">
-              Saving...
-            </p>
-          )}
           <fieldset disabled={saving} className="space-y-5">
             {/* Supply Name */}
             <div className="space-y-1.5">

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useMemo } from "react";
+import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Plus } from "lucide-react";
@@ -40,7 +41,6 @@ function RecipeModalForm({
   onSave,
 }: RecipeModalProps) {
   const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState("");
   const [confirmSaveOpen, setConfirmSaveOpen] = useState(false);
   const [recipeName, setRecipeName] = useState(editingRecipe?.recipeName ?? "");
   const [selectedProductName, setSelectedProductName] = useState(
@@ -138,7 +138,6 @@ function RecipeModalForm({
     const parsedBatchSize = Number(batchSize);
     setConfirmSaveOpen(false);
     setSaving(true);
-    setSaveError("");
     try {
       await onSave({
         recipeName: recipeName.trim(),
@@ -153,7 +152,7 @@ function RecipeModalForm({
         isActive: recipeActive,
       });
     } catch (error: unknown) {
-      setSaveError(error instanceof Error ? error.message : "Unable to save. Please try again.");
+      toast.error(error instanceof Error ? error.message : "Unable to save. Please try again.");
     } finally {
       setSaving(false);
     }
@@ -190,11 +189,6 @@ function RecipeModalForm({
           handleRequestSave();
         }}
       >
-        {saveError && (
-          <p role="alert" className="mb-3 type-body text-status-red font-medium animate-in fade-in-50">
-            {saveError}
-          </p>
-        )}
         <fieldset disabled={saving} className="space-y-4">
           {/* Recipe Name */}
           <div>

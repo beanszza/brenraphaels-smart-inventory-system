@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useMemo } from "react";
+import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { ChevronLeft, Plus, Trash2, Check, X } from "lucide-react";
@@ -58,7 +59,6 @@ export default function RecipeFormPage({
   );
 
   const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState("");
   const [confirmSaveOpen, setConfirmSaveOpen] = useState(false);
   const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false);
 
@@ -221,7 +221,6 @@ export default function RecipeFormPage({
       removedIds.forEach((id) => delete next[id]);
       return next;
     });
-    setSaveError("");
   };
 
   const requestRemoveCategory = (categoryName: string) => {
@@ -333,7 +332,7 @@ export default function RecipeFormPage({
     }
 
     if (checkedCategories.length === 0 || activeRows.length === 0) {
-      setSaveError("Check at least one category and add at least one item.");
+      toast.error("Check at least one category and add at least one item.");
       isValid = false;
     }
 
@@ -351,7 +350,6 @@ export default function RecipeFormPage({
 
     if (!isValid) return;
 
-    setSaveError("");
     setConfirmSaveOpen(true);
   };
 
@@ -359,7 +357,6 @@ export default function RecipeFormPage({
     const parsedBatchSize = Number(batchSize);
     setConfirmSaveOpen(false);
     setSaving(true);
-    setSaveError("");
     try {
       await onSave({
         recipeName: recipeName.trim(),
@@ -375,7 +372,7 @@ export default function RecipeFormPage({
         isActive: recipeActive,
       });
     } catch (error: unknown) {
-      setSaveError(
+      toast.error(
         error instanceof Error ? error.message : "Unable to save. Please try again."
       );
     } finally {
@@ -412,15 +409,6 @@ export default function RecipeFormPage({
           </p>
         </div>
       </div>
-
-      {saveError && (
-        <div
-          role="alert"
-          className="rounded-control border border-destructive bg-status-red-bg px-4 py-3 type-body text-status-red-fg"
-        >
-          {saveError}
-        </div>
-      )}
 
       <form
         onSubmit={(e) => {

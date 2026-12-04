@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { toast } from "sonner";
 import ModalWrapper from "./ModalWrapper";
 import { ModalNativeCloseButton } from "@/components/shared/ModalCloseContext";
 import { SupplyItem } from "./types";
@@ -43,7 +44,6 @@ function SupplyDetailsModalContent({
   const [recentOrders, setRecentOrders] = useState<RecentOrder[]>([]);
   const [loading, setLoading] = useState(true);
 
-  const [error, setError] = useState("");
   useEffect(() => {
     let cancelled = false;
     if (!item) return;
@@ -53,7 +53,7 @@ function SupplyDetailsModalContent({
         setRecentOrders(data.recentOrders);
       }
     }).catch(() => {
-      if (!cancelled) setError("Unable to load details. Close and reopen to try again.");
+      if (!cancelled) toast.error("Unable to load details. Close and reopen to try again.");
     }).finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [item]);
@@ -95,15 +95,6 @@ function SupplyDetailsModalContent({
       bodyClassName="min-h-0 flex-1 flex flex-col overflow-hidden"
     >
       <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-6 py-6 space-y-5 custom-scrollbar">
-        {error && (
-          <div
-            role="alert"
-            className="rounded-control border border-notice-danger-border bg-notice-danger-bg px-3.5 py-2.5 type-body-secondary text-notice-danger-text"
-          >
-            {error}
-          </div>
-        )}
-
         {/* Stock Status Cards */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
           <div className="rounded-card border border-border bg-surface p-4 shadow-card space-y-1">
