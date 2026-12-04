@@ -1,5 +1,6 @@
 "use client";
 import { FilterRow, StatusTabs } from "@/components/shared/StatusTabs";
+import { FilterSelect } from "@/components/shared/FilterSelect";
 import { useTrackedTransition } from "@/hooks/use-loading-bar";
 import { actionResponse } from "@/lib/resources/action-response";
 import { listTransfers, getTransfer } from "@/app/actions/stock-transfer/transfers";
@@ -85,8 +86,9 @@ export default function StockTransferModule({
   const [rawStatusTab, setActiveStatusTab] = useState<string>("All");
   const activeStatusTab = !isAdmin && rawStatusTab === "Requests" ? "All" : rawStatusTab;
 
-  // Search & Pagination
+  // Search, Sort & Pagination
   const [search, setSearch] = useState("");
+  const [sortOrder, setSortOrder] = useState<"newest" | "oldest">("newest");
   const [page, setPage] = useState(1);
   const pageSize = 10;
 
@@ -139,9 +141,9 @@ export default function StockTransferModule({
     return counts;
   }, [requests]);
 
-  // Filtered List
+  // Filtered & Sorted List
   const filteredRequests = useMemo(() => {
-    return requests.filter((r) => {
+    const filtered = requests.filter((r) => {
       // Tab filter
       if (activeStatusTab === "Requests") {
         if (r.status !== "Pending Approval") return false;
@@ -166,7 +168,14 @@ export default function StockTransferModule({
       }
       return true;
     });
-  }, [requests, activeStatusTab, search]);
+
+    return [...filtered].sort((a, b) => {
+      const aTime = new Date(a.createdAt || a.requestDate || 0).getTime();
+      const bTime = new Date(b.createdAt || b.requestDate || 0).getTime();
+      const cmp = aTime !== bTime ? aTime - bTime : (a.requestId ?? 0) - (b.requestId ?? 0);
+      return sortOrder === "newest" ? -cmp : cmp;
+    });
+  }, [requests, activeStatusTab, search, sortOrder]);
 
   // Paginated List
   const totalCount = filteredRequests.length;
@@ -444,6 +453,19 @@ export default function StockTransferModule({
                   setSearch(e.target.value);
                   setPage(1);
                 }}
+              />
+              <FilterSelect
+                label="Sort"
+                prefix="Sort:"
+                value={sortOrder}
+                onChange={(val) => {
+                  setSortOrder(val as "newest" | "oldest");
+                  setPage(1);
+                }}
+                options={[
+                  { value: "newest", label: "Newest to oldest" },
+                  { value: "oldest", label: "Oldest to newest" },
+                ]}
               />
             </FilterRow>
           </StatusTabs>
