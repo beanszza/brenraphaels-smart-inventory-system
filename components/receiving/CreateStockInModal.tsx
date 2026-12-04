@@ -8,7 +8,7 @@ import { AlertCircle, AlertTriangle, ChevronDown, Download } from "lucide-react"
 import { QRCodeCanvas } from "qrcode.react";
 import { Button } from "@/components/ui/button";
 import ModalWrapper from "@/components/resources-suppliers/ModalWrapper";
-import { ModalNativeCloseButton } from "@/components/shared/ModalCloseContext";
+import { ActionConfirmModal } from "@/components/shared/ActionConfirmModal";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import NestedDialog from "./NestedDialog";
 import { GRN, StockIn } from "./types";
@@ -107,6 +107,7 @@ function CreateStockInBody({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [confirmCancelOpen, setConfirmCancelOpen] = useState(false);
 
   useEffect(() => {
     if (!active || initialEligibleGrns !== undefined) return;
@@ -327,7 +328,7 @@ function CreateStockInBody({
               <Button
                 type="button"
                 variant="outline"
-                onClick={onClose}
+                onClick={() => setConfirmCancelOpen(true)}
                 disabled={submitting}
                 className="rounded-control border border-border bg-surface px-4 h-9 type-label-button text-ink hover:bg-subtle shadow-none cursor-pointer"
               >
@@ -648,13 +649,14 @@ function CreateStockInBody({
         {/* Modal Footer (Modal Mode Only) */}
         {variant === "modal" && (
           <div className="flex flex-wrap items-center justify-end gap-2 pt-4 border-t border-divider">
-            <ModalNativeCloseButton
-              fallbackOnClose={onClose}
+            <button
+              type="button"
+              onClick={() => setConfirmCancelOpen(true)}
               disabled={submitting}
               className="h-9 px-3.5 rounded-control border border-border bg-surface type-label-button-sm text-ink hover:bg-subtle transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
             >
               Cancel
-            </ModalNativeCloseButton>
+            </button>
             <button
               type="button"
               disabled={lines.length === 0 || submitting}
@@ -666,6 +668,21 @@ function CreateStockInBody({
           </div>
         )}
       </div>
+
+      {/* Cancel Confirmation Modal */}
+      <ActionConfirmModal
+        open={confirmCancelOpen}
+        title="Discard Stock-In?"
+        subtitle={selectedGrn ? `GRN: ${selectedGrn.grnNumber}` : undefined}
+        description="Are you sure you want to cancel? Any unsaved stock-in details or storage notes will be lost."
+        confirmLabel="Discard & Leave"
+        cancelLabel="Stay"
+        onCancel={() => setConfirmCancelOpen(false)}
+        onConfirm={() => {
+          setConfirmCancelOpen(false);
+          onClose();
+        }}
+      />
 
       {/* Confirmation Modal (Nested Radix Dialog) */}
       <NestedDialog
