@@ -62,7 +62,11 @@ export default function ProductionPage({ area, activeTab, initialRows, initialIt
     navigate(`${PRODUCTION_AREAS.kitchen.basePath}?tab=tracking&batch=${batchId}`);
   };
 
-  const hideAreaChrome = area === "kitchen" || area === "quality";
+  const [issuanceViewOpen, setIssuanceViewOpen] = React.useState(
+    Boolean(activeTab === "issuance" && initialIssuanceId)
+  );
+  const hideAreaChrome =
+    area === "kitchen" || area === "quality" || (activeTab === "issuance" && issuanceViewOpen);
 
   return (
     <div className="page-container px-4 sm:px-8 w-full min-h-full space-y-5 animate-page-in">
@@ -108,7 +112,11 @@ export default function ProductionPage({ area, activeTab, initialRows, initialIt
       )}
 
       {activeTab === "issuance" && (
-        <MaterialIssuanceTab initialRows={initialRows} initialIssuanceId={initialIssuanceId} />
+        <MaterialIssuanceTab
+          initialRows={initialRows}
+          initialIssuanceId={initialIssuanceId}
+          onViewOpenChange={setIssuanceViewOpen}
+        />
       )}
 
       {activeTab === "tracking" && (

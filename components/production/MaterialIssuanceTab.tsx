@@ -23,6 +23,7 @@ import { MaterialIssuanceView } from "./MaterialIssuanceModal";
 interface MaterialIssuanceTabProps {
   initialRows: MaterialIssuanceDTO[];
   initialIssuanceId?: number | null;
+  onViewOpenChange?: (open: boolean) => void;
 }
 
 type StatusTab = "All" | "Pending" | "Issued";
@@ -51,7 +52,7 @@ function getLotProgressLabel(iss: MaterialIssuanceDTO) {
   return `${verifiedCount} / ${reservations.length} lots`;
 }
 
-export default function MaterialIssuanceTab({ initialRows, initialIssuanceId }: MaterialIssuanceTabProps) {
+export default function MaterialIssuanceTab({ initialRows, initialIssuanceId, onViewOpenChange }: MaterialIssuanceTabProps) {
   const [issuances, setIssuances] = useState<MaterialIssuanceDTO[]>(initialRows);
   const [loading, setLoading] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>("");
@@ -87,6 +88,13 @@ export default function MaterialIssuanceTab({ initialRows, initialIssuanceId }: 
   const handleOpenScanner = (issuanceId: number) => {
     setSelectedIssuanceId(issuanceId);
     setIsModalOpen(true);
+    onViewOpenChange?.(true);
+  };
+
+  const handleCloseScanner = () => {
+    setIsModalOpen(false);
+    setSelectedIssuanceId(null);
+    onViewOpenChange?.(false);
   };
 
   // Derived unique product names for dropdown filter
@@ -130,10 +138,7 @@ export default function MaterialIssuanceTab({ initialRows, initialIssuanceId }: 
     return (
       <MaterialIssuanceView
         open={isModalOpen}
-        onClose={() => {
-          setIsModalOpen(false);
-          setSelectedIssuanceId(null);
-        }}
+        onClose={handleCloseScanner}
         issuanceId={selectedIssuanceId}
         initialIssuance={issuances.find((i) => i.issuanceId === selectedIssuanceId) ?? null}
         onIssuanceChange={handleIssuanceChange}
