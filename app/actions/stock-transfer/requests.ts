@@ -160,7 +160,10 @@ export async function listRequests(query = "") {
         items: req.StockTransferRequestItems.map((item) => {
           let avail = Number(item.AvailableQuantity);
           let isInsuff = item.IsInsufficient;
-          let suggestedLots = (item.SuggestedLots as any[]) || [];
+          const rawSuggested = Array.isArray(item.SuggestedLots) ? (item.SuggestedLots as any[]) : [];
+          const suggestedLots = rawSuggested.filter(
+            (sl) => sl && (sl.qty === undefined || Number(sl.qty) > 0)
+          );
 
           const matchingLots = item.FinishedProducts?.ItemId ? lotsByItem[item.FinishedProducts.ItemId] || [] : [];
           const totalLotsAvail = matchingLots.reduce(
@@ -171,13 +174,21 @@ export async function listRequests(query = "") {
           if (totalLotsAvail > 0) {
             avail = totalLotsAvail;
             isInsuff = avail < Number(item.RequestedQuantity);
-            if (!suggestedLots || suggestedLots.length === 0) {
-              suggestedLots = matchingLots.map((l) => ({
-                lotId: l.LotId,
-                lotCode: l.LotCode,
-                expiryDate: safeIsoDate(l.ExpiryDate),
-                qty: Math.min(Number(l.QuantityRemaining), Number(item.RequestedQuantity)),
-              }));
+            if (suggestedLots.length === 0) {
+              let remainingToAlloc = Number(item.RequestedQuantity || 0);
+              for (const l of matchingLots) {
+                const rem = Math.max(0, Number(l.QuantityRemaining) - Number(l.ReservedQuantity || 0));
+                if (rem <= 0) continue;
+                if (remainingToAlloc <= 0) break;
+                const alloc = Math.min(rem, remainingToAlloc);
+                suggestedLots.push({
+                  lotId: l.LotId,
+                  lotCode: (l.LotCode || "").replace(/^FG-/i, ""),
+                  expiryDate: safeIsoDate(l.ExpiryDate),
+                  qty: alloc,
+                });
+                remainingToAlloc -= alloc;
+              }
             }
           }
 
@@ -467,7 +478,7 @@ export async function createRequest(body: any = {}) {
           const rem = Math.max(0, Number(lot.QuantityRemaining) - Number(lot.ReservedQuantity || 0));
           availableQty += rem;
 
-          if (remainingToAllocate > 0) {
+          if (remainingToAllocate > 0 && rem > 0) {
             const alloc = Math.min(rem, remainingToAllocate);
             suggestedLots.push({
               lotId: lot.LotId,

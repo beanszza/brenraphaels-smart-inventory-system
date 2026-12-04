@@ -76,7 +76,11 @@ export async function getRequest(idInput: number) {
         requestedQuantity: Number(item.RequestedQuantity),
         availableQuantity: Number(item.AvailableQuantity),
         isInsufficient: item.IsInsufficient,
-        suggestedLots: item.SuggestedLots,
+        suggestedLots: Array.isArray(item.SuggestedLots)
+          ? (item.SuggestedLots as Array<{ qty?: number }>).filter(
+              (sl) => sl && (sl.qty === undefined || Number(sl.qty) > 0)
+            )
+          : item.SuggestedLots,
         notes: item.Notes || "",
       })),
       transfers: (req.StockTransfers || []).map((st) => ({
@@ -91,7 +95,7 @@ export async function getRequest(idInput: number) {
         courierName: st.CourierName || null,
         vehiclePlate: st.VehiclePlate || null,
         driverName: st.DriverName || null,
-        proofOfReceipt: (st as any).ProofOfReceipt || null,
+        proofOfReceipt: (st as { ProofOfReceipt?: string | null }).ProofOfReceipt || null,
         notes: st.Notes || null,
       })),
     };

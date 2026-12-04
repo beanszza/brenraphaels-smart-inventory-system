@@ -366,35 +366,30 @@ function STRDetailsBody({
             <table className="w-full text-left border-collapse">
               <thead className="border-b border-divider">
                 <tr className="whitespace-nowrap">
-                  <th className="pb-2.5 pr-2 type-caption font-medium text-ink-muted">Product</th>
-                  <th className="pb-2.5 px-2 type-caption font-medium text-ink-muted">SKU</th>
-                  <th className="pb-2.5 px-2 type-caption font-medium text-ink-muted">Variant</th>
+                  <th className="pb-2.5 pr-3 type-caption font-medium text-ink-muted">Product</th>
                   <th className="pb-2.5 px-2 text-right type-caption font-medium text-ink-muted">Req. qty</th>
                   <th className="pb-2.5 px-2 text-right type-caption font-medium text-ink-muted">Commissary</th>
                   <th className="pb-2.5 px-2 type-caption font-medium text-ink-muted">Lot</th>
                   <th className="pb-2.5 px-2 type-caption font-medium text-ink-muted">Expiry date</th>
-                  <th className="pb-2.5 pl-2 type-caption font-medium text-ink-muted">Status</th>
+                  <th className="pb-2.5 pl-2 text-right type-caption font-medium text-ink-muted">Status</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-divider">
                 {request.items?.map((item, idx) => (
                   <tr key={idx} className="align-middle">
-                    <td className="py-2.5 pr-3 type-body font-medium text-ink">
-                      {item.productName}
+                    <td className="py-2.5 pr-3">
+                      <div className="type-body font-medium text-ink">{item.productName}</div>
+                      <div className="type-caption text-ink-muted">
+                        {[item.variant || "Standard", item.sku].filter(Boolean).join(" · ")}
+                      </div>
                     </td>
-                    <td className="py-2.5 px-2.5 type-body-secondary text-ink-secondary whitespace-nowrap">
-                      {item.sku || "—"}
-                    </td>
-                    <td className="py-2.5 px-2.5 type-body text-ink-secondary whitespace-nowrap">
-                      {item.variant || "Standard"}
-                    </td>
-                    <td className="py-2.5 px-2.5 text-right type-body font-medium text-ink tabular-nums whitespace-nowrap">
+                    <td className="py-2.5 px-2 text-right type-body font-medium text-ink tabular-nums whitespace-nowrap">
                       {item.requestedQuantity}
                     </td>
-                    <td className="py-2.5 px-2.5 text-right type-body text-ink tabular-nums whitespace-nowrap">
+                    <td className="py-2.5 px-2 text-right type-body text-ink tabular-nums whitespace-nowrap">
                       {item.availableQuantity}
                     </td>
-                    <td className="py-2.5 px-2.5 whitespace-nowrap">
+                    <td className="py-2.5 px-2 whitespace-nowrap">
                       {item.suggestedLots && item.suggestedLots.length > 0 ? (
                         <div className="space-y-1">
                           {item.suggestedLots.map((sl, slIdx) => (
@@ -407,11 +402,11 @@ function STRDetailsBody({
                         <span className="type-body-secondary text-ink-muted">—</span>
                       )}
                     </td>
-                    <td className="py-2.5 px-2.5 whitespace-nowrap">
+                    <td className="py-2.5 px-2 whitespace-nowrap">
                       {item.suggestedLots && item.suggestedLots.length > 0 ? (
                         <div className="space-y-1">
                           {item.suggestedLots.map((sl, slIdx) => (
-                            <div key={slIdx} className="type-body text-ink">
+                            <div key={slIdx} className="type-body-secondary text-ink">
                               {sl.expiryDate ? formatDateDisplay(sl.expiryDate) : "No expiry"}
                             </div>
                           ))}
@@ -420,7 +415,7 @@ function STRDetailsBody({
                         <span className="type-body-secondary text-ink-muted">—</span>
                       )}
                     </td>
-                    <td className="py-2.5 pl-2.5 whitespace-nowrap">
+                    <td className="py-2.5 pl-2 text-right whitespace-nowrap">
                       {item.isInsufficient ? (
                         <span className="inline-flex items-center px-2.5 py-0.5 rounded-pill bg-status-red-bg text-status-red-fg type-caption font-medium">
                           Shortage

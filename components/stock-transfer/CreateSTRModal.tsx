@@ -666,12 +666,11 @@ function CreateSTRBody({
               <table className="w-full text-left border-collapse">
                 <thead className="border-b border-divider">
                   <tr className="whitespace-nowrap">
-                    <th className="pb-2.5 pr-3 type-caption font-medium text-ink-muted min-w-[210px]">Product &amp; variant</th>
-                    <th className="pb-2.5 px-2.5 type-caption font-medium text-ink-muted min-w-[100px]">SKU</th>
-                    <th className="pb-2.5 px-2.5 type-caption font-medium text-ink-muted min-w-[125px]">Commissary</th>
-                    <th className="pb-2.5 px-2.5 type-caption font-medium text-ink-muted min-w-[105px]">Lot</th>
-                    <th className="pb-2.5 px-2.5 type-caption font-medium text-ink-muted min-w-[105px]">Expiry date</th>
-                    <th className="pb-2.5 px-2.5 type-caption font-medium text-ink-muted min-w-[84px]">Qty</th>
+                    <th className="pb-2.5 pr-2 type-caption font-medium text-ink-muted">Product &amp; variant</th>
+                    <th className="pb-2.5 px-2 type-caption font-medium text-ink-muted">Commissary</th>
+                    <th className="pb-2.5 px-2 type-caption font-medium text-ink-muted">Lot</th>
+                    <th className="pb-2.5 px-2 type-caption font-medium text-ink-muted">Expiry date</th>
+                    <th className="pb-2.5 px-2 type-caption font-medium text-ink-muted">Qty</th>
                     <th className="pb-2.5 pl-1 w-8"></th>
                   </tr>
                 </thead>
@@ -685,13 +684,13 @@ function CreateSTRBody({
 
                     return (
                       <tr key={idx} className="align-middle">
-                        <td className="py-2.5 pr-3">
+                        <td className="py-2.5 pr-2 min-w-[180px]">
                           <Select
                             value={row.productId ? String(row.productId) : ""}
                             onValueChange={(val) => handleProductChange(idx, val)}
                             disabled={Boolean(prefill)}
                           >
-                            <SelectTrigger className="h-9 rounded-control border-input bg-surface type-body text-ink w-full">
+                            <SelectTrigger className="h-9 rounded-control border-input bg-surface type-body-secondary text-ink w-full">
                               <SelectValue placeholder="Select Finished Product" />
                             </SelectTrigger>
                             <SelectContent className="max-h-60 bg-surface border-border">
@@ -708,16 +707,15 @@ function CreateSTRBody({
                                 ))}
                             </SelectContent>
                           </Select>
+                          {row.sku && (
+                            <p className="mt-1 type-caption text-ink-muted">{row.sku}</p>
+                          )}
                         </td>
 
-                        <td className="py-2.5 px-2.5 type-body-secondary text-ink-secondary whitespace-nowrap">
-                          {row.sku || "—"}
-                        </td>
-
-                        <td className="py-2.5 px-2.5 whitespace-nowrap">
+                        <td className="py-2.5 px-2 whitespace-nowrap">
                           {row.productId ? (
                             <div className="flex items-center gap-1.5">
-                              <span className="type-body text-ink tabular-nums">
+                              <span className="type-body-secondary text-ink tabular-nums">
                                 {row.availableQuantity}
                               </span>
                               {isInsufficient ? (
@@ -731,11 +729,11 @@ function CreateSTRBody({
                               )}
                             </div>
                           ) : (
-                            <span className="type-body text-ink-muted">—</span>
+                            <span className="type-body-secondary text-ink-muted">—</span>
                           )}
                         </td>
 
-                        <td className="py-2.5 px-2.5 whitespace-nowrap">
+                        <td className="py-2.5 px-2 whitespace-nowrap">
                           {row.productId ? (
                             row.isChecking ? (
                               <Skeleton aria-label="Checking stock" className="h-4 w-16" />
@@ -755,14 +753,14 @@ function CreateSTRBody({
                           )}
                         </td>
 
-                        <td className="py-2.5 px-2.5 whitespace-nowrap">
+                        <td className="py-2.5 px-2 whitespace-nowrap">
                           {row.productId ? (
                             row.isChecking ? (
                               <Skeleton aria-label="Checking expiry" className="h-4 w-20" />
                             ) : row.allocatedLots && row.allocatedLots.length > 0 ? (
                               <div className="space-y-1">
                                 {row.allocatedLots.map((al, aIdx) => (
-                                  <div key={aIdx} className="type-body text-ink">
+                                  <div key={aIdx} className="type-body-secondary text-ink">
                                     {formatExpiryDisplay(al.expiryDate)}
                                   </div>
                                 ))}
@@ -775,7 +773,7 @@ function CreateSTRBody({
                           )}
                         </td>
 
-                        <td className="py-2.5 px-2.5">
+                        <td className="py-2.5 px-2">
                           <Input
                             type="number"
                             min="1"
@@ -792,7 +790,7 @@ function CreateSTRBody({
                             step="1"
                             value={row.requestedQuantity}
                             onChange={(e) => handleQuantityChange(idx, e.target.value)}
-                            className={`h-9 rounded-control border bg-surface type-body text-ink tabular-nums w-20 ${
+                            className={`h-9 rounded-control border bg-surface type-body-secondary text-ink tabular-nums w-[72px] ${
                               isInsufficient ||
                               (prefill &&
                                 typeof row.requestedQuantity === "number" &&

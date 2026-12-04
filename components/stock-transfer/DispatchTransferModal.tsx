@@ -360,12 +360,11 @@ function DispatchTransferBody({
               <table className="w-full text-left border-collapse">
                 <thead className="border-b border-divider">
                   <tr className="whitespace-nowrap">
-                    <th className="pb-2.5 pr-3 type-caption font-medium text-ink-muted min-w-[200px]">Product &amp; variant</th>
-                    <th className="pb-2.5 px-2.5 type-caption font-medium text-ink-muted min-w-[105px]">SKU</th>
-                    <th className="pb-2.5 px-2.5 type-caption font-medium text-ink-muted min-w-[125px]">Commissary</th>
-                    <th className="pb-2.5 px-2.5 type-caption font-medium text-ink-muted min-w-[105px]">Lot</th>
-                    <th className="pb-2.5 px-2.5 type-caption font-medium text-ink-muted min-w-[105px]">Expiry date</th>
-                    <th className="pb-2.5 pl-2.5 text-right type-caption font-medium text-ink-muted min-w-[72px]">Req. qty</th>
+                    <th className="pb-2.5 pr-3 type-caption font-medium text-ink-muted">Product</th>
+                    <th className="pb-2.5 px-2 type-caption font-medium text-ink-muted">Commissary</th>
+                    <th className="pb-2.5 px-2 type-caption font-medium text-ink-muted">Lot</th>
+                    <th className="pb-2.5 px-2 type-caption font-medium text-ink-muted">Expiry date</th>
+                    <th className="pb-2.5 pl-2 text-right type-caption font-medium text-ink-muted">Req. qty</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-divider">
@@ -373,12 +372,11 @@ function DispatchTransferBody({
                     <tr key={item.requestItemId || idx} className="align-middle">
                       <td className="py-2.5 pr-3">
                         <div className="type-body font-medium text-ink">{item.productName}</div>
-                        {item.variant && <div className="type-caption text-ink-secondary">{item.variant}</div>}
+                        <div className="type-caption text-ink-muted">
+                          {[item.variant, item.sku].filter(Boolean).join(" · ") || "—"}
+                        </div>
                       </td>
-                      <td className="py-2.5 px-2.5 type-body-secondary text-ink-secondary whitespace-nowrap">
-                        {item.sku || "—"}
-                      </td>
-                      <td className="py-2.5 px-2.5 whitespace-nowrap">
+                      <td className="py-2.5 px-2 whitespace-nowrap">
                         <div className="flex items-center gap-1.5">
                           <span className="type-body text-ink tabular-nums">{item.availableQuantity ?? "—"}</span>
                           <span className="inline-flex items-center px-2 py-0.5 rounded-pill bg-status-green-bg text-status-green-fg type-caption font-medium">
@@ -386,7 +384,7 @@ function DispatchTransferBody({
                           </span>
                         </div>
                       </td>
-                      <td className="py-2.5 px-2.5 whitespace-nowrap">
+                      <td className="py-2.5 px-2 whitespace-nowrap">
                         {item.suggestedLots && item.suggestedLots.length > 0 ? (
                           <div className="space-y-1">
                             {item.suggestedLots.map((lot, lIdx) => (
@@ -399,11 +397,11 @@ function DispatchTransferBody({
                           <span className="type-body-secondary text-ink-muted">—</span>
                         )}
                       </td>
-                      <td className="py-2.5 px-2.5 whitespace-nowrap">
+                      <td className="py-2.5 px-2 whitespace-nowrap">
                         {item.suggestedLots && item.suggestedLots.length > 0 ? (
                           <div className="space-y-1">
                             {item.suggestedLots.map((lot, lIdx) => (
-                              <div key={lIdx} className="type-body text-ink">
+                              <div key={lIdx} className="type-body-secondary text-ink">
                                 {formatDateDisplay(lot.expiryDate)}
                               </div>
                             ))}
@@ -412,7 +410,7 @@ function DispatchTransferBody({
                           <span className="type-body-secondary text-ink-muted">—</span>
                         )}
                       </td>
-                      <td className="py-2.5 pl-2.5 text-right type-body font-medium text-ink tabular-nums whitespace-nowrap">
+                      <td className="py-2.5 pl-2 text-right type-body font-medium text-ink tabular-nums whitespace-nowrap">
                         {item.requestedQuantity}
                       </td>
                     </tr>
