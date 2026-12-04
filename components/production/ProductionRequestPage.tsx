@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useState, useEffect, useMemo } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { listFinishedProducts as productionListFinishedProducts } from "@/app/actions/production/products";
 import { suggestRequestLots as productionSuggestRequestLots } from "@/app/actions/production/lot-suggestions";
@@ -35,11 +34,8 @@ import { toast } from "sonner";
 import {
   AlertTriangle,
   Calendar,
-  CheckCircle2,
-  ChevronLeft,
   Clock,
   FileText,
-  XCircle,
 } from "lucide-react";
 
 export interface ProductionRequestPrefill {
@@ -51,26 +47,29 @@ export interface ProductionRequestPrefill {
   reason?: string;
 }
 
-interface ProductionRequestPageProps {
-  mode: "create" | "view";
-  initialRequest?: ProductionRequestEntity | null;
-  prefillData?: ProductionRequestPrefill | null;
-}
-
-interface ProductOption {
+export interface ProductOption {
   productId: number;
   productName: string;
   sku: string;
   variant: string;
 }
 
-interface RecipeOption {
+export interface RecipeOption {
   recipeId: number;
   recipeName: string;
   productId: number;
   outputQuantity: number;
   yieldUom: string;
   isActive?: boolean;
+}
+
+interface ProductionRequestPageProps {
+  mode: "create" | "view";
+  initialRequest?: ProductionRequestEntity | null;
+  prefillData?: ProductionRequestPrefill | null;
+  initialProducts?: ProductOption[] | null;
+  initialRecipes?: RecipeOption[] | null;
+  initialLotSuggestions?: LotSuggestionsResponse | null;
 }
 
 const REASON_OPTIONS = [
@@ -121,6 +120,9 @@ export default function ProductionRequestPage({
   mode,
   initialRequest = null,
   prefillData = null,
+  initialProducts = null,
+  initialRecipes = null,
+  initialLotSuggestions = null,
 }: ProductionRequestPageProps) {
   const router = useRouter();
   const isAdmin = useIsAdmin();
@@ -203,10 +205,16 @@ export default function ProductionRequestPage({
   const linkedBatch = initialRequest?.batches?.[0] ?? null;
 
   // Data fetching state
-  const [products, setProducts] = useState<ProductOption[]>(cachedProducts ?? []);
-  const [recipes, setRecipes] = useState<RecipeOption[]>(cachedRecipes ?? []);
+  const [products, setProducts] = useState<ProductOption[]>(
+    () => initialProducts ?? cachedProducts ?? []
+  );
+  const [recipes, setRecipes] = useState<RecipeOption[]>(
+    () => initialRecipes ?? cachedRecipes ?? []
+  );
   const [filteredRecipes, setFilteredRecipes] = useState<RecipeOption[]>([]);
-  const [lotSuggestions, setLotSuggestions] = useState<LotSuggestionsResponse | null>(null);
+  const [lotSuggestions, setLotSuggestions] = useState<LotSuggestionsResponse | null>(
+    () => initialLotSuggestions ?? null
+  );
   const [loadingSuggestions, setLoadingSuggestions] = useState<boolean>(false);
   const [submitting, setSubmitting] = useState<boolean>(false);
 
@@ -234,9 +242,14 @@ export default function ProductionRequestPage({
     [filteredRecipes, recipeId]
   );
 
-  // Load products and recipes in create mode
+  // Load products and recipes in create mode (skipped when preloaded via SSR)
   useEffect(() => {
     if (isViewMode) return;
+    if (initialProducts && initialRecipes) {
+      cachedProducts = initialProducts;
+      cachedRecipes = initialRecipes;
+      return;
+    }
     let active = true;
 
     actionResponse(productionListFinishedProducts())
@@ -279,7 +292,7 @@ export default function ProductionRequestPage({
     return () => {
       active = false;
     };
-  }, [isViewMode]);
+  }, [isViewMode, initialProducts, initialRecipes]);
 
   const handleProductSelect = (name: string) => {
     setSelectedProductName(name);
@@ -335,10 +348,13 @@ export default function ProductionRequestPage({
     }
   }, [isViewMode, productId, recipes, recipeId, prefillData]);
 
-  // Fetch FEFO lot suggestions
+  // Fetch FEFO lot suggestions (skipped in view mode when preloaded via SSR)
   useEffect(() => {
     let active = true;
     if (isViewMode && initialRequest) {
+      if (initialLotSuggestions) {
+        return;
+      }
       setLoadingSuggestions(true);
       actionResponse(productionSuggestRequestLots(initialRequest.prodReqId))
         .then((res: any) => {
@@ -369,7 +385,7 @@ export default function ProductionRequestPage({
     return () => {
       active = false;
     };
-  }, [isViewMode, initialRequest, productId, recipeId, quantity]);
+  }, [isViewMode, initialRequest, initialLotSuggestions, productId, recipeId, quantity]);
 
   // Date & time validation helpers
   const getCurrentTime24 = () => {
@@ -653,33 +669,24 @@ export default function ProductionRequestPage({
 
   return (
     <div className="page-container px-4 sm:px-8 w-full min-h-full space-y-6 pb-12 animate-page-in text-ink">
-      {/* Page Header: Back Breadcrumb + Title + Top-Right Action Buttons */}
-      <div className="space-y-2">
-        <Link
-          href="/production-operations?tab=requests"
-          className="inline-flex items-center gap-1 type-breadcrumb text-ink-muted hover:text-ink transition-colors"
-        >
-          <ChevronLeft className="w-4 h-4" />
-          <span>Production requests</span>
-        </Link>
-
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="space-y-1">
-            <div className="flex flex-wrap items-center gap-3">
-              <h1 className="type-page-title text-ink tabular-nums">
-                {isViewMode ? initialRequest?.reqNumber : "New Production Request"}
-              </h1>
-              {isViewMode && initialRequest && <StatusBadge status={initialRequest.status} />}
-            </div>
-            <p className="type-body text-ink-muted">
-              {isViewMode && initialRequest
-                ? `${initialRequest.productName} · ${initialRequest.variant || "Standard"} · Required ${formatDisplayDate(initialRequest.requiredDate)} at ${formatTimeTo12Hour(initialRequest.requiredTime)}`
-                : "Configure product output, schedule, and review automated FEFO lot reservations before submitting for approval."}
-            </p>
+      {/* Page Header: Title + Top-Right Action Buttons */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="type-page-title text-ink tabular-nums">
+              {isViewMode ? initialRequest?.reqNumber : "New Production Request"}
+            </h1>
+            {isViewMode && initialRequest && <StatusBadge status={initialRequest.status} />}
           </div>
+          <p className="type-body text-ink-muted">
+            {isViewMode && initialRequest
+              ? `${initialRequest.productName} · ${initialRequest.variant || "Standard"} · Required ${formatDisplayDate(initialRequest.requiredDate)} at ${formatTimeTo12Hour(initialRequest.requiredTime)}`
+              : "Configure product output, schedule, and review automated FEFO lot reservations before submitting for approval."}
+          </p>
+        </div>
 
-          {/* Top-Right Action Buttons */}
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+        {/* Top-Right Action Buttons */}
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
             {!isViewMode ? (
               <>
                 <Button
@@ -772,67 +779,23 @@ export default function ProductionRequestPage({
                   </Button>
                 )}
 
-                {!hasPrimaryWorkflowAction && (
-                  <Button
-                    type="button"
-                    onClick={() => router.push("/production-operations?tab=requests")}
-                    disabled={submitting}
-                    className="rounded-control bg-primary text-on-brand px-5 h-9 type-label-button hover:bg-primary-hover shadow-none cursor-pointer"
-                  >
-                    Close
-                  </Button>
-                )}
+                <Button
+                  type="button"
+                  variant={hasPrimaryWorkflowAction ? "outline" : "default"}
+                  onClick={() => router.push("/production-operations?tab=requests")}
+                  disabled={submitting}
+                  className={
+                    hasPrimaryWorkflowAction
+                      ? "rounded-control border border-border bg-surface px-4 h-9 type-label-button text-ink hover:bg-subtle shadow-none cursor-pointer"
+                      : "rounded-control bg-primary text-on-brand px-5 h-9 type-label-button hover:bg-primary-hover shadow-none cursor-pointer"
+                  }
+                >
+                  Close
+                </Button>
               </>
             )}
           </div>
-        </div>
       </div>
-
-      {/* Status Notification Banners (View Mode) */}
-      {isViewMode && initialRequest?.status === "Pending Approval" && (
-        <div className="flex items-start gap-3 px-4 py-3.5 rounded-inner border border-notice-warning-border bg-notice-warning-bg text-notice-warning-text">
-          <Clock className="w-[18px] h-[18px] shrink-0 mt-0.5" />
-          <div className="space-y-0.5">
-            <h2 className="type-body-strong">Pending Approval — Lots Reserved</h2>
-            <p className="type-body-secondary">
-              The ingredient lots shown below are actively reserved for this request and cannot be assigned to other production requests.
-            </p>
-          </div>
-        </div>
-      )}
-
-      {isViewMode && initialRequest?.status === "Approved" && (
-        <div className="flex items-start gap-3 px-4 py-3.5 rounded-inner border border-status-green-fg/20 bg-status-green-bg/60 text-status-green-fg">
-          <CheckCircle2 className="w-[18px] h-[18px] shrink-0 mt-0.5" />
-          <div className="space-y-0.5">
-            <h2 className="type-body-strong">Production Request Approved &amp; Lots Finalized</h2>
-            <p className="type-body-secondary">
-              Approved by <strong className="font-semibold">{resolveStaffName(initialRequest.approvedBy) || "Admin"}</strong>
-              {initialRequest.approvedAt ? ` on ${new Date(initialRequest.approvedAt).toLocaleDateString()}` : ""}.
-              {" "}The reserved ingredient lots shown below are locked for this request and will be consumed upon Material Issuance.
-            </p>
-          </div>
-        </div>
-      )}
-
-      {isViewMode && initialRequest?.status === "Rejected" && (
-        <div className="flex items-start gap-3 px-4 py-3.5 rounded-inner border border-notice-danger-border bg-notice-danger-bg text-notice-danger-text">
-          <XCircle className="w-[18px] h-[18px] shrink-0 mt-0.5" />
-          <div className="space-y-1">
-            <h2 className="type-body-strong">Production Request Rejected</h2>
-            <p className="type-body-secondary">
-              Rejected by <strong className="font-semibold">{resolveStaffName(initialRequest.rejectedBy) || "Admin"}</strong>
-              {initialRequest.rejectedAt ? ` on ${new Date(initialRequest.rejectedAt).toLocaleDateString()}` : ""}.
-              {initialRequest.rejectionReason && (
-                <span> Reason: &quot;{initialRequest.rejectionReason}&quot;.</span>
-              )}
-            </p>
-            <p className="type-caption font-medium">
-              ✓ All reserved ingredient lots for this request have been released back to available inventory.
-            </p>
-          </div>
-        </div>
-      )}
 
       {/* Shortfall Warning Banner (Create & View) */}
       {lotSuggestions?.hasAnyShortfall && (

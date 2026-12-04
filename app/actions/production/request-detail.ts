@@ -47,7 +47,7 @@ export async function updateProductionRequest(idInput: string | number, body: an
         if (!existing) {
             return refuse("Production request not found.");
         }
-        await (async () => {
+        const updatedResult = await (async () => {
             // ── SUBMIT FOR APPROVAL ────────────────────────────────────────────────
             if (action === "submit_approval") {
                 if (existing.Status !== "Draft") {
@@ -79,31 +79,34 @@ export async function updateProductionRequest(idInput: string | number, body: an
                 if (existing.Status !== "Pending Approval") {
                     refuse(`Only requests in 'Pending Approval' can be approved. Current: ${existing.Status}`);
                 }
-                const req = await tx.productionRequests.update({
-                    where: { ProdReqId: id },
-                    data: {
-                        Status: "Approved",
-                        ApprovedBy: staff.username,
-                        ApprovedAt: new Date(),
-                        AdminNotes: body.adminNotes ?? existing.AdminNotes,
-                        UpdatedAt: new Date(),
-                    },
-                });
-                // Update ApprovalRequests if exists
-                await tx.approvalRequests.updateMany({
-                    where: {
-                        EntityType: "ProductionRequest",
-                        EntityId: id,
-                        Status: "Pending",
-                    },
-                    data: {
-                        Status: "Approved",
-                        ApproverId: staff.username,
-                        ApproverName: staff.name,
-                        ActionAt: new Date(),
-                        Comments: body.adminNotes || "Approved",
-                    },
-                });
+                const now = new Date();
+                const [req] = await Promise.all([
+                    tx.productionRequests.update({
+                        where: { ProdReqId: id },
+                        data: {
+                            Status: "Approved",
+                            ApprovedBy: staff.username,
+                            ApprovedAt: now,
+                            AdminNotes: body.adminNotes ?? existing.AdminNotes,
+                            UpdatedAt: now,
+                        },
+                        include: PROD_REQ_INCLUDE,
+                    }),
+                    tx.approvalRequests.updateMany({
+                        where: {
+                            EntityType: "ProductionRequest",
+                            EntityId: id,
+                            Status: "Pending",
+                        },
+                        data: {
+                            Status: "Approved",
+                            ApproverId: staff.username,
+                            ApproverName: staff.name,
+                            ActionAt: now,
+                            Comments: body.adminNotes || "Approved",
+                        },
+                    }),
+                ]);
                 return req;
             }
             // ── ADMIN REJECT ───────────────────────────────────────────────────────
@@ -112,47 +115,60 @@ export async function updateProductionRequest(idInput: string | number, body: an
                     refuse(`Only requests in 'Pending Approval' can be rejected. Current: ${existing.Status}`);
                 }
                 const reason = body.rejectionReason || "Requirements not met";
-                // Release lot reservations
-                for (const res of existing.ProductionReqLotReservations) {
-                    if (!res.IsReleased) {
-                        const lot = await tx.inventoryLots.findUnique({ where: { LotId: res.LotId } });
-                        const currentReserved = Number(lot?.ReservedQuantity || 0);
-                        const toDeduct = Number(res.ReservedQuantity);
-                        const safeReserved = Math.max(0, currentReserved - toDeduct);
-                        await tx.inventoryLots.update({
-                            where: { LotId: res.LotId },
+                const now = new Date();
+                const activeRes = existing.ProductionReqLotReservations.filter((r) => !r.IsReleased);
+                const lotIds = Array.from(new Set(activeRes.map((r) => r.LotId)));
+                const lots = lotIds.length > 0
+                    ? await tx.inventoryLots.findMany({ where: { LotId: { in: lotIds } } })
+                    : [];
+                const deductByLotId = new Map<number, number>();
+                for (const res of activeRes) {
+                    deductByLotId.set(res.LotId, (deductByLotId.get(res.LotId) ?? 0) + Number(res.ReservedQuantity));
+                }
+
+                const [req] = await Promise.all([
+                    tx.productionRequests.update({
+                        where: { ProdReqId: id },
+                        data: {
+                            Status: "Rejected",
+                            RejectedBy: staff.username,
+                            RejectedAt: now,
+                            RejectionReason: reason,
+                            UpdatedAt: now,
+                        },
+                        include: PROD_REQ_INCLUDE,
+                    }),
+                    tx.approvalRequests.updateMany({
+                        where: {
+                            EntityType: "ProductionRequest",
+                            EntityId: id,
+                            Status: "Pending",
+                        },
+                        data: {
+                            Status: "Rejected",
+                            ApproverId: staff.username,
+                            ApproverName: staff.name,
+                            ActionAt: now,
+                            Comments: reason,
+                        },
+                    }),
+                    ...lots.map((lot) => {
+                        const safeReserved = Math.max(
+                            0,
+                            Number(lot.ReservedQuantity || 0) - (deductByLotId.get(lot.LotId) ?? 0)
+                        );
+                        return tx.inventoryLots.update({
+                            where: { LotId: lot.LotId },
                             data: { ReservedQuantity: safeReserved },
                         });
-                        await tx.productionReqLotReservations.update({
+                    }),
+                    ...activeRes.map((res) =>
+                        tx.productionReqLotReservations.update({
                             where: { ReservationId: res.ReservationId },
-                            data: { IsReleased: true, ReleasedAt: new Date() },
-                        });
-                    }
-                }
-                const req = await tx.productionRequests.update({
-                    where: { ProdReqId: id },
-                    data: {
-                        Status: "Rejected",
-                        RejectedBy: staff.username,
-                        RejectedAt: new Date(),
-                        RejectionReason: reason,
-                        UpdatedAt: new Date(),
-                    },
-                });
-                await tx.approvalRequests.updateMany({
-                    where: {
-                        EntityType: "ProductionRequest",
-                        EntityId: id,
-                        Status: "Pending",
-                    },
-                    data: {
-                        Status: "Rejected",
-                        ApproverId: staff.username,
-                        ApproverName: staff.name,
-                        ActionAt: new Date(),
-                        Comments: reason,
-                    },
-                });
+                            data: { IsReleased: true, ReleasedAt: now },
+                        })
+                    ),
+                ]);
                 return req;
             }
             // ── CANCEL ─────────────────────────────────────────────────────────────
@@ -160,43 +176,56 @@ export async function updateProductionRequest(idInput: string | number, body: an
                 if (["Completed", "In Production", "Cancelled"].includes(existing.Status)) {
                     refuse(`Cannot cancel a request that is '${existing.Status}'.`);
                 }
-                // Release lot reservations
-                for (const res of existing.ProductionReqLotReservations) {
-                    if (!res.IsReleased) {
-                        const lot = await tx.inventoryLots.findUnique({ where: { LotId: res.LotId } });
-                        const currentReserved = Number(lot?.ReservedQuantity || 0);
-                        const toDeduct = Number(res.ReservedQuantity);
-                        const safeReserved = Math.max(0, currentReserved - toDeduct);
-                        await tx.inventoryLots.update({
-                            where: { LotId: res.LotId },
+                const now = new Date();
+                const activeRes = existing.ProductionReqLotReservations.filter((r) => !r.IsReleased);
+                const lotIds = Array.from(new Set(activeRes.map((r) => r.LotId)));
+                const lots = lotIds.length > 0
+                    ? await tx.inventoryLots.findMany({ where: { LotId: { in: lotIds } } })
+                    : [];
+                const deductByLotId = new Map<number, number>();
+                for (const res of activeRes) {
+                    deductByLotId.set(res.LotId, (deductByLotId.get(res.LotId) ?? 0) + Number(res.ReservedQuantity));
+                }
+
+                const [req] = await Promise.all([
+                    tx.productionRequests.update({
+                        where: { ProdReqId: id },
+                        data: {
+                            Status: "Cancelled",
+                            UpdatedAt: now,
+                        },
+                        include: PROD_REQ_INCLUDE,
+                    }),
+                    tx.approvalRequests.updateMany({
+                        where: {
+                            EntityType: "ProductionRequest",
+                            EntityId: id,
+                            Status: "Pending",
+                        },
+                        data: {
+                            Status: "Cancelled",
+                            ActionAt: now,
+                            Comments: "Request was cancelled by user.",
+                        },
+                    }),
+                    ...lots.map((lot) => {
+                        const safeReserved = Math.max(
+                            0,
+                            Number(lot.ReservedQuantity || 0) - (deductByLotId.get(lot.LotId) ?? 0)
+                        );
+                        return tx.inventoryLots.update({
+                            where: { LotId: lot.LotId },
                             data: { ReservedQuantity: safeReserved },
                         });
-                        await tx.productionReqLotReservations.update({
+                    }),
+                    ...activeRes.map((res) =>
+                        tx.productionReqLotReservations.update({
                             where: { ReservationId: res.ReservationId },
-                            data: { IsReleased: true, ReleasedAt: new Date() },
-                        });
-                    }
-                }
-                // Cancel pending approval request if any
-                await tx.approvalRequests.updateMany({
-                    where: {
-                        EntityType: "ProductionRequest",
-                        EntityId: id,
-                        Status: "Pending",
-                    },
-                    data: {
-                        Status: "Cancelled",
-                        ActionAt: new Date(),
-                        Comments: "Request was cancelled by user.",
-                    },
-                });
-                return await tx.productionRequests.update({
-                    where: { ProdReqId: id },
-                    data: {
-                        Status: "Cancelled",
-                        UpdatedAt: new Date(),
-                    },
-                });
+                            data: { IsReleased: true, ReleasedAt: now },
+                        })
+                    ),
+                ]);
+                return req;
             }
             // ── GENERAL EDIT (Draft only) ──────────────────────────────────────────
             if (existing.Status !== "Draft") {
@@ -290,10 +319,13 @@ export async function updateProductionRequest(idInput: string | number, body: an
                 data: updateData,
             });
         })();
-        const fullResult = await tx.productionRequests.findUnique({
-            where: { ProdReqId: id },
-            include: PROD_REQ_INCLUDE,
-        });
+        const fullResult =
+            action === "approve" || action === "reject" || action === "cancel"
+                ? updatedResult
+                : await tx.productionRequests.findUnique({
+                    where: { ProdReqId: id },
+                    include: PROD_REQ_INCLUDE,
+                });
         return { result: resourceResult({
                 success: true,
                 message: `Production request updated successfully.`,

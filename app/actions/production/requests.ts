@@ -122,15 +122,15 @@ export async function createProductionRequest(body: any = {}) {
                     AdminNotes: body.notes || "",
                 },
             });
-            // Allocate lot reservations per ingredient using FIFO/FEFO
-            for (const ing of recipe.RecipeIngredients) {
-                const requiredQty = Number(ing.StandardQuantity) * multiplier;
-                let stillNeeded = requiredQty;
-                const now = new Date();
-                // Query available unexpired lots
-                const lots = await tx.inventoryLots.findMany({
+            // Batch-fetch available unexpired lots for ALL recipe ingredients in ONE query
+            const now = new Date();
+            const ingredientItemIds = Array.from(
+                new Set(recipe.RecipeIngredients.map((ing) => ing.ItemId))
+            );
+            const allLots = ingredientItemIds.length > 0
+                ? await tx.inventoryLots.findMany({
                     where: {
-                        ItemId: ing.ItemId,
+                        ItemId: { in: ingredientItemIds },
                         Status: { in: ["Available", "Active"] },
                         QuantityRemaining: { gt: 0 },
                         OR: [{ ExpiryDate: null }, { ExpiryDate: { gt: now } }],
@@ -139,35 +139,69 @@ export async function createProductionRequest(body: any = {}) {
                         { ExpiryDate: "asc" },
                         { ReceivedDate: "asc" },
                     ],
-                });
+                })
+                : [];
+
+            // Track remaining unreserved quantity per lot in memory (handles shared ingredients cleanly)
+            const availableByLotId = new Map<number, number>();
+            const lotsByItemId = new Map<number, typeof allLots>();
+            for (const lot of allLots) {
+                if (lot.ExpiryDate && new Date(lot.ExpiryDate).getTime() <= now.getTime()) {
+                    continue;
+                }
+                const avail = Math.max(0, Number(lot.QuantityRemaining) - Number(lot.ReservedQuantity || 0));
+                if (avail <= 0) continue;
+                availableByLotId.set(lot.LotId, avail);
+                const list = lotsByItemId.get(lot.ItemId) ?? [];
+                list.push(lot);
+                lotsByItemId.set(lot.ItemId, list);
+            }
+
+            const reservationsToCreate: Array<{
+                ProdReqId: number;
+                IngredientId: number;
+                ItemId: number;
+                LotId: number;
+                ReservedQuantity: number;
+                IsReleased: boolean;
+            }> = [];
+            const lotIncrements = new Map<number, number>();
+
+            for (const ing of recipe.RecipeIngredients) {
+                const requiredQty = Number(ing.StandardQuantity) * multiplier;
+                let stillNeeded = requiredQty;
+                const lots = lotsByItemId.get(ing.ItemId) ?? [];
                 for (const lot of lots) {
-                    if (stillNeeded <= 0)
-                        break;
-                    if (lot.ExpiryDate && new Date(lot.ExpiryDate).getTime() <= now.getTime()) {
-                        continue;
-                    }
-                    const availableInLot = Math.max(0, Number(lot.QuantityRemaining) - Number(lot.ReservedQuantity || 0));
-                    if (availableInLot <= 0)
-                        continue;
+                    if (stillNeeded <= 0) break;
+                    const availableInLot = availableByLotId.get(lot.LotId) ?? 0;
+                    if (availableInLot <= 0) continue;
                     const toReserve = Math.min(stillNeeded, availableInLot);
-                    await tx.productionReqLotReservations.create({
-                        data: {
-                            ProdReqId: prodReq.ProdReqId,
-                            IngredientId: ing.IngredientId,
-                            ItemId: ing.ItemId,
-                            LotId: lot.LotId,
-                            ReservedQuantity: toReserve,
-                            IsReleased: false,
-                        },
+                    reservationsToCreate.push({
+                        ProdReqId: prodReq.ProdReqId,
+                        IngredientId: ing.IngredientId,
+                        ItemId: ing.ItemId,
+                        LotId: lot.LotId,
+                        ReservedQuantity: toReserve,
+                        IsReleased: false,
                     });
-                    await tx.inventoryLots.update({
-                        where: { LotId: lot.LotId },
-                        data: {
-                            ReservedQuantity: { increment: toReserve },
-                        },
-                    });
+                    availableByLotId.set(lot.LotId, availableInLot - toReserve);
+                    lotIncrements.set(lot.LotId, (lotIncrements.get(lot.LotId) ?? 0) + toReserve);
                     stillNeeded -= toReserve;
                 }
+            }
+
+            if (reservationsToCreate.length > 0 || lotIncrements.size > 0) {
+                await Promise.all([
+                    ...reservationsToCreate.map((data) =>
+                        tx.productionReqLotReservations.create({ data })
+                    ),
+                    ...Array.from(lotIncrements.entries()).map(([lotId, inc]) =>
+                        tx.inventoryLots.update({
+                            where: { LotId: lotId },
+                            data: { ReservedQuantity: { increment: inc } },
+                        })
+                    ),
+                ]);
             }
             return prodReq;
         })();
@@ -188,25 +222,27 @@ export async function createProductionRequest(body: any = {}) {
                 description: `${staff.name} created production request (${createdRequest.ReqNumber})`,
             },
             after: async () => {
-                if (initialStatus === "Pending Approval") {
-                    try {
-                        await prisma.approvalRequests.create({
-                            data: {
-                                EntityType: "ProductionRequest",
-                                EntityId: createdRequest.ProdReqId,
-                                DocumentNumber: createdRequest.ReqNumber,
-                                Amount: 0,
-                                Status: "Pending",
-                                Reason: createdRequest.Reason || "Production Request Approval",
-                                RequestedBy: staff.username,
-                                RequestedAt: new Date(),
-                            },
-                        });
-                    } catch (apprErr) {
-                        console.warn("Optional ApprovalRequests record creation skipped:", apprErr);
-                    }
-                }
-                await notifyApprovalRequested(staff, createdRequest.ReqNumber);
+                await Promise.all([
+                    initialStatus === "Pending Approval"
+                        ? prisma.approvalRequests
+                            .create({
+                                data: {
+                                    EntityType: "ProductionRequest",
+                                    EntityId: createdRequest.ProdReqId,
+                                    DocumentNumber: createdRequest.ReqNumber,
+                                    Amount: 0,
+                                    Status: "Pending",
+                                    Reason: createdRequest.Reason || "Production Request Approval",
+                                    RequestedBy: staff.username,
+                                    RequestedAt: new Date(),
+                                },
+                            })
+                            .catch((apprErr) => {
+                                console.warn("Optional ApprovalRequests record creation skipped:", apprErr);
+                            })
+                        : Promise.resolve(),
+                    notifyApprovalRequested(staff, createdRequest.ReqNumber),
+                ]);
             },
         };
     }, { module: "Production & Quality", action: "record.updated", target: { type: "operation", id: "createProductionRequest", name: "createProductionRequest" }, description: "Validation refused for createProductionRequest", version: auditVersion([body]) });
