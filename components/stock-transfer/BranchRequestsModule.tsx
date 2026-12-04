@@ -20,7 +20,7 @@ import {
   BranchRequestActionModal,
   type BranchRequestActionType,
 } from "./BranchRequestActionModal";
-import { BranchRequestDetailsModal } from "./BranchRequestDetailsModal";
+import { BranchRequestDetailsView } from "./BranchRequestDetailsModal";
 
 export default function BranchRequestsModule({ branchRequests }: BranchRequestsScreen) {
   const router = useRouter();
@@ -61,6 +61,7 @@ export default function BranchRequestsModule({ branchRequests }: BranchRequestsS
           ? `Approved ${request.requestNumber} and notified POS.`
           : `Rejected ${request.requestNumber} and notified POS.`)
     );
+    setSelectedBranchReq(null);
     refreshAll();
   };
 
@@ -90,6 +91,38 @@ export default function BranchRequestsModule({ branchRequests }: BranchRequestsS
     });
   };
 
+  if (selectedBranchReq) {
+    const latestReq =
+      branchRequests.find((r) => r.branchRequestId === selectedBranchReq.branchRequestId) ||
+      selectedBranchReq;
+    return (
+      <>
+        <BranchRequestDetailsView
+          request={latestReq}
+          canReview={canReview}
+          canTransfer={canOperate}
+          onClose={() => setSelectedBranchReq(null)}
+          onApprove={(req) => setBranchReqAction({ request: req, type: "approve" })}
+          onReject={(req) => setBranchReqAction({ request: req, type: "reject" })}
+          onTransferNow={(req) => {
+            setSelectedBranchReq(null);
+            handleTransferNow(req);
+          }}
+          onRetrySync={handleRetrySync}
+        />
+
+        {branchReqAction && (
+          <BranchRequestActionModal
+            actionType={branchReqAction.type}
+            request={branchReqAction.request}
+            onConfirm={handleActionConfirm}
+            onClose={() => setBranchReqAction(null)}
+          />
+        )}
+      </>
+    );
+  }
+
   return (
     <div className="page-container px-4 sm:px-8 w-full min-h-full space-y-5 animate-page-in">
       <PageHeader
@@ -118,18 +151,6 @@ export default function BranchRequestsModule({ branchRequests }: BranchRequestsS
         canReview={canReview}
         canTransfer={canOperate}
         onView={(req) => setSelectedBranchReq(req)}
-        onApprove={(req) => setBranchReqAction({ request: req, type: "approve" })}
-        onReject={(req) => setBranchReqAction({ request: req, type: "reject" })}
-        onTransferNow={handleTransferNow}
-        onRetrySync={handleRetrySync}
-      />
-
-      <BranchRequestDetailsModal
-        request={selectedBranchReq}
-        open={Boolean(selectedBranchReq)}
-        canReview={canReview}
-        canTransfer={canOperate}
-        onClose={() => setSelectedBranchReq(null)}
         onApprove={(req) => setBranchReqAction({ request: req, type: "approve" })}
         onReject={(req) => setBranchReqAction({ request: req, type: "reject" })}
         onTransferNow={handleTransferNow}

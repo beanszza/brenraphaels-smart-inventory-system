@@ -1,6 +1,7 @@
 "use client";
 
 import { FilterRow, StatusTabs } from "@/components/shared/StatusTabs";
+import { FilterSelect } from "@/components/shared/FilterSelect";
 import React, { useMemo, useState } from "react";
 import { Check, ArrowRight, RefreshCw } from "lucide-react";
 import { StatusBadge } from "@/components/shared/StatusBadge";
@@ -66,6 +67,7 @@ export function BranchRequestsTab({
 }: BranchRequestsTabProps) {
   const [activeSubtab, setActiveSubtab] = useState<BranchRequestSubtab>("requests");
   const [search, setSearch] = useState("");
+  const [sortOrder, setSortOrder] = useState<"newest" | "oldest">("newest");
   const [page, setPage] = useState(1);
   const pageSize = 10;
 
@@ -85,7 +87,7 @@ export function BranchRequestsTab({
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return branchRequests.filter((r) => {
+    const list = branchRequests.filter((r) => {
       if (r.subtab !== activeSubtab) return false;
       if (!q) return true;
       return (
@@ -101,7 +103,13 @@ export function BranchRequestsTab({
         r.linkedStrs.some((s) => s.requestNumber.toLowerCase().includes(q))
       );
     });
-  }, [branchRequests, activeSubtab, search]);
+    return [...list].sort((a, b) => {
+      const aTime = new Date(a.requestDate || 0).getTime();
+      const bTime = new Date(b.requestDate || 0).getTime();
+      const cmp = aTime !== bTime ? aTime - bTime : (a.branchRequestId ?? 0) - (b.branchRequestId ?? 0);
+      return sortOrder === "newest" ? -cmp : cmp;
+    });
+  }, [branchRequests, activeSubtab, search, sortOrder]);
 
   const totalCount = filtered.length;
   const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
@@ -130,6 +138,19 @@ export function BranchRequestsTab({
               setSearch(e.target.value);
               setPage(1);
             }}
+          />
+          <FilterSelect
+            label="Sort"
+            prefix="Sort:"
+            value={sortOrder}
+            onChange={(val) => {
+              setSortOrder(val as "newest" | "oldest");
+              setPage(1);
+            }}
+            options={[
+              { value: "newest", label: "Newest to oldest" },
+              { value: "oldest", label: "Oldest to newest" },
+            ]}
           />
         </FilterRow>
       </StatusTabs>
@@ -242,7 +263,7 @@ export function BranchRequestsTab({
                   {activeSubtab === "completed" && (
                     <>
                       <th className="w-[13%] pb-2.5 pt-1 pr-5 text-right type-table-header text-ink-muted whitespace-nowrap">
-                        Fulfilled qty
+                        Fulfilled Quantity
                       </th>
                       <th className="w-[16%] pb-2.5 pt-1 pr-3 text-left type-table-header text-ink-muted whitespace-nowrap">
                         Transfer stage
