@@ -51,8 +51,10 @@ export async function createIssuance(body: any = {}) {
         const prodReq = await tx.productionRequests.findUnique({
             where: { ProdReqId: prodReqId },
             include: {
-                MaterialIssuances: true,
-                ProductionReqLotReservations: true,
+                MaterialIssuances: {
+                    where: { Status: { not: "Cancelled" } },
+                    include: ISSUANCE_INCLUDE,
+                },
             },
         });
         if (!prodReq) {
@@ -64,15 +66,11 @@ export async function createIssuance(body: any = {}) {
         // Check if there is already an active issuance
         const activeIssuance = prodReq.MaterialIssuances.find((i) => i.Status !== "Cancelled");
         if (activeIssuance) {
-            const fullExisting = await tx.materialIssuances.findUnique({
-                where: { IssuanceId: activeIssuance.IssuanceId },
-                include: ISSUANCE_INCLUDE,
-            });
             return { result: resourceResult({
                     success: true,
                     message: "Existing issuance session loaded.",
-                    data: mapMaterialIssuance(fullExisting),
-                }) };
+                    data: mapMaterialIssuance(activeIssuance),
+                }), skipRevalidate: true };
         }
         const year = new Date().getFullYear();
         const seq = await tx.documentSequences.upsert({

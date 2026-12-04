@@ -28,7 +28,8 @@ interface MaterialIssuanceModalProps {
   onClose: () => void;
   issuanceId: number | null;
   initialIssuance?: MaterialIssuanceDTO | null;
-  onSuccess: () => void;
+  onIssuanceChange?: (updated: MaterialIssuanceDTO) => void;
+  onSuccess: (updated?: MaterialIssuanceDTO) => void;
 }
 
 function formatShortDate(value: string | null | undefined) {
@@ -99,6 +100,7 @@ export default function MaterialIssuanceModal({
   onClose,
   issuanceId,
   initialIssuance = null,
+  onIssuanceChange,
   onSuccess,
 }: MaterialIssuanceModalProps) {
   const isAdmin = useIsAdmin();
@@ -121,6 +123,7 @@ export default function MaterialIssuanceModal({
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const animFrameIdRef = useRef<number | null>(null);
+  const scanInFlightRef = useRef<boolean>(false);
 
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [hasCamera, setHasCamera] = useState<boolean>(false);
@@ -168,6 +171,7 @@ export default function MaterialIssuanceModal({
   useEffect(() => {
     if (open && issuanceId) {
       const hasInitial = Boolean(initialIssuance && initialIssuance.issuanceId === issuanceId);
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- Reset modal scanner state when opening a new issuance
       setScanStatus("idle");
       setErrorMessage("");
       setIsTimedOut(false);
@@ -176,8 +180,6 @@ export default function MaterialIssuanceModal({
         setIssuance(initialIssuance);
         setLoading(false);
         setCameraVisible(initialIssuance.status !== "Issued");
-        // Quietly refresh in the background so the modal opens instantaneously with zero spinner
-        void fetchDetails(true);
       } else {
         setIssuance(null);
         setCameraVisible(true);
@@ -259,15 +261,15 @@ export default function MaterialIssuanceModal({
     }
   }, [stream]);
 
-  // Defer camera startup slightly after modal paint so opening is instant with zero jank
+  // Start camera right after modal paints so opening feels instant
   useEffect(() => {
     if (!open || loading || !issuance || !cameraVisible || allVerified || isAlreadyIssued || stream || isTimedOut) {
       return;
     }
-    const timer = window.setTimeout(() => {
+    const rafId = window.requestAnimationFrame(() => {
       void startCamera();
-    }, 120);
-    return () => window.clearTimeout(timer);
+    });
+    return () => window.cancelAnimationFrame(rafId);
   }, [open, loading, issuance, cameraVisible, allVerified, isAlreadyIssued, stream, isTimedOut, startCamera]);
 
   // 1-minute (60 seconds) auto-close countdown timer
@@ -316,6 +318,7 @@ export default function MaterialIssuanceModal({
 
   // Verify and record scan against backend (scans in ANY order)
   const verifyAndRecordScan = async (rawCode: string) => {
+    if (scanInFlightRef.current) return;
     const code = parseCodeString(rawCode);
 
     if (!code) {
@@ -323,7 +326,7 @@ export default function MaterialIssuanceModal({
       setErrorMessage("Error: QR code cannot be found.");
       playBeep(false);
       toast.error("Error: QR code cannot be found.");
-      setTimeout(() => setScanStatus("idle"), 1800);
+      setTimeout(() => setScanStatus("idle"), 1500);
       return;
     }
 
@@ -340,7 +343,7 @@ export default function MaterialIssuanceModal({
       setErrorMessage("Error: QR code cannot be found.");
       playBeep(false);
       toast.error("Error: QR code cannot be found.");
-      setTimeout(() => setScanStatus("idle"), 1800);
+      setTimeout(() => setScanStatus("idle"), 1500);
       return;
     }
 
@@ -352,10 +355,11 @@ export default function MaterialIssuanceModal({
       toast.error(alreadyMsg);
       setTimeout(() => {
         setScanStatus("idle");
-      }, 2000);
+      }, 1500);
       return;
     }
 
+    scanInFlightRef.current = true;
     try {
       if (!issuanceId) return;
       const res = await actionResponse(
@@ -367,6 +371,34 @@ export default function MaterialIssuanceModal({
       );
 
       if (res.data?.success && res.data.verified) {
+        const scanPayload = res.data.data;
+        const newScan = {
+          scanId: scanPayload?.scanId ?? Date.now(),
+          ingredientId: scanPayload?.ingredientId ?? matchingReservation.ingredientId,
+          itemId: scanPayload?.itemId ?? matchingReservation.itemId,
+          lotId: scanPayload?.lotId ?? matchingReservation.lotId,
+          lotCode: scanPayload?.lotCode ?? matchingReservation.lotCode,
+          scannedAt: scanPayload?.scannedAt ?? new Date().toISOString(),
+          scannedBy: scanPayload?.scannedBy ?? (issuance?.issuedBy || "Inventory Manager"),
+          isVerified: true,
+        };
+
+        setIssuance((prev) => {
+          if (!prev) return prev;
+          const existingIdx = prev.scans.findIndex((s) => s.lotId === newScan.lotId);
+          const nextScans =
+            existingIdx >= 0
+              ? prev.scans.map((s, idx) => (idx === existingIdx ? newScan : s))
+              : [...prev.scans, newScan];
+          const updated: MaterialIssuanceDTO = {
+            ...prev,
+            status: prev.status === "Pending" ? "Scanning" : prev.status,
+            scans: nextScans,
+          };
+          onIssuanceChange?.(updated);
+          return updated;
+        });
+
         setScanStatus("success");
         setErrorMessage("");
         setLastScanned({
@@ -379,17 +411,15 @@ export default function MaterialIssuanceModal({
         playBeep(true);
         toast.success(`Success: ${matchingReservation.itemName} verified!`);
 
-        await fetchDetails(true);
-
         setTimeout(() => {
           setScanStatus("idle");
-        }, 1200);
+        }, 600);
       } else {
         setScanStatus("error");
         setErrorMessage("Error: QR code cannot be found.");
         playBeep(false);
         toast.error("Error: QR code cannot be found.");
-        setTimeout(() => setScanStatus("idle"), 1800);
+        setTimeout(() => setScanStatus("idle"), 1500);
       }
     } catch (err: unknown) {
       console.error(err);
@@ -397,11 +427,13 @@ export default function MaterialIssuanceModal({
       setErrorMessage("Error: QR code cannot be found.");
       playBeep(false);
       toast.error("Error: QR code cannot be found.");
-      setTimeout(() => setScanStatus("idle"), 1800);
+      setTimeout(() => setScanStatus("idle"), 1500);
+    } finally {
+      scanInFlightRef.current = false;
     }
   };
 
-  // Real-time video frame processing with jsQR
+  // Real-time video frame processing (native BarcodeDetector when available, throttled jsQR fallback)
   useEffect(() => {
     if (
       !open ||
@@ -418,42 +450,97 @@ export default function MaterialIssuanceModal({
     }
 
     let isScanning = true;
+    let lastDecodeAt = 0;
+    let detectingNative = false;
+    const SCAN_INTERVAL_MS = 120;
 
-    const scanTick = () => {
+    type NativeBarcodeDetector = {
+      detect: (source: HTMLVideoElement) => Promise<Array<{ rawValue?: string }>>;
+    };
+    const BarcodeDetectorCtor = (
+      window as unknown as {
+        BarcodeDetector?: new (opts: { formats: string[] }) => NativeBarcodeDetector;
+      }
+    ).BarcodeDetector;
+    let nativeDetector: NativeBarcodeDetector | null = null;
+    if (BarcodeDetectorCtor) {
+      try {
+        nativeDetector = new BarcodeDetectorCtor({ formats: ["qr_code"] });
+      } catch {
+        nativeDetector = null;
+      }
+    }
+
+    const scanTick = (now: number) => {
       if (!isScanning) return;
 
       const video = videoRef.current;
       const canvas = canvasRef.current;
 
-      if (video && canvas && video.readyState === video.HAVE_ENOUGH_DATA) {
-        const width = video.videoWidth;
-        const height = video.videoHeight;
+      if (
+        video &&
+        video.readyState === video.HAVE_ENOUGH_DATA &&
+        !scanInFlightRef.current &&
+        now - lastDecodeAt >= SCAN_INTERVAL_MS
+      ) {
+        const videoWidth = video.videoWidth;
+        const videoHeight = video.videoHeight;
 
-        if (width > 0 && height > 0) {
-          canvas.width = width;
-          canvas.height = height;
-          const ctx = canvas.getContext("2d", { willReadFrequently: true });
-          if (ctx) {
-            ctx.drawImage(video, 0, 0, width, height);
-            try {
-              const imageData = ctx.getImageData(0, 0, width, height);
-              const qrResult = jsQR(imageData.data, imageData.width, imageData.height, {
-                inversionAttempts: "attemptBoth",
+        if (videoWidth > 0 && videoHeight > 0) {
+          lastDecodeAt = now;
+
+          if (nativeDetector && !detectingNative) {
+            detectingNative = true;
+            nativeDetector
+              .detect(video)
+              .then((codes) => {
+                if (!isScanning) return;
+                const found = codes.find((c) => Boolean(c.rawValue))?.rawValue;
+                if (found) {
+                  isScanning = false;
+                  void verifyAndRecordScan(found);
+                }
+              })
+              .catch(() => {
+                // Fall back to jsQR on next frame if native detector fails
+                nativeDetector = null;
+              })
+              .finally(() => {
+                detectingNative = false;
               });
+          } else if (!nativeDetector && canvas) {
+            const scale = videoWidth > 640 ? 640 / videoWidth : 1;
+            const width = Math.round(videoWidth * scale);
+            const height = Math.round(videoHeight * scale);
+            if (canvas.width !== width || canvas.height !== height) {
+              canvas.width = width;
+              canvas.height = height;
+            }
+            const ctx = canvas.getContext("2d", { willReadFrequently: true });
+            if (ctx) {
+              ctx.drawImage(video, 0, 0, width, height);
+              try {
+                const imageData = ctx.getImageData(0, 0, width, height);
+                const qrResult = jsQR(imageData.data, imageData.width, imageData.height, {
+                  inversionAttempts: "attemptBoth",
+                });
 
-              if (qrResult && qrResult.data) {
-                isScanning = false;
-                void verifyAndRecordScan(qrResult.data);
-                return;
+                if (qrResult && qrResult.data) {
+                  isScanning = false;
+                  void verifyAndRecordScan(qrResult.data);
+                  return;
+                }
+              } catch {
+                // frame processing error ignore
               }
-            } catch {
-              // frame processing error ignore
             }
           }
         }
       }
 
-      animFrameIdRef.current = requestAnimationFrame(scanTick);
+      if (isScanning) {
+        animFrameIdRef.current = requestAnimationFrame(scanTick);
+      }
     };
 
     animFrameIdRef.current = requestAnimationFrame(scanTick);
@@ -487,7 +574,7 @@ export default function MaterialIssuanceModal({
         toast.success(
           "Materials issued! The batch is now in Production Tracking, waiting for the Head Cook to start it."
         );
-        onSuccess();
+        onSuccess(res.data.data);
         onClose();
       } else {
         toast.error(res.data?.message || "Failed to issue materials.");

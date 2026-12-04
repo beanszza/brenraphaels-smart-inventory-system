@@ -50,46 +50,80 @@ export async function issueMaterials(idInput: string | number, body: any = {}) {
                 return refuse(`Cannot issue materials. ${unscanned.length} ingredient lot(s) have not been verified by QR scan yet.`);
             }
         }
-        // Execute issuance transaction
-        await (async () => {
-            const now = new Date();
-            for (const res of reservations) {
-                const qtyToDeduct = Number(res.ReservedQuantity);
-                const lot = res.InventoryLots;
-                // 1. Decrement QuantityRemaining & ReservedQuantity on InventoryLots
-                await tx.inventoryLots.update({
-                    where: { LotId: lot.LotId },
+        // Execute issuance transaction (batched/parallelized inside the same atomic transaction)
+        const now = new Date();
+        const lotDeductions = new Map<number, number>();
+        const inventoryDeductions = new Map<string, { itemId: number; locationId: number; qty: number }>();
+
+        for (const res of reservations) {
+            const qtyToDeduct = Number(res.ReservedQuantity);
+            const lot = res.InventoryLots;
+            lotDeductions.set(lot.LotId, (lotDeductions.get(lot.LotId) ?? 0) + qtyToDeduct);
+            if (lot.LocationId) {
+                const key = `${res.ItemId}:${lot.LocationId}`;
+                const prev = inventoryDeductions.get(key);
+                if (prev) {
+                    prev.qty += qtyToDeduct;
+                } else {
+                    inventoryDeductions.set(key, {
+                        itemId: res.ItemId,
+                        locationId: lot.LocationId,
+                        qty: qtyToDeduct,
+                    });
+                }
+            }
+        }
+
+        const [prodReq, existingBatch] = await Promise.all([
+            // Update ProductionRequests status and load batch source relations
+            tx.productionRequests.update({
+                where: { ProdReqId: issuance.ProdReqId },
+                data: {
+                    Status: "Materials Issued",
+                    UpdatedAt: now,
+                },
+                include: BATCH_SOURCE_INCLUDE,
+            }),
+            // Check if a production batch already exists for this request
+            tx.productionBatches.findFirst({
+                where: { ProdReqId: issuance.ProdReqId, Status: { notIn: ["Cancelled", "Rejected"] } },
+            }),
+            // Update MaterialIssuances status
+            tx.materialIssuances.update({
+                where: { IssuanceId: id },
+                data: {
+                    Status: "Issued",
+                    IssuedAt: now,
+                    IssuedBy: issuedBy,
+                },
+            }),
+            // 1. Decrement QuantityRemaining & ReservedQuantity on InventoryLots
+            ...Array.from(lotDeductions.entries()).map(([lotId, qtyToDeduct]) =>
+                tx.inventoryLots.update({
+                    where: { LotId: lotId },
                     data: {
                         QuantityRemaining: { decrement: qtyToDeduct },
                         ReservedQuantity: { decrement: qtyToDeduct },
                     },
-                });
-                // 2. Decrement CurrentStock on Inventories
-                if (lot.LocationId) {
-                    const inv = await tx.inventories.findUnique({
-                        where: {
-                            ItemId_LocationId: {
-                                ItemId: res.ItemId,
-                                LocationId: lot.LocationId,
-                            },
-                        },
-                    });
-                    if (inv) {
-                        await tx.inventories.update({
-                            where: {
-                                ItemId_LocationId: {
-                                    ItemId: res.ItemId,
-                                    LocationId: lot.LocationId,
-                                },
-                            },
-                            data: {
-                                CurrentStock: { decrement: qtyToDeduct },
-                            },
-                        });
-                    }
-                }
-                // 3. Create StockLedgers row
-                await tx.stockLedgers.create({
+                })
+            ),
+            // 2. Decrement CurrentStock on Inventories (skips missing rows safely with updateMany)
+            ...Array.from(inventoryDeductions.values()).map(({ itemId, locationId, qty }) =>
+                tx.inventories.updateMany({
+                    where: {
+                        ItemId: itemId,
+                        LocationId: locationId,
+                    },
+                    data: {
+                        CurrentStock: { decrement: qty },
+                    },
+                })
+            ),
+            // 3. Create StockLedgers rows
+            ...reservations.map((res) => {
+                const qtyToDeduct = Number(res.ReservedQuantity);
+                const lot = res.InventoryLots;
+                return tx.stockLedgers.create({
                     data: {
                         LotId: lot.LotId,
                         ItemId: res.ItemId,
@@ -106,45 +140,28 @@ export async function issueMaterials(idInput: string | number, body: any = {}) {
                         Notes: `Issued for Production Request ${issuance.ProductionRequests.ReqNumber}`,
                     },
                 });
-                // 4. Mark reservation as released
-                await tx.productionReqLotReservations.update({
-                    where: { ReservationId: res.ReservationId },
-                    data: {
-                        IsReleased: true,
-                        ReleasedAt: now,
-                    },
-                });
-            }
-            // 5. Update MaterialIssuances
-            await tx.materialIssuances.update({
+            }),
+            // 4. Mark all reservations as released in a single batched update
+            tx.productionReqLotReservations.updateMany({
+                where: { ReservationId: { in: reservations.map((r) => r.ReservationId) } },
+                data: {
+                    IsReleased: true,
+                    ReleasedAt: now,
+                },
+            }),
+        ]);
+
+        // Put the batch in Production Tracking as "Not Started" (Head Cook confirms real start)
+        // and fetch the updated issuance DTO in parallel.
+        const [, fullUpdated] = await Promise.all([
+            !existingBatch
+                ? createBatchForRequest(tx, prodReq, { notes: `Created from Request ${issuance.ProductionRequests.ReqNumber}` })
+                : Promise.resolve(null),
+            tx.materialIssuances.findUnique({
                 where: { IssuanceId: id },
-                data: {
-                    Status: "Issued",
-                    IssuedAt: now,
-                    IssuedBy: issuedBy,
-                },
-            });
-            // 6. Update ProductionRequests status
-            const prodReq = await tx.productionRequests.update({
-                where: { ProdReqId: issuance.ProdReqId },
-                data: {
-                    Status: "Materials Issued",
-                    UpdatedAt: now,
-                },
-                include: BATCH_SOURCE_INCLUDE,
-            });
-            // 7. Put the batch in Production Tracking as "Not Started"; the Head Cook confirms the real start.
-            const existingBatch = await tx.productionBatches.findFirst({
-                where: { ProdReqId: issuance.ProdReqId, Status: { notIn: ["Cancelled", "Rejected"] } },
-            });
-            if (!existingBatch) {
-                await createBatchForRequest(tx, prodReq, { notes: `Created from Request ${issuance.ProductionRequests.ReqNumber}` });
-            }
-        })();
-        const fullUpdated = await tx.materialIssuances.findUnique({
-            where: { IssuanceId: id },
-            include: ISSUANCE_INCLUDE,
-        });
+                include: ISSUANCE_INCLUDE,
+            }),
+        ]);
         return { result: resourceResult({
                 success: true,
                 message: `Materials issued successfully for ${issuance.ProductionRequests.ReqNumber}. The batch is now in Production Tracking, waiting for the Head Cook to start it.`,

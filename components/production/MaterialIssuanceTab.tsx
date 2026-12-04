@@ -78,6 +78,12 @@ export default function MaterialIssuanceTab({ initialRows, initialIssuanceId }: 
     }
   }, []);
 
+  const handleIssuanceChange = useCallback((updated: MaterialIssuanceDTO) => {
+    setIssuances((prev) =>
+      prev.map((row) => (row.issuanceId === updated.issuanceId ? updated : row))
+    );
+  }, []);
+
   const handleOpenScanner = (issuanceId: number) => {
     setSelectedIssuanceId(issuanceId);
     setIsModalOpen(true);
@@ -318,7 +324,14 @@ export default function MaterialIssuanceTab({ initialRows, initialIssuanceId }: 
         }}
         issuanceId={selectedIssuanceId}
         initialIssuance={issuances.find((i) => i.issuanceId === selectedIssuanceId) ?? null}
-        onSuccess={fetchIssuances}
+        onIssuanceChange={handleIssuanceChange}
+        onSuccess={(updated) => {
+          if (updated) {
+            handleIssuanceChange(updated);
+          } else {
+            void fetchIssuances();
+          }
+        }}
       />
     </div>
   );

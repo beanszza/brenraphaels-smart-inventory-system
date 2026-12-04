@@ -5,7 +5,7 @@ import { auditVersion, recordAudit, type AuditAction } from "@/lib/audit";
 import type { Staff } from "@/lib/portal/client";
 import { resourceResult, type ResourceResult } from "@/lib/resources/result";
 
-type Saved = { result: ResourceResult; audit?: AuditAction; after?: () => Promise<void> };
+type Saved = { result: ResourceResult; audit?: AuditAction; after?: () => Promise<void>; skipRevalidate?: boolean };
 class Refusal extends Error { name = "Refusal"; }
 export function refuse(message: string): never { throw new Refusal(message); }
 export function positiveId(input: unknown): number {
@@ -64,11 +64,13 @@ export async function mutate(staff: Staff, work: (tx: Prisma.TransactionClient) 
     saved.audit ? recordAudit(staff, { ...saved.audit, version: saved.audit.version ?? auditVersion(saved.result) }) : Promise.resolve(),
     saved.after ? saved.after().catch(error => console.error("Notification could not be sent", error)) : Promise.resolve(),
   ]);
-  revalidatePath("/production-quality");
-  revalidatePath("/production-operations");
-  revalidatePath("/kitchen-operations");
-  revalidatePath("/quality-control");
-  revalidatePath("/inventory");
-  revalidatePath("/orders-procurement");
+  if (!saved.skipRevalidate) {
+    revalidatePath("/production-quality");
+    revalidatePath("/production-operations");
+    revalidatePath("/kitchen-operations");
+    revalidatePath("/quality-control");
+    revalidatePath("/inventory");
+    revalidatePath("/orders-procurement");
+  }
   return saved.result;
 }

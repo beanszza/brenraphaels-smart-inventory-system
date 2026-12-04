@@ -70,6 +70,7 @@ export async function scanIssuance(idInput: string | number, body: any = {}) {
             return refuse(`Verification failed. Lot code '${scannedLotCode}' is not assigned to this ingredient or request.`);
         }
         // Record the verified scan
+        const now = new Date();
         const scan = await (async () => {
             // Upsert scan
             const existingScan = await tx.materialIssuanceScans.findFirst({
@@ -79,37 +80,36 @@ export async function scanIssuance(idInput: string | number, body: any = {}) {
                     LotId: matchingReservation.LotId,
                 },
             });
-            let recordedScan;
-            if (existingScan) {
-                recordedScan = await tx.materialIssuanceScans.update({
+            const writeScan = existingScan
+                ? tx.materialIssuanceScans.update({
                     where: { ScanId: existingScan.ScanId },
                     data: {
                         IsVerified: true,
-                        ScannedAt: new Date(),
+                        ScannedAt: now,
                         ScannedBy: scannedBy,
                     },
-                });
-            }
-            else {
-                recordedScan = await tx.materialIssuanceScans.create({
+                })
+                : tx.materialIssuanceScans.create({
                     data: {
                         IssuanceId: id,
                         IngredientId: matchingReservation.IngredientId,
                         ItemId: matchingReservation.ItemId,
                         LotId: matchingReservation.LotId,
                         LotCode: matchingReservation.InventoryLots.LotCode,
-                        ScannedAt: new Date(),
+                        ScannedAt: now,
                         ScannedBy: scannedBy,
                         IsVerified: true,
                     },
                 });
-            }
-            if (issuance.Status === "Pending") {
-                await tx.materialIssuances.update({
-                    where: { IssuanceId: id },
-                    data: { Status: "Scanning" },
-                });
-            }
+            const [recordedScan] = await Promise.all([
+                writeScan,
+                issuance.Status === "Pending"
+                    ? tx.materialIssuances.update({
+                        where: { IssuanceId: id },
+                        data: { Status: "Scanning" },
+                    })
+                    : Promise.resolve(null),
+            ]);
             return recordedScan;
         })();
         return { result: resourceResult({
@@ -119,10 +119,14 @@ export async function scanIssuance(idInput: string | number, body: any = {}) {
                 data: {
                     scanId: scan.ScanId,
                     ingredientId: matchingReservation.IngredientId,
+                    itemId: matchingReservation.ItemId,
                     lotId: matchingReservation.LotId,
                     lotCode: matchingReservation.InventoryLots.LotCode,
                     itemName: matchingReservation.Items.ItemName,
+                    scannedAt: now.toISOString(),
+                    scannedBy,
+                    isVerified: true,
                 },
-            }), audit: { module: "Production & Quality", action: "record.updated", target: { type: "material-issuance", id: id, name: String(id) }, description: `${staff.name} verified material lot for issuance (${String(id)})` } };
+            }), skipRevalidate: true, audit: { module: "Production & Quality", action: "record.updated", target: { type: "material-issuance", id: id, name: String(id) }, description: `${staff.name} verified material lot for issuance (${String(id)})` } };
     }, { module: "Production & Quality", action: "record.updated", target: { type: "operation", id: String(idInput), name: "scanIssuance" }, description: "Validation refused for scanIssuance", version: auditVersion([idInput, body]) });
 }
