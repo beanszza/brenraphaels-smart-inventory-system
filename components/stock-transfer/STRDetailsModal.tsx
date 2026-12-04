@@ -189,12 +189,14 @@ function STRDetailsBody({
     <div
       className={
         variant === "page"
-          ? "grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_300px] 2xl:grid-cols-[minmax(0,1fr)_340px] gap-6 items-start"
+          ? `grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_300px] 2xl:grid-cols-[minmax(0,1fr)_340px] gap-6 ${
+              showLogistics ? "items-start" : "items-stretch"
+            }`
           : "space-y-4"
       }
     >
       {/* Left Column */}
-      <div className="min-w-0 space-y-6">
+      <div className={showLogistics ? "min-w-0 space-y-6" : "min-w-0 flex flex-col gap-6"}>
         {/* Review / Approval / Rejection Status Banner */}
         {request.reviewedBy ? (
           <div
@@ -242,7 +244,7 @@ function STRDetailsBody({
         ) : null}
 
         {/* Section 1: Request details */}
-        <div className="rounded-card border border-border bg-surface p-6 space-y-5">
+        <div className={`rounded-card border border-border bg-surface p-6 space-y-5 ${showLogistics ? "" : "flex-1"}`}>
           <h2 className="type-subsection text-ink">Request details</h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-4">
             <div>
@@ -258,15 +260,27 @@ function STRDetailsBody({
               </div>
             </div>
             <div>
-              <label className="mb-1.5 block type-label-field text-ink-strong">Request date · Required date</label>
+              <label className="mb-1.5 block type-label-field text-ink-strong">Request date</label>
               <div className="flex items-center h-10 px-3.5 rounded-control border border-input bg-page type-body-secondary text-ink-secondary">
-                {formatDateDisplay(request.requestDate)} · {formatDateDisplay(request.requiredDate)}
+                {formatDateDisplay(request.requestDate)}
               </div>
             </div>
             <div>
-              <label className="mb-1.5 block type-label-field text-ink-strong">Priority · Reason</label>
+              <label className="mb-1.5 block type-label-field text-ink-strong">Required date</label>
+              <div className="flex items-center h-10 px-3.5 rounded-control border border-input bg-page type-body-secondary text-ink-secondary">
+                {formatDateDisplay(request.requiredDate)}
+              </div>
+            </div>
+            <div>
+              <label className="mb-1.5 block type-label-field text-ink-strong">Priority</label>
               <div className="flex items-center h-10 px-3.5 rounded-control border border-input bg-page type-body-secondary text-ink-secondary truncate">
-                {request.priority || "Medium"} · {request.reason || "Branch Replenishment"}
+                {request.priority || "Medium"}
+              </div>
+            </div>
+            <div>
+              <label className="mb-1.5 block type-label-field text-ink-strong">Reason</label>
+              <div className="flex items-center h-10 px-3.5 rounded-control border border-input bg-page type-body-secondary text-ink-secondary truncate">
+                {request.reason || "Branch Replenishment"}
               </div>
             </div>
           </div>
@@ -423,7 +437,7 @@ function STRDetailsBody({
               <thead className="border-b border-divider">
                 <tr className="whitespace-nowrap">
                   <th className="pb-2.5 pr-3 type-caption font-medium text-ink-muted">Product</th>
-                  <th className="pb-2.5 px-2 text-right type-caption font-medium text-ink-muted">Req. qty</th>
+                  <th className="pb-2.5 px-2 text-right type-caption font-medium text-ink-muted">Requested Quantity</th>
                   <th className="pb-2.5 px-2 text-right type-caption font-medium text-ink-muted">Commissary</th>
                   <th className="pb-2.5 px-2 type-caption font-medium text-ink-muted">Lot</th>
                   <th className="pb-2.5 px-2 type-caption font-medium text-ink-muted">Expiry date</th>

@@ -174,7 +174,7 @@ export function BranchRequestsTab({
                   {activeSubtab === "requests" && (
                     <>
                       <th className="w-[9%] pb-2.5 pt-1 pr-5 text-right type-table-header text-ink-muted whitespace-nowrap">
-                        Req. qty
+                        Requested Quantity
                       </th>
                       <th className="w-[14%] pb-2.5 pt-1 pr-3 text-left type-table-header text-ink-muted whitespace-nowrap">
                         Requested by
@@ -208,7 +208,7 @@ export function BranchRequestsTab({
                   {activeSubtab === "rejected" && (
                     <>
                       <th className="w-[10%] pb-2.5 pt-1 pr-5 text-right type-table-header text-ink-muted whitespace-nowrap">
-                        Req. qty
+                        Requested Quantity
                       </th>
                       <th className="w-[16%] pb-2.5 pt-1 pr-3 text-left type-table-header text-ink-muted whitespace-nowrap">
                         Rejected by
@@ -225,7 +225,7 @@ export function BranchRequestsTab({
                   {activeSubtab === "cancelled" && (
                     <>
                       <th className="w-[10%] pb-2.5 pt-1 pr-5 text-right type-table-header text-ink-muted whitespace-nowrap">
-                        Req. qty
+                        Requested Quantity
                       </th>
                       <th className="w-[16%] pb-2.5 pt-1 pr-3 text-left type-table-header text-ink-muted whitespace-nowrap">
                         Cancelled by

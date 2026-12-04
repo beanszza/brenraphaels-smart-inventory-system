@@ -357,7 +357,7 @@ function ScheduleTransferBody({
                     <th className="pb-2.5 px-2 type-caption font-medium text-ink-muted">Commissary</th>
                     <th className="pb-2.5 px-2 type-caption font-medium text-ink-muted">Lot</th>
                     <th className="pb-2.5 px-2 type-caption font-medium text-ink-muted">Expiry date</th>
-                    <th className="pb-2.5 pl-2 text-right type-caption font-medium text-ink-muted">Req. qty</th>
+                    <th className="pb-2.5 pl-2 text-right type-caption font-medium text-ink-muted">Requested Quantity</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-divider">

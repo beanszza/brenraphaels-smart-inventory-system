@@ -57,7 +57,7 @@ export function STRTable({
               <th className="px-4 py-3 text-left type-table-header text-ink-muted whitespace-nowrap">Destination</th>
               <th className="px-4 py-3 text-left type-table-header text-ink-muted whitespace-nowrap">Product</th>
               <th className="px-4 py-3 text-left type-table-header text-ink-muted whitespace-nowrap">Variant</th>
-              <th className="pl-4 pr-6 py-3 text-right type-table-header text-ink-muted whitespace-nowrap">Qty</th>
+              <th className="pl-4 pr-6 py-3 text-right type-table-header text-ink-muted whitespace-nowrap">Requested Quantity</th>
               {showCourier && (
                 <th className="px-4 py-3 text-left type-table-header text-ink-muted whitespace-nowrap">Courier / driver</th>
               )}

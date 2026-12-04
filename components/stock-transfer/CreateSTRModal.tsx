@@ -729,7 +729,7 @@ function CreateSTRBody({
                     <th className="pb-2.5 px-2 type-caption font-medium text-ink-muted">Commissary</th>
                     <th className="pb-2.5 px-2 type-caption font-medium text-ink-muted">Lot</th>
                     <th className="pb-2.5 px-2 type-caption font-medium text-ink-muted">Expiry date</th>
-                    <th className="pb-2.5 px-2 type-caption font-medium text-ink-muted">Qty</th>
+                    <th className="pb-2.5 px-2 type-caption font-medium text-ink-muted">Requested Quantity</th>
                     <th className="pb-2.5 pl-1 w-8"></th>
                   </tr>
                 </thead>
