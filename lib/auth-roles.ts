@@ -72,3 +72,15 @@ export function isHeadCook(staff?: Staff | null): boolean {
   );
 }
 
+export type ImsRoleLabel = "Admin" | "IMS Manager" | "Quality Assurance" | "Head Cook";
+
+export function getStaffRoleLabel(staff?: Staff | null): string | null {
+  if (!staff) return null;
+  if (isAdminStaff(staff)) return "Admin";
+  if (isImsManager(staff)) return "IMS Manager";
+  if (isQaStaff(staff)) return "Quality Assurance";
+  if (isHeadCook(staff)) return "Head Cook";
+  if (typeof staff.role === "string" && staff.role.trim()) return staff.role.trim();
+  return null;
+}
+

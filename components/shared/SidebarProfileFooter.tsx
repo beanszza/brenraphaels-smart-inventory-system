@@ -3,12 +3,15 @@
 import React, { useState } from "react";
 import { Loader2, LogOut } from "lucide-react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { getStaffRoleLabel } from "@/lib/auth-roles";
 import { LOGOUT_PATH } from "@/lib/portal/config";
 import type { Staff } from "@/lib/portal/client";
 
 export function SidebarProfileFooter({ staff }: { staff: Staff }) {
   const [loggingOut, setLoggingOut] = useState(false);
+  const role = getStaffRoleLabel(staff);
   const initials = staff.name
     .split(" ")
     .filter(Boolean)
@@ -29,6 +32,11 @@ export function SidebarProfileFooter({ staff }: { staff: Staff }) {
           <p className="truncate text-sm font-bold leading-tight text-zinc-900 dark:text-ink">{staff.name}</p>
           <p className="truncate text-xs leading-tight text-zinc-500 dark:text-ink-muted">{staff.username}</p>
           <p className="truncate text-xs leading-tight text-zinc-500 dark:text-ink-muted">{staff.email || "No email"}</p>
+          {role && (
+            <Badge variant="secondary" className="mt-1 h-auto w-fit px-2 py-0 text-[11px] leading-4 font-semibold">
+              {role}
+            </Badge>
+          )}
         </div>
       </div>
       <form action={LOGOUT_PATH} method="post" onSubmit={() => setLoggingOut(true)}>

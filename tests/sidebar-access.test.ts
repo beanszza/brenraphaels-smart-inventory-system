@@ -3,6 +3,7 @@ import { accessFor, modulesFor } from "@/lib/portal/access";
 import type { PortalPort, Validation } from "@/lib/portal/client";
 import type { Module } from "@/lib/portal/config";
 import { moduleForPath, visibleNavGroups } from "@/components/shared/SidebarNav";
+import { getStaffRoleLabel } from "@/lib/auth-roles";
 
 const staff = {
   id: "staff-1",
@@ -246,5 +247,27 @@ describe("Production & Quality split into one tab per role", () => {
     expect(moduleForPath("/kitchen-operations")).toBe("Kitchen Operations");
     expect(moduleForPath("/quality-control")).toBe("Quality Control");
     expect(moduleForPath("/production-quality/logs")).toBe("Production & Quality");
+  });
+});
+
+describe("Sidebar profile role badge label", () => {
+  const person = (username: string, name: string, email = `${username}@example.test`, role?: string) => ({
+    id: username,
+    name,
+    username,
+    email,
+    ...(role ? { role } : {}),
+  });
+
+  it("maps each IMS role account to its canonical sidebar role label", () => {
+    expect(getStaffRoleLabel(person("2026-ADMIN-001", "Jude Nitram"))).toBe("Admin");
+    expect(getStaffRoleLabel(person("2026-VM-007", "Vince Neil Madeja"))).toBe("IMS Manager");
+    expect(getStaffRoleLabel(person("2026-JP-008", "Quality Assurance"))).toBe("Quality Assurance");
+    expect(getStaffRoleLabel(person("2026-BD-009", "Head Cook"))).toBe("Head Cook");
+  });
+
+  it("falls back to portal staff.role when provided and returns null otherwise", () => {
+    expect(getStaffRoleLabel(person("2026-XX-001", "Staff Member", "staff@example.test", "Warehouse Staff"))).toBe("Warehouse Staff");
+    expect(getStaffRoleLabel(person("2026-XX-002", "Staff Member"))).toBeNull();
   });
 });

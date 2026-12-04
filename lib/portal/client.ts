@@ -5,6 +5,7 @@ export type Staff = {
   name: string;
   username: string;
   email: string;
+  role?: string;
 };
 export type ExchangeResult =
   | { ok: true; sessionHandle: string; expiresAt: Date }
@@ -72,6 +73,9 @@ export const portalClient: PortalPort = {
       typeof body.staff?.email !== "string"
     )
       return { decision: "unavailable" };
+    const role = typeof body.staff.role === "string" && body.staff.role.trim()
+      ? body.staff.role.trim()
+      : undefined;
     return {
       decision: "allowed",
       staff: {
@@ -79,6 +83,7 @@ export const portalClient: PortalPort = {
         name: body.staff.name,
         username: body.staff.username,
         email: body.staff.email,
+        ...(role ? { role } : {}),
       },
     };
   },
