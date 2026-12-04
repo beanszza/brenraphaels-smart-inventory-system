@@ -12,16 +12,21 @@ import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import ModalWrapper from "@/components/resources-suppliers/ModalWrapper";
 import { ModalCloseButton } from "@/components/shared/ModalCloseContext";
+import { ActionConfirmModal } from "@/components/shared/ActionConfirmModal";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { useOptionalStaff } from "@/context/StaffContext";
 import { StockTransferConfirmModal } from "./StockTransferConfirmModal";
 
-interface DispatchTransferModalProps {
+export interface DispatchTransferFormProps {
   transfer: StockTransfer | null;
   request?: StockTransferRequest | null;
-  open: boolean;
   onClose: () => void;
   onSuccess: () => void;
+  embedded?: boolean;
+}
+
+export interface DispatchTransferModalProps extends DispatchTransferFormProps {
+  open: boolean;
 }
 
 const ALLOWED_FILE_EXTENSIONS = [".jpg", ".jpeg", ".png", ".pdf"];
@@ -35,19 +40,27 @@ function formatDateDisplay(dateStr: string | null | undefined) {
     : d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 }
 
-export function DispatchTransferModal({
+interface DispatchTransferBodyProps extends DispatchTransferFormProps {
+  active: boolean;
+  variant: "page" | "modal";
+}
+
+function DispatchTransferBody({
   transfer,
   request,
-  open,
+  active,
+  variant,
+  embedded = false,
   onClose,
   onSuccess,
-}: DispatchTransferModalProps) {
+}: DispatchTransferBodyProps) {
   const staff = useOptionalStaff();
   const currentStaffName = staff?.name?.trim() || staff?.username?.trim() || "";
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showConfirm, setShowConfirm] = useState(false);
+  const [showCancelConfirm, setShowCancelConfirm] = useState(false);
 
   // Form states
   const [actualDispatchDate, setActualDispatchDate] = useState<string>("");
@@ -64,23 +77,25 @@ export function DispatchTransferModal({
   const maxDateStr = maxDate.toISOString().split("T")[0];
 
   useEffect(() => {
-    if (open && transfer) {
+    if (active && transfer) {
       const now = new Date();
       const currentToday = now.toISOString().split("T")[0];
       const hours = String(now.getHours()).padStart(2, "0");
       const minutes = String(now.getMinutes()).padStart(2, "0");
       const timeStr = `${hours}:${minutes}`;
 
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setActualDispatchDate(currentToday);
       setActualDispatchTime(timeStr);
       setSelectedFile(null);
       setDispatchRemarks("");
       setError(null);
       setShowConfirm(false);
+      setShowCancelConfirm(false);
     }
-  }, [open, transfer, currentStaffName]);
+  }, [active, transfer, currentStaffName]);
 
-  if (!open || !transfer) return null;
+  if (!active || !transfer) return null;
 
   // Extract scheduled information from transfer.notes or fields
   const scheduledInfo = {
@@ -279,60 +294,63 @@ export function DispatchTransferModal({
       ? scheduledInfo.bookingReference
       : scheduledInfo.transferFee;
 
-  return (
-    <ModalWrapper
-      open={open}
-      title="Dispatch stock transfer"
-      titleBadge={<StatusBadge status="Scheduled" />}
-      subtitle={`${reqNoDisplay} · to ${destDisplay} · via ${scheduledInfo.transportProvider}`}
-      onClose={() => { if (!loading) onClose(); }}
-      maxWidthPx={900}
-      bodyClassName="flex min-h-0 flex-1 flex-col overflow-hidden"
-    >
-      <form onSubmit={handlePreSubmit} className="flex min-h-0 flex-1 flex-col overflow-hidden text-ink">
-        <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5 space-y-4">
-          {error && (
-            <div className="rounded-control border border-notice-danger-border bg-notice-danger-bg px-3.5 py-2.5 type-body-secondary text-notice-danger-text flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 shrink-0 text-destructive" />
-              <span role="alert">{error}</span>
+  const totalDispatchQty = displayItems.reduce((sum, item) => sum + Number(item.requestedQuantity || 0), 0);
+
+  const formContent = (
+    <>
+      {error && (
+        <div className="rounded-control border border-notice-danger-border bg-notice-danger-bg px-3.5 py-2.5 type-body-secondary text-notice-danger-text flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 shrink-0 text-destructive" />
+          <span role="alert">{error}</span>
+        </div>
+      )}
+
+      <div
+        className={
+          variant === "page"
+            ? "grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_300px] 2xl:grid-cols-[minmax(0,1fr)_340px] gap-6 items-start"
+            : "space-y-4"
+        }
+      >
+        {/* Left Column */}
+        <div className="min-w-0 space-y-6">
+          {/* Modal-only Scheduled Summary (Page mode shows it in right rail) */}
+          {variant === "modal" && (
+            <div className="rounded-card border border-border bg-surface p-5 space-y-3.5">
+              <div className="space-y-0.5">
+                <h3 className="type-subsection text-ink">Scheduled transfer summary</h3>
+                <p className="type-caption text-ink-muted">
+                  Review the scheduled logistics before releasing stock.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-3">
+                <div className="space-y-0.5">
+                  <span className="block type-caption font-medium text-ink-muted">Transport provider</span>
+                  <p className="type-body font-medium text-ink">{scheduledInfo.transportProvider}</p>
+                </div>
+                <div className="space-y-0.5">
+                  <span className="block type-caption font-medium text-ink-muted">Vehicle &amp; plate</span>
+                  <p className="type-body font-medium text-ink">{vehicleDisplay}</p>
+                </div>
+                <div className="space-y-0.5">
+                  <span className="block type-caption font-medium text-ink-muted">Driver &amp; contact</span>
+                  <p className="type-body font-medium text-ink">{driverDisplay}</p>
+                </div>
+                <div className="space-y-0.5">
+                  <span className="block type-caption font-medium text-ink-muted">Booking ref &amp; fee</span>
+                  <p className="type-body font-medium text-ink">{bookingDisplay}</p>
+                </div>
+              </div>
             </div>
           )}
 
-          {/* Section 1: Scheduled transfer summary (2-col clean key-value card) */}
-          <div className="rounded-card border border-border bg-surface p-5 space-y-3.5">
+          {/* Section 1: Finished products to dispatch */}
+          <div className="rounded-card border border-border bg-surface p-6 space-y-4">
             <div className="space-y-0.5">
-              <h3 className="type-subsection text-ink">Scheduled transfer summary</h3>
-              <p className="type-caption text-ink-muted">
-                Review the scheduled logistics before releasing stock.
-              </p>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-3">
-              <div className="space-y-0.5">
-                <span className="block type-caption font-medium text-ink-muted">Transport provider</span>
-                <p className="type-body font-medium text-ink">{scheduledInfo.transportProvider}</p>
-              </div>
-              <div className="space-y-0.5">
-                <span className="block type-caption font-medium text-ink-muted">Vehicle &amp; plate</span>
-                <p className="type-body font-medium text-ink">{vehicleDisplay}</p>
-              </div>
-              <div className="space-y-0.5">
-                <span className="block type-caption font-medium text-ink-muted">Driver &amp; contact</span>
-                <p className="type-body font-medium text-ink">{driverDisplay}</p>
-              </div>
-              <div className="space-y-0.5">
-                <span className="block type-caption font-medium text-ink-muted">Booking ref &amp; fee</span>
-                <p className="type-body font-medium text-ink">{bookingDisplay}</p>
-              </div>
-            </div>
-          </div>
-
-          {/* Section 2: Finished products to dispatch (separate Lot & Expiry columns) */}
-          <div className="rounded-card border border-border bg-surface p-5 space-y-3.5">
-            <div className="space-y-0.5">
-              <h3 className="type-subsection text-ink">
+              <h2 className="type-subsection text-ink">
                 Finished products to dispatch ({displayItems.length})
-              </h3>
+              </h2>
               <p className="type-caption text-ink-muted">
                 Commissary stock will be deducted from these FEFO lots.
               </p>
@@ -404,16 +422,16 @@ export function DispatchTransferModal({
             </div>
           </div>
 
-          {/* Section 3: Dispatch details & proof */}
-          <div className="rounded-card border border-border bg-surface p-5 space-y-4">
+          {/* Section 2: Dispatch details & proof */}
+          <div className="rounded-card border border-border bg-surface p-6 space-y-4">
             <div className="space-y-0.5">
-              <h3 className="type-subsection text-ink">Dispatch details &amp; proof</h3>
+              <h2 className="type-subsection text-ink">Dispatch details &amp; proof</h2>
               <p className="type-caption text-ink-muted">
                 Record the actual release time and upload proof of dispatch.
               </p>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-4">
               {/* Actual dispatch date */}
               <div className="space-y-1.5">
                 <label className="block type-label-field text-ink-strong">
@@ -528,7 +546,143 @@ export function DispatchTransferModal({
           </div>
         </div>
 
-        {/* Pinned #fafafa Footer Bar */}
+        {/* Right Column: Sticky Scheduled Logistics Summary (Page Mode) */}
+        {variant === "page" && (
+          <div className="space-y-6 xl:sticky xl:top-5">
+            <div className="rounded-card border border-border bg-surface p-6 space-y-4">
+              <h2 className="type-subsection text-ink">Scheduled logistics</h2>
+
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-3 type-body-secondary">
+                  <span className="text-ink-muted">Request No.</span>
+                  <span className="font-medium text-ink tabular-nums">{reqNoDisplay}</span>
+                </div>
+                <div className="flex items-start justify-between gap-3 type-body-secondary">
+                  <span className="text-ink-muted shrink-0">Destination</span>
+                  <span className="font-medium text-ink text-right break-words">{destDisplay}</span>
+                </div>
+                <div className="flex items-start justify-between gap-3 type-body-secondary">
+                  <span className="text-ink-muted shrink-0">Provider</span>
+                  <span className="font-medium text-ink text-right break-words">
+                    {scheduledInfo.transportProvider}
+                  </span>
+                </div>
+                <div className="flex items-start justify-between gap-3 type-body-secondary">
+                  <span className="text-ink-muted shrink-0">Vehicle &amp; plate</span>
+                  <span className="font-medium text-ink text-right break-words">{vehicleDisplay}</span>
+                </div>
+                <div className="flex items-start justify-between gap-3 type-body-secondary">
+                  <span className="text-ink-muted shrink-0">Driver</span>
+                  <span className="font-medium text-ink text-right break-words">{driverDisplay}</span>
+                </div>
+                <div className="flex items-start justify-between gap-3 type-body-secondary">
+                  <span className="text-ink-muted shrink-0">Booking &amp; fee</span>
+                  <span className="font-medium text-ink text-right break-words">{bookingDisplay}</span>
+                </div>
+              </div>
+
+              <div className="border-t border-divider pt-3.5 flex items-center justify-between gap-3">
+                <span className="type-subsection text-ink">Total units</span>
+                <span className="type-card-title text-primary tabular-nums">
+                  {totalDispatchQty.toLocaleString()} {totalDispatchQty === 1 ? "unit" : "units"}
+                </span>
+              </div>
+
+              <p className="type-caption text-ink-muted pt-1">
+                Commissary stock deducts when you confirm dispatch.
+              </p>
+            </div>
+          </div>
+        )}
+      </div>
+    </>
+  );
+
+  if (variant === "page") {
+    return (
+      <>
+        <form
+          onSubmit={handlePreSubmit}
+          className={
+            embedded
+              ? "space-y-6 pb-12 animate-page-in text-ink"
+              : "page-container px-4 sm:px-8 w-full space-y-6 pb-12 animate-page-in text-ink"
+          }
+        >
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-3">
+                <h1 className="type-page-title text-ink">Dispatch Stock Transfer</h1>
+                <StatusBadge status="Scheduled" />
+              </div>
+              <p className="type-body text-ink-muted">
+                {reqNoDisplay} · to {destDisplay} · via {scheduledInfo.transportProvider}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={loading}
+                onClick={() => setShowCancelConfirm(true)}
+                className="rounded-control border border-border bg-surface px-4 h-9 type-label-button text-ink hover:bg-subtle shadow-none cursor-pointer"
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                disabled={loading}
+                className="rounded-control bg-primary text-on-brand px-4 h-9 type-label-button hover:bg-primary-hover shadow-none disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+              >
+                {loading ? "Dispatching..." : "Confirm dispatch"}
+              </Button>
+            </div>
+          </div>
+
+          {formContent}
+        </form>
+
+        <ActionConfirmModal
+          open={showCancelConfirm}
+          title="Discard Dispatch Entry?"
+          subtitle={`Request No: ${reqNoDisplay}`}
+          description="Are you sure you want to cancel? Any unsaved dispatch details or uploaded proof will be lost."
+          confirmLabel="Discard & Leave"
+          cancelLabel="Stay"
+          onCancel={() => setShowCancelConfirm(false)}
+          onConfirm={() => {
+            setShowCancelConfirm(false);
+            onClose();
+          }}
+        />
+
+        {showConfirm && (
+          <StockTransferConfirmModal
+            open={showConfirm}
+            title="Dispatch Stock Transfer"
+            subtitle={`Request No: ${reqNoDisplay}`}
+            description={`Are you sure you want to record the actual dispatch of ${transfer.transferQuantity} units to ${destDisplay}? Commissary stock will be deducted accordingly.`}
+            confirmText={loading ? "Dispatching..." : "Confirm & Dispatch"}
+            loading={loading}
+            onCancel={() => {
+              if (!loading) setShowConfirm(false);
+            }}
+            onConfirm={handleExecuteDispatch}
+          />
+        )}
+      </>
+    );
+  }
+
+  return (
+    <>
+      <form onSubmit={handlePreSubmit} className="flex min-h-0 flex-1 flex-col overflow-hidden text-ink">
+        <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5 space-y-4">
+          {formContent}
+        </div>
+
+        {/* Pinned #fafafa Footer Bar (Modal Mode) */}
         <div className="shrink-0 bg-page border-t border-topbar px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
           <p className="type-caption text-ink-muted">
             Commissary stock deducts when you confirm dispatch.
@@ -558,8 +712,8 @@ export function DispatchTransferModal({
         <StockTransferConfirmModal
           open={showConfirm}
           title="Dispatch Stock Transfer"
-          subtitle={`Request No: ${request?.requestNumber || transfer.requestNumber || transfer.transferNumber || `STR-${transfer.transferId}`}`}
-          description={`Are you sure you want to record the actual dispatch of ${transfer.transferQuantity} units to ${request?.toLocationName || transfer.destLocationName}? Commissary stock will be deducted accordingly.`}
+          subtitle={`Request No: ${reqNoDisplay}`}
+          description={`Are you sure you want to record the actual dispatch of ${transfer.transferQuantity} units to ${destDisplay}? Commissary stock will be deducted accordingly.`}
           confirmText={loading ? "Dispatching..." : "Confirm & Dispatch"}
           loading={loading}
           onCancel={() => {
@@ -568,6 +722,50 @@ export function DispatchTransferModal({
           onConfirm={handleExecuteDispatch}
         />
       )}
+    </>
+  );
+}
+
+/**
+ * Full-page Dispatch Stock Transfer form matching PR / GRN / Stock-In.
+ */
+export function DispatchTransferForm(props: DispatchTransferFormProps) {
+  return <DispatchTransferBody {...props} active variant="page" />;
+}
+
+/**
+ * Backward-compatible modal wrapper for standalone modal callers or tests.
+ */
+export function DispatchTransferModal({
+  transfer,
+  request,
+  open,
+  onClose,
+  onSuccess,
+}: DispatchTransferModalProps) {
+  if (!open || !transfer) return null;
+
+  const reqNoDisplay = request?.requestNumber || transfer.requestNumber || transfer.transferNumber;
+  const destDisplay = request?.toLocationName || transfer.destLocationName || "—";
+
+  return (
+    <ModalWrapper
+      open={open}
+      title="Dispatch stock transfer"
+      titleBadge={<StatusBadge status="Scheduled" />}
+      subtitle={`${reqNoDisplay} · to ${destDisplay}`}
+      onClose={() => onClose()}
+      maxWidthPx={900}
+      bodyClassName="flex min-h-0 flex-1 flex-col overflow-hidden"
+    >
+      <DispatchTransferBody
+        active={open}
+        variant="modal"
+        transfer={transfer}
+        request={request}
+        onClose={onClose}
+        onSuccess={onSuccess}
+      />
     </ModalWrapper>
   );
 }

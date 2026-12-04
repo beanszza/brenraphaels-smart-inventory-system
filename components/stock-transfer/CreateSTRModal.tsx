@@ -8,7 +8,7 @@ import { listFinishedProducts } from "@/app/actions/stock-transfer/products";
 import { listLocations } from "@/app/actions/stock-transfer/locations";
 import { actionResponse } from "@/lib/resources/action-response";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import { Plus, Trash2, AlertCircle, Calendar } from "lucide-react";
 import { FinishedProductOption, LocationOption, CreateSTRPrefill } from "./types";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -16,6 +16,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import ModalWrapper from "@/components/resources-suppliers/ModalWrapper";
 import { ModalCloseButton } from "@/components/shared/ModalCloseContext";
+import { ActionConfirmModal } from "@/components/shared/ActionConfirmModal";
 import { StockTransferConfirmModal } from "./StockTransferConfirmModal";
 
 export const STR_REASON_CHOICES = [
@@ -29,11 +30,15 @@ export const STR_REASON_CHOICES = [
   "Other",
 ] as const;
 
-interface CreateSTRModalProps {
-  open: boolean;
+export interface CreateSTRFormProps {
   onClose: () => void;
   onSuccess: () => void;
   prefill?: CreateSTRPrefill | null;
+  embedded?: boolean;
+}
+
+export interface CreateSTRModalProps extends CreateSTRFormProps {
+  open: boolean;
 }
 
 export interface AllocatedLotItem {
@@ -65,7 +70,19 @@ function formatExpiryDisplay(raw?: string | null): string {
   return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 }
 
-export function CreateSTRModal({ open, onClose, onSuccess, prefill = null }: CreateSTRModalProps) {
+interface CreateSTRBodyProps extends CreateSTRFormProps {
+  active: boolean;
+  variant: "page" | "modal";
+}
+
+function CreateSTRBody({
+  active,
+  variant,
+  embedded = false,
+  onClose,
+  onSuccess,
+  prefill = null,
+}: CreateSTRBodyProps) {
   const [loading, setLoading] = useState(false);
   const [products, setProducts] = useState<FinishedProductOption[]>([]);
   const [locations, setLocations] = useState<LocationOption[]>([]);
@@ -96,12 +113,69 @@ export function CreateSTRModal({ open, onClose, onSuccess, prefill = null }: Cre
   ]);
   const [formError, setFormError] = useState<string | null>(null);
   const [showSubmitConfirm, setShowSubmitConfirm] = useState(false);
+  const [showCancelConfirm, setShowCancelConfirm] = useState(false);
 
-  useEffect(() => {
-    if (open) {
-      fetchPrerequisites();
+  const checkAvailability = async (index: number, prodId: number, qty: number) => {
+    try {
+      const res = await actionResponse(suggestLots(`productId=${prodId}&quantity=${qty || 1}`));
+      if (res.data?.success) {
+        const totalAvail = res.data.data.totalAvailable || 0;
+        const suggestedLots: Array<{
+          lotId: number;
+          lotCode?: string;
+          quantityRemaining: number;
+          allocatedQuantity: number;
+          expiryDate?: string;
+        }> = res.data.data.suggestedLots || [];
+
+        const allocated: AllocatedLotItem[] = suggestedLots
+          .filter((l) => Number(l.allocatedQuantity) > 0)
+          .map((l) => ({
+            lotId: l.lotId,
+            lotCode: (l.lotCode || "").replace(/^FG-/i, ""),
+            quantityRemaining: l.quantityRemaining,
+            allocatedQuantity: l.allocatedQuantity,
+            expiryDate: l.expiryDate || "No Expiry",
+          }));
+
+        const finalAllocated: AllocatedLotItem[] =
+          allocated.length > 0
+            ? allocated
+            : suggestedLots[0]
+            ? [
+                {
+                  lotId: suggestedLots[0].lotId,
+                  lotCode: (suggestedLots[0].lotCode || "").replace(/^FG-/i, ""),
+                  quantityRemaining: suggestedLots[0].quantityRemaining,
+                  allocatedQuantity: 0,
+                  expiryDate: suggestedLots[0].expiryDate || "No Expiry",
+                },
+              ]
+            : [];
+
+        const firstLot = finalAllocated[0];
+
+        setItems((prev) => {
+          const next = [...prev];
+          if (next[index]) {
+            next[index].availableQuantity = totalAvail;
+            next[index].allocatedLots = finalAllocated;
+            next[index].lotCode = firstLot ? firstLot.lotCode : "No Lot";
+            next[index].lotExpiry = firstLot ? firstLot.expiryDate : "No Lot";
+            next[index].isChecking = false;
+          }
+          return next;
+        });
+      }
+    } catch (e) {
+      setFormError(e instanceof Error ? e.message : "Unable to check available stock. Please retry.");
+      setItems((prev) => {
+        const next = [...prev];
+        if (next[index]) next[index].isChecking = false;
+        return next;
+      });
     }
-  }, [open, prefill?.branchRequestId]);
+  };
 
   async function fetchPrerequisites() {
     setPrerequisitesLoading(true);
@@ -189,56 +263,13 @@ export function CreateSTRModal({ open, onClose, onSuccess, prefill = null }: Cre
     }
   }
 
-  const checkAvailability = async (index: number, prodId: number, qty: number) => {
-    try {
-      const res = await actionResponse(suggestLots(`productId=${prodId}&quantity=${qty || 1}`));
-      if (res.data?.success) {
-        const totalAvail = res.data.data.totalAvailable || 0;
-        const suggestedLots: any[] = res.data.data.suggestedLots || [];
-
-        const allocated: AllocatedLotItem[] = suggestedLots
-          .filter((l) => Number(l.allocatedQuantity) > 0)
-          .map((l) => ({
-            lotId: l.lotId,
-            lotCode: (l.lotCode || "").replace(/^FG-/i, ""),
-            quantityRemaining: l.quantityRemaining,
-            allocatedQuantity: l.allocatedQuantity,
-            expiryDate: l.expiryDate || "No Expiry",
-          }));
-
-        const finalAllocated: AllocatedLotItem[] = allocated.length > 0
-          ? allocated
-          : (suggestedLots[0] ? [{
-              lotId: suggestedLots[0].lotId,
-              lotCode: (suggestedLots[0].lotCode || "").replace(/^FG-/i, ""),
-              quantityRemaining: suggestedLots[0].quantityRemaining,
-              allocatedQuantity: 0,
-              expiryDate: suggestedLots[0].expiryDate || "No Expiry",
-            }] : []);
-
-        const firstLot = finalAllocated[0];
-
-        setItems((prev) => {
-          const next = [...prev];
-          if (next[index]) {
-            next[index].availableQuantity = totalAvail;
-            next[index].allocatedLots = finalAllocated;
-            next[index].lotCode = firstLot ? firstLot.lotCode : "No Lot";
-            next[index].lotExpiry = firstLot ? firstLot.expiryDate : "No Lot";
-            next[index].isChecking = false;
-          }
-          return next;
-        });
-      }
-    } catch (e) {
-      setFormError(e instanceof Error ? e.message : "Unable to check available stock. Please retry.");
-      setItems((prev) => {
-        const next = [...prev];
-        if (next[index]) next[index].isChecking = false;
-        return next;
-      });
+  useEffect(() => {
+    if (active) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      void fetchPrerequisites();
     }
-  };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active, prefill?.branchRequestId]);
 
   const handleProductChange = (index: number, val: string) => {
     const prodId = parseInt(val, 10);
@@ -272,7 +303,9 @@ export function CreateSTRModal({ open, onClose, onSuccess, prefill = null }: Cre
 
     const row = items[index];
     if (typeof parsed === "number" && row.availableQuantity > 0 && parsed > row.availableQuantity) {
-      setFormError(`Requested quantity (${parsed}) for "${row.productName || "product"}" exceeds available commissary stock (${row.availableQuantity}).`);
+      setFormError(
+        `Requested quantity (${parsed}) for "${row.productName || "product"}" exceeds available commissary stock (${row.availableQuantity}).`
+      );
     } else {
       setFormError(null);
     }
@@ -341,7 +374,9 @@ export function CreateSTRModal({ open, onClose, onSuccess, prefill = null }: Cre
         return;
       }
       if (seenProductIds.has(Number(row.productId))) {
-        setFormError(`"${row.productName || "Product"}" is already added in another row. Duplicate products are not allowed.`);
+        setFormError(
+          `"${row.productName || "Product"}" is already added in another row. Duplicate products are not allowed.`
+        );
         return;
       }
       seenProductIds.add(Number(row.productId));
@@ -394,7 +429,7 @@ export function CreateSTRModal({ open, onClose, onSuccess, prefill = null }: Cre
         toast.success("Transfer request created.");
         setShowSubmitConfirm(false);
         onSuccess();
-        onClose();
+        if (variant === "modal") onClose();
       } else {
         setFormError(res.data?.message || "Failed to create transfer request.");
         setShowSubmitConfirm(false);
@@ -407,61 +442,93 @@ export function CreateSTRModal({ open, onClose, onSuccess, prefill = null }: Cre
     }
   };
 
-  return (
-    <ModalWrapper
-      open={open}
-      title="Create Stock Transfer Request"
-      subtitle="Request finished goods replenishment from the commissary to a branch store."
-      onClose={() => { if (!loading) onClose(); }}
-      maxWidthPx={900}
-      bodyClassName="flex min-h-0 flex-1 flex-col overflow-hidden"
-    >
-      <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col overflow-hidden text-ink">
-        <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5 space-y-4">
-          {prerequisitesLoading && (
-            <div role="status" aria-label="Loading products and destinations" className="space-y-3">
-              <Skeleton className="h-10 w-full rounded-control" />
-              <Skeleton className="h-10 w-full rounded-control" />
-            </div>
-          )}
-          {!prerequisitesLoading && !prerequisitesReady && (
-            <button type="button" onClick={fetchPrerequisites} className="type-caption underline text-ink cursor-pointer">
-              Retry loading products and destinations
-            </button>
-          )}
-          {prefill && (
-            <div className="rounded-control bg-status-purple-bg px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-primary">
-              <span className="type-body-secondary font-medium">
-                Fulfilling Branch Stock Request {prefill.branchRequestNumber} · {prefill.branchName}
-              </span>
-              <span className="type-caption font-medium tabular-nums">
-                {prefill.remainingQuantity} of {prefill.approvedQuantity} pcs remaining
-              </span>
-            </div>
-          )}
-          {formError && (
-            <div className="rounded-control border border-notice-danger-border bg-notice-danger-bg px-3.5 py-2.5 type-body-secondary text-notice-danger-text flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 shrink-0 text-destructive" />
-              <span role="alert">{formError}</span>
-            </div>
-          )}
+  const isSubmitDisabled =
+    loading ||
+    !prerequisitesReady ||
+    items.some(
+      (row) =>
+        row.isChecking ||
+        !row.productId ||
+        typeof row.requestedQuantity !== "number" ||
+        row.requestedQuantity <= 0 ||
+        row.availableQuantity <= 0 ||
+        row.requestedQuantity > row.availableQuantity ||
+        Boolean(prefill && row.requestedQuantity > prefill.remainingQuantity)
+    );
 
-          {/* Section 1: Request details (2-column clean inputs inside bordered section card) */}
-          <div className="rounded-card border border-border bg-surface p-5 space-y-4">
+  const selectedLocationName = useMemo(() => {
+    const found = locations.find((l) => String(l.locationId) === toLocationId);
+    return found?.locationName || prefill?.branchName || "—";
+  }, [locations, toLocationId, prefill]);
+
+  const totalRequestedUnits = useMemo(
+    () =>
+      items.reduce(
+        (sum, row) => sum + (typeof row.requestedQuantity === "number" ? row.requestedQuantity : 0),
+        0
+      ),
+    [items]
+  );
+
+  const effectiveReasonLabel =
+    reasonChoice === "Other" ? customReason.trim() || "Other" : reasonChoice || "—";
+
+  const formContent = (
+    <>
+      {prerequisitesLoading && (
+        <div role="status" aria-label="Loading products and destinations" className="space-y-3">
+          <Skeleton className="h-10 w-full rounded-control" />
+          <Skeleton className="h-10 w-full rounded-control" />
+        </div>
+      )}
+      {!prerequisitesLoading && !prerequisitesReady && (
+        <button type="button" onClick={fetchPrerequisites} className="type-caption underline text-ink cursor-pointer">
+          Retry loading products and destinations
+        </button>
+      )}
+      {prefill && (
+        <div className="rounded-control bg-status-purple-bg px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-primary">
+          <span className="type-body-secondary font-medium">
+            Fulfilling Branch Stock Request {prefill.branchRequestNumber} · {prefill.branchName}
+          </span>
+          <span className="type-caption font-medium tabular-nums">
+            {prefill.remainingQuantity} of {prefill.approvedQuantity} pcs remaining
+          </span>
+        </div>
+      )}
+      {formError && (
+        <div className="rounded-control border border-notice-danger-border bg-notice-danger-bg px-3.5 py-2.5 type-body-secondary text-notice-danger-text flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 shrink-0 text-destructive" />
+          <span role="alert">{formError}</span>
+        </div>
+      )}
+
+      {/* Main 2-Column Layout (Page Mode) / Stacked (Modal Mode) */}
+      <div
+        className={
+          variant === "page"
+            ? "grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_300px] 2xl:grid-cols-[minmax(0,1fr)_340px] gap-6 items-start"
+            : "space-y-4"
+        }
+      >
+        {/* Left Column */}
+        <div className="min-w-0 space-y-6">
+          {/* Section 1: Request details */}
+          <div className="rounded-card border border-border bg-surface p-6 space-y-4">
             <div className="space-y-0.5">
-              <h3 className="type-subsection text-ink">Request details</h3>
+              <h2 className="type-subsection text-ink">Request details</h2>
               <p className="type-caption text-ink-muted">
                 Select the destination branch, target date, and reason for transfer.
               </p>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-4">
               {/* Request number */}
               <div className="space-y-1.5">
                 <label className="block type-label-field text-ink-strong">
                   Request number
                 </label>
-                <div className="flex items-center h-10 px-3 rounded-control border border-input bg-page type-body text-ink-secondary select-all">
+                <div className="flex items-center h-10 px-3 rounded-control border border-input bg-page type-body text-ink-secondary select-all tabular-nums">
                   {requestNumber || "Generating..."}
                 </div>
               </div>
@@ -570,13 +637,13 @@ export function CreateSTRModal({ open, onClose, onSuccess, prefill = null }: Cre
             </div>
           </div>
 
-          {/* Section 2: Finished products to transfer (wide roomy table with separate Lot & Expiry columns) */}
-          <div className="rounded-card border border-border bg-surface p-5 space-y-3.5">
+          {/* Section 2: Finished products to transfer */}
+          <div className="rounded-card border border-border bg-surface p-6 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="space-y-0.5">
-                <h3 className="type-subsection text-ink">
+                <h2 className="type-subsection text-ink">
                   Finished products to transfer ({items.length})
-                </h3>
+                </h2>
                 <p className="type-caption text-ink-muted">
                   The lot that expires first (FEFO) is assigned automatically.
                 </p>
@@ -668,7 +735,6 @@ export function CreateSTRModal({ open, onClose, onSuccess, prefill = null }: Cre
                           )}
                         </td>
 
-                        {/* Separate Lot column */}
                         <td className="py-2.5 px-2.5 whitespace-nowrap">
                           {row.productId ? (
                             row.isChecking ? (
@@ -689,7 +755,6 @@ export function CreateSTRModal({ open, onClose, onSuccess, prefill = null }: Cre
                           )}
                         </td>
 
-                        {/* Separate Expiry date column */}
                         <td className="py-2.5 px-2.5 whitespace-nowrap">
                           {row.productId ? (
                             row.isChecking ? (
@@ -728,7 +793,10 @@ export function CreateSTRModal({ open, onClose, onSuccess, prefill = null }: Cre
                             value={row.requestedQuantity}
                             onChange={(e) => handleQuantityChange(idx, e.target.value)}
                             className={`h-9 rounded-control border bg-surface type-body text-ink tabular-nums w-20 ${
-                              isInsufficient || (prefill && typeof row.requestedQuantity === "number" && row.requestedQuantity > prefill.remainingQuantity)
+                              isInsufficient ||
+                              (prefill &&
+                                typeof row.requestedQuantity === "number" &&
+                                row.requestedQuantity > prefill.remainingQuantity)
                                 ? "border-destructive text-destructive focus-visible:ring-destructive"
                                 : "border-input"
                             }`}
@@ -768,7 +836,149 @@ export function CreateSTRModal({ open, onClose, onSuccess, prefill = null }: Cre
           </div>
         </div>
 
-        {/* Pinned #fafafa Footer Bar */}
+        {/* Right Column: Sticky Request Summary (Page Mode) */}
+        {variant === "page" && (
+          <div className="space-y-6 xl:sticky xl:top-5">
+            <div className="rounded-card border border-border bg-surface p-6 space-y-4">
+              <h2 className="type-subsection text-ink">Request summary</h2>
+
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-3 type-body-secondary">
+                  <span className="text-ink-muted">Request No.</span>
+                  <span className="font-medium text-ink tabular-nums">
+                    {requestNumber || "Generating..."}
+                  </span>
+                </div>
+                <div className="flex items-start justify-between gap-3 type-body-secondary">
+                  <span className="text-ink-muted shrink-0">Destination</span>
+                  <span className="font-medium text-ink text-right break-words">
+                    {selectedLocationName}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-3 type-body-secondary">
+                  <span className="text-ink-muted">Required Date</span>
+                  <span className="font-medium text-ink">
+                    {requiredDate ? formatExpiryDisplay(requiredDate) : "—"}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-3 type-body-secondary">
+                  <span className="text-ink-muted">Priority</span>
+                  <span className="font-medium text-ink">{priority}</span>
+                </div>
+                <div className="flex items-start justify-between gap-3 type-body-secondary">
+                  <span className="text-ink-muted shrink-0">Reason</span>
+                  <span className="font-medium text-ink text-right break-words">
+                    {effectiveReasonLabel}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-3 type-body-secondary">
+                  <span className="text-ink-muted">Products</span>
+                  <span className="font-medium text-ink tabular-nums">
+                    {items.filter((i) => Boolean(i.productId)).length}
+                  </span>
+                </div>
+              </div>
+
+              <div className="border-t border-divider pt-3.5 flex items-center justify-between gap-3">
+                <span className="type-subsection text-ink">Total requested</span>
+                <span className="type-card-title text-primary tabular-nums">
+                  {totalRequestedUnits.toLocaleString()}{" "}
+                  {totalRequestedUnits === 1 ? "unit" : "units"}
+                </span>
+              </div>
+
+              <p className="type-caption text-ink-muted pt-1">
+                Submitted requests go to Admin for approval before scheduling.
+              </p>
+            </div>
+          </div>
+        )}
+      </div>
+    </>
+  );
+
+  if (variant === "page") {
+    return (
+      <>
+        <form
+          onSubmit={handleSubmit}
+          className={
+            embedded
+              ? "space-y-6 pb-12 animate-page-in text-ink"
+              : "page-container px-4 sm:px-8 w-full space-y-6 pb-12 animate-page-in text-ink"
+          }
+        >
+          {/* Top Header with Actions (Matching PR / GRN / Stock-In) */}
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="space-y-1">
+              <h1 className="type-page-title text-ink">Create Stock Transfer Request</h1>
+              <p className="type-body text-ink-muted">
+                Request finished goods replenishment from the commissary to a branch store.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={loading}
+                onClick={() => setShowCancelConfirm(true)}
+                className="rounded-control border border-border bg-surface px-4 h-9 type-label-button text-ink hover:bg-subtle shadow-none cursor-pointer"
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                disabled={isSubmitDisabled}
+                className="rounded-control bg-primary text-on-brand px-4 h-9 type-label-button hover:bg-primary-hover shadow-none disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+              >
+                {loading ? "Submitting..." : "Submit Request"}
+              </Button>
+            </div>
+          </div>
+
+          {formContent}
+        </form>
+
+        <ActionConfirmModal
+          open={showCancelConfirm}
+          title="Discard Transfer Request?"
+          subtitle={requestNumber ? `Request No: ${requestNumber}` : undefined}
+          description="Are you sure you want to cancel? Any unsaved stock transfer request details will be lost."
+          confirmLabel="Discard & Leave"
+          cancelLabel="Stay"
+          onCancel={() => setShowCancelConfirm(false)}
+          onConfirm={() => {
+            setShowCancelConfirm(false);
+            onClose();
+          }}
+        />
+
+        {showSubmitConfirm && (
+          <StockTransferConfirmModal
+            open={showSubmitConfirm}
+            title="Submit Stock Transfer Request"
+            subtitle={requestNumber ? `Request No: ${requestNumber}` : undefined}
+            description={`Are you sure you want to submit stock transfer request ${requestNumber || ""} for ${items.length} product(s) to ${selectedLocationName !== "—" ? selectedLocationName : "the branch"}? Once submitted, it will be routed to the Admin for approval.`}
+            confirmText="Confirm & Submit"
+            loading={loading}
+            onCancel={() => {
+              if (!loading) setShowSubmitConfirm(false);
+            }}
+            onConfirm={doSubmit}
+          />
+        )}
+      </>
+    );
+  }
+
+  return (
+    <>
+      <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col overflow-hidden text-ink">
+        <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5 space-y-4">
+          {formContent}
+        </div>
+
+        {/* Pinned #fafafa Footer Bar (Modal Mode) */}
         <div className="shrink-0 bg-page border-t border-topbar px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
           <p className="type-caption text-ink-muted">
             Submitted requests go to Admin for approval before scheduling.
@@ -785,20 +995,7 @@ export function CreateSTRModal({ open, onClose, onSuccess, prefill = null }: Cre
             </ModalCloseButton>
             <Button
               type="submit"
-              disabled={
-                loading ||
-                !prerequisitesReady ||
-                items.some(
-                  (row) =>
-                    row.isChecking ||
-                    !row.productId ||
-                    typeof row.requestedQuantity !== "number" ||
-                    row.requestedQuantity <= 0 ||
-                    row.availableQuantity <= 0 ||
-                    row.requestedQuantity > row.availableQuantity ||
-                    Boolean(prefill && row.requestedQuantity > prefill.remainingQuantity)
-                )
-              }
+              disabled={isSubmitDisabled}
               className="rounded-control bg-primary text-on-brand px-4 h-9 type-label-button hover:bg-primary-hover shadow-none transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
             >
               {loading ? "Submitting..." : "Submit Request"}
@@ -812,7 +1009,7 @@ export function CreateSTRModal({ open, onClose, onSuccess, prefill = null }: Cre
           open={showSubmitConfirm}
           title="Submit Stock Transfer Request"
           subtitle={requestNumber ? `Request No: ${requestNumber}` : undefined}
-          description={`Are you sure you want to submit stock transfer request ${requestNumber || ""} for ${items.length} product(s) to ${locations.find((l) => String(l.locationId) === toLocationId)?.locationName || prefill?.branchName || "the branch"}? Once submitted, it will be routed to the Admin for approval.`}
+          description={`Are you sure you want to submit stock transfer request ${requestNumber || ""} for ${items.length} product(s) to ${selectedLocationName !== "—" ? selectedLocationName : "the branch"}? Once submitted, it will be routed to the Admin for approval.`}
           confirmText="Confirm & Submit"
           loading={loading}
           onCancel={() => {
@@ -821,6 +1018,37 @@ export function CreateSTRModal({ open, onClose, onSuccess, prefill = null }: Cre
           onConfirm={doSubmit}
         />
       )}
+    </>
+  );
+}
+
+/**
+ * Full-page Create Stock Transfer Request form matching PR / GRN / Stock-In.
+ */
+export function CreateSTRForm(props: CreateSTRFormProps) {
+  return <CreateSTRBody {...props} active variant="page" />;
+}
+
+/**
+ * Backward-compatible modal wrapper for standalone modal callers or tests.
+ */
+export function CreateSTRModal({ open, onClose, onSuccess, prefill = null }: CreateSTRModalProps) {
+  return (
+    <ModalWrapper
+      open={open}
+      title="Create Stock Transfer Request"
+      subtitle="Request finished goods replenishment from the commissary to a branch store."
+      onClose={() => onClose()}
+      maxWidthPx={900}
+      bodyClassName="flex min-h-0 flex-1 flex-col overflow-hidden"
+    >
+      <CreateSTRBody
+        active={open}
+        variant="modal"
+        onClose={onClose}
+        onSuccess={onSuccess}
+        prefill={prefill}
+      />
     </ModalWrapper>
   );
 }

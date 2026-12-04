@@ -13,14 +13,19 @@ import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import ModalWrapper from "@/components/resources-suppliers/ModalWrapper";
 import { ModalCloseButton } from "@/components/shared/ModalCloseContext";
+import { ActionConfirmModal } from "@/components/shared/ActionConfirmModal";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { StockTransferConfirmModal } from "./StockTransferConfirmModal";
 
-interface ScheduleTransferModalProps {
-  open: boolean;
+export interface ScheduleTransferFormProps {
   onClose: () => void;
   onSuccess: () => void;
   request: StockTransferRequest | null;
+  embedded?: boolean;
+}
+
+export interface ScheduleTransferModalProps extends ScheduleTransferFormProps {
+  open: boolean;
 }
 
 const ALLOWED_FILE_EXTENSIONS = [".jpg", ".jpeg", ".png", ".pdf"];
@@ -63,15 +68,23 @@ function formatDateDisplay(dateStr: string | null | undefined) {
     : d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 }
 
-export function ScheduleTransferModal({
-  open,
+interface ScheduleTransferBodyProps extends ScheduleTransferFormProps {
+  active: boolean;
+  variant: "page" | "modal";
+}
+
+function ScheduleTransferBody({
+  active,
+  variant,
+  embedded = false,
   onClose,
   onSuccess,
   request,
-}: ScheduleTransferModalProps) {
+}: ScheduleTransferBodyProps) {
   const [loading, setLoading] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [showConfirm, setShowConfirm] = useState(false);
+  const [showCancelConfirm, setShowCancelConfirm] = useState(false);
 
   // Form State
   const [transportProvider, setTransportProvider] = useState<string>("Company-owned Vehicle");
@@ -93,7 +106,8 @@ export function ScheduleTransferModal({
   const [schedulingRemarks, setSchedulingRemarks] = useState<string>("");
 
   useEffect(() => {
-    if (open && request) {
+    if (active && request) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setTransportProvider("Company-owned Vehicle");
       setVehicleType("Van");
       setPlateNumber("");
@@ -107,10 +121,11 @@ export function ScheduleTransferModal({
       setSchedulingRemarks("");
       setFormError(null);
       setShowConfirm(false);
+      setShowCancelConfirm(false);
     }
-  }, [open, request]);
+  }, [active, request]);
 
-  if (!open || !request) return null;
+  if (!active || !request) return null;
 
   const fullDriverName = [driverFirstName.trim(), driverMiddleName.trim(), driverLastName.trim()]
     .filter(Boolean)
@@ -260,9 +275,10 @@ export function ScheduleTransferModal({
       let lastErrorMessage = "";
 
       for (const item of itemsToSchedule) {
-        const alreadyScheduled = request.transfers
-          ?.filter((t) => t.productId === item.productId && t.status !== "Cancelled")
-          .reduce((sum, t) => sum + Number(t.transferQuantity), 0) || 0;
+        const alreadyScheduled =
+          request.transfers
+            ?.filter((t) => t.productId === item.productId && t.status !== "Cancelled")
+            .reduce((sum, t) => sum + Number(t.transferQuantity), 0) || 0;
         const remQty = Math.max(0, item.requestedQuantity - alreadyScheduled);
         const qtyToSchedule = remQty > 0 ? remQty : item.requestedQuantity;
 
@@ -306,31 +322,30 @@ export function ScheduleTransferModal({
 
   const totalRequestedQty = (request.items || []).reduce((sum, i) => sum + Number(i.requestedQuantity || 0), 0);
 
-  return (
-    <ModalWrapper
-      open={open}
-      title="Schedule stock transfer"
-      titleBadge={<StatusBadge status="Approved" />}
-      subtitle={`${request.requestNumber} · to ${request.toLocationName || "—"} · required ${formatDateDisplay(request.requiredDate)}`}
-      onClose={() => { if (!loading) onClose(); }}
-      maxWidthPx={900}
-      bodyClassName="flex min-h-0 flex-1 flex-col overflow-hidden"
-    >
-      <form onSubmit={handlePreSubmit} className="flex min-h-0 flex-1 flex-col overflow-hidden text-ink">
-        <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5 space-y-4">
-          {formError && (
-            <div className="rounded-control border border-notice-danger-border bg-notice-danger-bg px-3.5 py-2.5 type-body-secondary text-notice-danger-text flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 shrink-0 text-destructive" />
-              <span role="alert">{formError}</span>
-            </div>
-          )}
+  const formContent = (
+    <>
+      {formError && (
+        <div className="rounded-control border border-notice-danger-border bg-notice-danger-bg px-3.5 py-2.5 type-body-secondary text-notice-danger-text flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 shrink-0 text-destructive" />
+          <span role="alert">{formError}</span>
+        </div>
+      )}
 
+      <div
+        className={
+          variant === "page"
+            ? "grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_300px] 2xl:grid-cols-[minmax(0,1fr)_340px] gap-6 items-start"
+            : "space-y-4"
+        }
+      >
+        {/* Left Column */}
+        <div className="min-w-0 space-y-6">
           {/* Section 1: Finished products to transfer */}
-          <div className="rounded-card border border-border bg-surface p-5 space-y-3.5">
+          <div className="rounded-card border border-border bg-surface p-6 space-y-4">
             <div className="space-y-0.5">
-              <h3 className="type-subsection text-ink">
+              <h2 className="type-subsection text-ink">
                 Finished products to transfer ({request.items?.length || 0})
-              </h3>
+              </h2>
               <p className="type-caption text-ink-muted">
                 Approved items and assigned FEFO lots for this transfer.
               </p>
@@ -402,16 +417,16 @@ export function ScheduleTransferModal({
             </div>
           </div>
 
-          {/* Section 2: Transportation & driver (2-column clean inputs) */}
-          <div className="rounded-card border border-border bg-surface p-5 space-y-4">
+          {/* Section 2: Transportation & driver */}
+          <div className="rounded-card border border-border bg-surface p-6 space-y-4">
             <div className="space-y-0.5">
-              <h3 className="type-subsection text-ink">Transportation &amp; driver</h3>
+              <h2 className="type-subsection text-ink">Transportation &amp; driver</h2>
               <p className="type-caption text-ink-muted">
                 Log the courier, vehicle, and assigned driver details.
               </p>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-4">
               {/* Transport provider */}
               <div className="space-y-1.5">
                 <label className="block type-label-field text-ink-strong">
@@ -578,9 +593,9 @@ export function ScheduleTransferModal({
           </div>
 
           {/* Section 3: Proof & remarks */}
-          <div className="rounded-card border border-border bg-surface p-5 space-y-4">
+          <div className="rounded-card border border-border bg-surface p-6 space-y-4">
             <div className="space-y-0.5">
-              <h3 className="type-subsection text-ink">Proof &amp; remarks</h3>
+              <h2 className="type-subsection text-ink">Proof &amp; remarks</h2>
               <p className="type-caption text-ink-muted">
                 Attach booking confirmation and any scheduling instructions.
               </p>
@@ -647,7 +662,160 @@ export function ScheduleTransferModal({
           </div>
         </div>
 
-        {/* Pinned #fafafa Footer Bar */}
+        {/* Right Column: Sticky Transfer Summary (Page Mode) */}
+        {variant === "page" && (
+          <div className="space-y-6 xl:sticky xl:top-5">
+            <div className="rounded-card border border-border bg-surface p-6 space-y-4">
+              <h2 className="type-subsection text-ink">Schedule summary</h2>
+
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-3 type-body-secondary">
+                  <span className="text-ink-muted">Request No.</span>
+                  <span className="font-medium text-ink tabular-nums">{request.requestNumber}</span>
+                </div>
+                <div className="flex items-start justify-between gap-3 type-body-secondary">
+                  <span className="text-ink-muted shrink-0">Destination</span>
+                  <span className="font-medium text-ink text-right break-words">
+                    {request.toLocationName || "—"}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-3 type-body-secondary">
+                  <span className="text-ink-muted">Required Date</span>
+                  <span className="font-medium text-ink">
+                    {formatDateDisplay(request.requiredDate)}
+                  </span>
+                </div>
+                <div className="flex items-start justify-between gap-3 type-body-secondary">
+                  <span className="text-ink-muted shrink-0">Provider</span>
+                  <span className="font-medium text-ink text-right break-words">
+                    {transportProvider}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-3 type-body-secondary">
+                  <span className="text-ink-muted">Vehicle</span>
+                  <span className="font-medium text-ink">
+                    {plateNumber.trim() ? `${vehicleType} · ${plateNumber.trim()}` : vehicleType}
+                  </span>
+                </div>
+                <div className="flex items-start justify-between gap-3 type-body-secondary">
+                  <span className="text-ink-muted shrink-0">Driver</span>
+                  <span className="font-medium text-ink text-right break-words">
+                    {fullDriverName || "—"}
+                  </span>
+                </div>
+                {transferFee.trim() !== "" && !isNaN(Number(transferFee)) && (
+                  <div className="flex items-center justify-between gap-3 type-body-secondary">
+                    <span className="text-ink-muted">Transfer Fee</span>
+                    <span className="font-medium text-ink tabular-nums">
+                      ₱{Number(transferFee).toLocaleString()}
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              <div className="border-t border-divider pt-3.5 flex items-center justify-between gap-3">
+                <span className="type-subsection text-ink">Total units</span>
+                <span className="type-card-title text-primary tabular-nums">
+                  {totalRequestedQty.toLocaleString()} {totalRequestedQty === 1 ? "unit" : "units"}
+                </span>
+              </div>
+
+              <p className="type-caption text-ink-muted pt-1">
+                Scheduling marks this request as Scheduled.
+              </p>
+            </div>
+          </div>
+        )}
+      </div>
+    </>
+  );
+
+  if (variant === "page") {
+    return (
+      <>
+        <form
+          onSubmit={handlePreSubmit}
+          className={
+            embedded
+              ? "space-y-6 pb-12 animate-page-in text-ink"
+              : "page-container px-4 sm:px-8 w-full space-y-6 pb-12 animate-page-in text-ink"
+          }
+        >
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-3">
+                <h1 className="type-page-title text-ink">Schedule Stock Transfer</h1>
+                <StatusBadge status="Approved" />
+              </div>
+              <p className="type-body text-ink-muted">
+                {request.requestNumber} · to {request.toLocationName || "—"} · required{" "}
+                {formatDateDisplay(request.requiredDate)}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={loading}
+                onClick={() => setShowCancelConfirm(true)}
+                className="rounded-control border border-border bg-surface px-4 h-9 type-label-button text-ink hover:bg-subtle shadow-none cursor-pointer"
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                disabled={loading}
+                className="rounded-control bg-primary text-on-brand px-4 h-9 type-label-button hover:bg-primary-hover shadow-none disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+              >
+                {loading ? "Scheduling..." : "Confirm schedule"}
+              </Button>
+            </div>
+          </div>
+
+          {formContent}
+        </form>
+
+        <ActionConfirmModal
+          open={showCancelConfirm}
+          title="Discard Transfer Schedule?"
+          subtitle={`Request No: ${request.requestNumber}`}
+          description="Are you sure you want to cancel? Any unsaved courier, driver, or attachment details will be lost."
+          confirmLabel="Discard & Leave"
+          cancelLabel="Stay"
+          onCancel={() => setShowCancelConfirm(false)}
+          onConfirm={() => {
+            setShowCancelConfirm(false);
+            onClose();
+          }}
+        />
+
+        {showConfirm && (
+          <StockTransferConfirmModal
+            open={showConfirm}
+            title="Schedule Stock Transfer"
+            subtitle={`Request No: ${request.requestNumber}`}
+            description={`Are you sure you want to schedule this transfer of ${totalRequestedQty} units to ${request.toLocationName} with driver ${fullDriverName} via ${transportProvider}?`}
+            confirmText={loading ? "Scheduling..." : "Confirm & Schedule"}
+            loading={loading}
+            onCancel={() => {
+              if (!loading) setShowConfirm(false);
+            }}
+            onConfirm={handleExecuteSchedule}
+          />
+        )}
+      </>
+    );
+  }
+
+  return (
+    <>
+      <form onSubmit={handlePreSubmit} className="flex min-h-0 flex-1 flex-col overflow-hidden text-ink">
+        <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5 space-y-4">
+          {formContent}
+        </div>
+
+        {/* Pinned #fafafa Footer Bar (Modal Mode) */}
         <div className="shrink-0 bg-page border-t border-topbar px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
           <p className="type-caption text-ink-muted">
             Scheduling marks this request as Scheduled.
@@ -687,6 +855,45 @@ export function ScheduleTransferModal({
           onConfirm={handleExecuteSchedule}
         />
       )}
+    </>
+  );
+}
+
+/**
+ * Full-page Schedule Stock Transfer form matching PR / GRN / Stock-In.
+ */
+export function ScheduleTransferForm(props: ScheduleTransferFormProps) {
+  return <ScheduleTransferBody {...props} active variant="page" />;
+}
+
+/**
+ * Backward-compatible modal wrapper for standalone modal callers or tests.
+ */
+export function ScheduleTransferModal({
+  open,
+  onClose,
+  onSuccess,
+  request,
+}: ScheduleTransferModalProps) {
+  if (!open || !request) return null;
+
+  return (
+    <ModalWrapper
+      open={open}
+      title="Schedule stock transfer"
+      titleBadge={<StatusBadge status="Approved" />}
+      subtitle={`${request.requestNumber} · to ${request.toLocationName || "—"} · required ${formatDateDisplay(request.requiredDate)}`}
+      onClose={() => onClose()}
+      maxWidthPx={900}
+      bodyClassName="flex min-h-0 flex-1 flex-col overflow-hidden"
+    >
+      <ScheduleTransferBody
+        active={open}
+        variant="modal"
+        onClose={onClose}
+        onSuccess={onSuccess}
+        request={request}
+      />
     </ModalWrapper>
   );
 }

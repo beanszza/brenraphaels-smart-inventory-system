@@ -25,10 +25,10 @@ import {
 import StockTransferSummaryCards from "./StockTransferSummaryCards";
 import { STRTable } from "./STRTable";
 import { LocationsTab } from "./LocationsTab";
-import { STRDetailsModal } from "./STRDetailsModal";
-import { CreateSTRModal } from "./CreateSTRModal";
-import { ScheduleTransferModal } from "./ScheduleTransferModal";
-import { DispatchTransferModal } from "./DispatchTransferModal";
+import { STRDetailsView } from "./STRDetailsModal";
+import { CreateSTRForm } from "./CreateSTRModal";
+import { ScheduleTransferForm } from "./ScheduleTransferModal";
+import { DispatchTransferForm } from "./DispatchTransferModal";
 import { STRActionModal } from "./STRActionModal";
 import Pagination from "@/components/Pagination";
 import { useIsAdmin, useIsImsManager } from "@/context/StaffContext";
@@ -62,13 +62,8 @@ export default function StockTransferModule({
   const refreshAll = () => startTransition(() => router.refresh());
 
   // Status Filter within Transfers tab (can be "Requests" for Admin or standard statuses)
-  const [activeStatusTab, setActiveStatusTab] = useState<string>("All");
-
-  React.useEffect(() => {
-    if (!isAdmin && activeStatusTab === "Requests") {
-      setActiveStatusTab("All");
-    }
-  }, [isAdmin, activeStatusTab]);
+  const [rawStatusTab, setActiveStatusTab] = useState<string>("All");
+  const activeStatusTab = !isAdmin && rawStatusTab === "Requests" ? "All" : rawStatusTab;
 
   // Search & Pagination
   const [search, setSearch] = useState("");
@@ -91,6 +86,7 @@ export default function StockTransferModule({
 
   React.useEffect(() => {
     if (initialCreateStrPrefill && canOperate) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setCreateStrPrefill(initialCreateStrPrefill);
       setOpenCreateSTR(true);
     }
@@ -180,6 +176,7 @@ export default function StockTransferModule({
       }
       toast.success("Request cancelled successfully and reserved stock released.");
     }
+    setSelectedSTRForDetails(null);
     refreshAll();
   };
 
@@ -218,6 +215,83 @@ export default function StockTransferModule({
       }
     });
   };
+
+  // Full-page views (replacing popup modals while preserving 100% of workflow & fields)
+  if (openCreateSTR) {
+    return (
+      <CreateSTRForm
+        prefill={createStrPrefill}
+        onClose={() => closeCreateSTR(false)}
+        onSuccess={() => closeCreateSTR(true)}
+      />
+    );
+  }
+
+  if (scheduleTargetReq) {
+    return (
+      <ScheduleTransferForm
+        request={scheduleTargetReq}
+        onClose={() => setScheduleTargetReq(null)}
+        onSuccess={() => {
+          setScheduleTargetReq(null);
+          refreshAll();
+        }}
+      />
+    );
+  }
+
+  if (dispatchTargetTransfer) {
+    return (
+      <DispatchTransferForm
+        transfer={dispatchTargetTransfer}
+        request={
+          requests.find((r) => r.requestId === dispatchTargetTransfer.requestId) || null
+        }
+        onClose={() => setDispatchTargetTransfer(null)}
+        onSuccess={() => {
+          setDispatchTargetTransfer(null);
+          refreshAll();
+        }}
+      />
+    );
+  }
+
+  if (selectedSTRForDetails) {
+    const latestReq =
+      requests.find((r) => r.requestId === selectedSTRForDetails.requestId) ||
+      selectedSTRForDetails;
+    return (
+      <>
+        <STRDetailsView
+          request={latestReq}
+          isAdmin={isAdmin}
+          isImsManager={isImsManager || canOperate}
+          onClose={() => setSelectedSTRForDetails(null)}
+          onApprove={isAdmin ? (req) => setStrAction({ request: req, type: "approve" }) : undefined}
+          onReject={isAdmin ? (req) => setStrAction({ request: req, type: "reject" }) : undefined}
+          onSchedule={
+            canOperate
+              ? (req) => {
+                  setSelectedSTRForDetails(null);
+                  setScheduleTargetReq(req);
+                }
+              : undefined
+          }
+          onDispatch={canOperate ? (req, transferId) => handleOpenDispatch(req, transferId) : undefined}
+          onCancel={canOperate ? (req) => setStrAction({ request: req, type: "cancel" }) : undefined}
+        />
+
+        {strAction && (
+          <STRActionModal
+            actionType={strAction.type}
+            requestNumber={strAction.request.requestNumber}
+            onConfirm={handleSTRActionConfirm}
+            onClose={() => setStrAction(null)}
+          />
+        )}
+      </>
+    );
+  }
 
   return (
     <div className="page-container px-4 sm:px-8 w-full min-h-full space-y-5 animate-page-in">
@@ -342,58 +416,7 @@ export default function StockTransferModule({
         </div>
       )}
 
-      {/* Modals */}
-      {/* 1. Create STR Modal */}
-      {openCreateSTR && <CreateSTRModal
-        open
-        prefill={createStrPrefill}
-        onClose={() => closeCreateSTR(false)}
-        onSuccess={() => closeCreateSTR(true)}
-      />}
-
-      {/* 2. Schedule Transfer Modal */}
-      <ScheduleTransferModal
-        open={!!scheduleTargetReq}
-        request={scheduleTargetReq}
-        onClose={() => setScheduleTargetReq(null)}
-        onSuccess={refreshAll}
-      />
-
-      {/* 3. Dispatch Transfer Modal */}
-      <DispatchTransferModal
-        transfer={dispatchTargetTransfer}
-        request={
-          dispatchTargetTransfer
-            ? requests.find((r) => r.requestId === dispatchTargetTransfer.requestId) || null
-            : null
-        }
-        open={!!dispatchTargetTransfer}
-        onClose={() => setDispatchTargetTransfer(null)}
-        onSuccess={refreshAll}
-      />
-
-      {/* 4. STR Details Modal */}
-      <STRDetailsModal
-        request={selectedSTRForDetails}
-        open={!!selectedSTRForDetails}
-        isAdmin={isAdmin}
-        isImsManager={isImsManager || canOperate}
-        onClose={() => setSelectedSTRForDetails(null)}
-        onApprove={isAdmin ? (req) => setStrAction({ request: req, type: "approve" }) : undefined}
-        onReject={isAdmin ? (req) => setStrAction({ request: req, type: "reject" }) : undefined}
-        onSchedule={
-          canOperate
-            ? (req) => {
-                setSelectedSTRForDetails(null);
-                setScheduleTargetReq(req);
-              }
-            : undefined
-        }
-        onDispatch={canOperate ? (req, transferId) => handleOpenDispatch(req, transferId) : undefined}
-        onCancel={canOperate ? (req) => setStrAction({ request: req, type: "cancel" }) : undefined}
-      />
-
-      {/* 5. STR Action Confirmation Modal (Approve / Reject / Cancel) */}
+      {/* STR Action Confirmation Modal (Approve / Reject / Cancel) */}
       {strAction && (
         <STRActionModal
           actionType={strAction.type}
