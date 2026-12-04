@@ -195,7 +195,7 @@ it("renders full-page RecipeFormPage matching Figma redesign with Categories and
   expect(html).toContain("0 / 100 words");
 });
 
-it("shows confirmation modal before discarding changes when going back to recipes", () => {
+it("renders Cancel and Save recipe actions in the top-right header without a top back button", () => {
   const html = renderToStaticMarkup(
     <RecipeFormPage
       editingRecipe={null}
@@ -207,8 +207,12 @@ it("shows confirmation modal before discarding changes when going back to recipe
     />
   );
 
-  expect(html).toContain("Recipes");
+  expect(html).not.toContain(">Recipes<");
   expect(html).toContain("Cancel");
+  expect(html).toContain("Save recipe");
+  const fieldsetIdx = html.indexOf("<fieldset");
+  expect(html.indexOf("Cancel")).toBeLessThan(fieldsetIdx);
+  expect(html.indexOf("Save recipe")).toBeLessThan(fieldsetIdx);
 });
 
 it("renders Status badge and active/inactive options when editing a recipe", () => {

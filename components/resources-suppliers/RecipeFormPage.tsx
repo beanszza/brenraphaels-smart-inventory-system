@@ -4,7 +4,7 @@ import React, { useState, useMemo } from "react";
 import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { ChevronLeft, Plus, Trash2, Check, X } from "lucide-react";
+import { Plus, Trash2, Check, X } from "lucide-react";
 import { ActionConfirmModal } from "@/components/shared/ActionConfirmModal";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import {
@@ -386,37 +386,47 @@ export default function RecipeFormPage({
   );
 
   return (
-    <div className="space-y-5 animate-page-in">
-      {/* Top Back Link & Header */}
-      <div className="space-y-1.5">
-        <button
-          type="button"
-          onClick={() => setConfirmDiscardOpen(true)}
-          className="inline-flex items-center gap-1 type-body-secondary text-ink-muted hover:text-ink transition-colors cursor-pointer"
-        >
-          <ChevronLeft className="w-4 h-4" />
-          <span>Recipes</span>
-        </button>
-        <div>
-          <div className="flex items-center gap-3">
-            <h1 className="type-page-title text-ink">
-              {editingRecipe ? "Edit recipe" : "New recipe"}
-            </h1>
-            <StatusBadge status={recipeActive ? "Active" : "Inactive"} />
-          </div>
-          <p className="mt-1 type-body text-ink-muted">
-            List what one batch uses. Production deducts these amounts from stock.
-          </p>
-        </div>
-      </div>
-
+    <div className="space-y-5 pb-10 animate-page-in">
       <form
         onSubmit={(e) => {
           e.preventDefault();
           handleRequestSave();
         }}
-        className="space-y-6"
+        className="space-y-5"
       >
+        {/* Page Header: Title + Top-Right Action Buttons */}
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-3">
+              <h1 className="type-page-title text-ink">
+                {editingRecipe ? "Edit recipe" : "New recipe"}
+              </h1>
+              <StatusBadge status={recipeActive ? "Active" : "Inactive"} />
+            </div>
+            <p className="type-body text-ink-muted">
+              List what one batch uses. Production deducts these amounts from stock.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={saving}
+              onClick={() => setConfirmDiscardOpen(true)}
+              className="h-9 px-4 rounded-control border border-border bg-surface type-label-button text-ink hover:bg-subtle shadow-none cursor-pointer"
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              disabled={saving}
+              className="h-9 px-4 rounded-control bg-primary type-label-button text-on-brand hover:bg-primary-hover shadow-none cursor-pointer"
+            >
+              {saving ? "Saving..." : "Save recipe"}
+            </Button>
+          </div>
+        </div>
         <fieldset disabled={saving} className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
           {/* LEFT COLUMN (Product + Checked Category Sections + Notes) */}
           <div className="lg:col-span-8 space-y-5">
@@ -961,31 +971,6 @@ export default function RecipeFormPage({
             </div>
           </div>
         </fieldset>
-
-        {/* Bottom Action Bar */}
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-t border-divider pt-4">
-          <p className="type-caption text-ink-muted">
-            Saved recipes appear when starting a production batch.
-          </p>
-          <div className="flex items-center justify-end gap-2.5">
-            <Button
-              type="button"
-              variant="outline"
-              disabled={saving}
-              onClick={() => setConfirmDiscardOpen(true)}
-              className="h-9 px-4 rounded-control border border-border bg-surface type-label-button text-ink hover:bg-subtle shadow-none cursor-pointer"
-            >
-              Cancel
-            </Button>
-            <Button
-              type="submit"
-              disabled={saving}
-              className="h-9 px-4 rounded-control bg-primary type-label-button text-on-brand hover:bg-primary-hover shadow-none cursor-pointer"
-            >
-              {saving ? "Saving..." : "Save recipe"}
-            </Button>
-          </div>
-        </div>
       </form>
 
       <ActionConfirmModal
