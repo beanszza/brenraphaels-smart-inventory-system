@@ -179,7 +179,7 @@ export default function ProductionQaTab({ initialRows, currentUser }: Production
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
           <h1 className="type-page-title text-ink">Quality Control</h1>
-          <p className="mt-1 type-body-secondary text-ink-muted">
+          <p className="mt-1 type-body text-ink-muted">
             Inspect finished production lots, verify sensory and packaging parameters, and approve for stock-in.
           </p>
         </div>
@@ -226,7 +226,7 @@ export default function ProductionQaTab({ initialRows, currentUser }: Production
       {/* ── Main Master-Detail Workspace ── */}
       <div className="flex flex-col lg:flex-row gap-5 items-start">
         {/* Left Queue Card */}
-        <div className="w-full lg:w-[312px] shrink-0 rounded-card border border-border bg-surface shadow-card overflow-hidden">
+        <div className="w-full lg:w-[312px] shrink-0 rounded-card border border-border bg-surface overflow-hidden">
           <div className="px-4 py-3 border-b border-divider flex items-center justify-between">
             <h2 className="type-subsection text-ink">
               {subTab === "pending" ? "Awaiting QA" : "Inspected"}
@@ -260,7 +260,7 @@ export default function ProductionQaTab({ initialRows, currentUser }: Production
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="type-table-id text-primary truncate block">
+                      <span className="type-body-strong text-primary truncate block tabular-nums">
                         {formatLotCode(b)}
                       </span>
                       <span
@@ -271,7 +271,7 @@ export default function ProductionQaTab({ initialRows, currentUser }: Production
                         {b.status}
                       </span>
                     </div>
-                    <div className="mt-1 type-table-cell font-medium text-ink truncate">
+                    <div className="mt-1 type-body-secondary font-medium text-ink truncate">
                       {b.productName}
                     </div>
                     <div className="mt-1.5 flex items-center justify-between type-caption text-ink-muted tabular-nums">
@@ -290,11 +290,11 @@ export default function ProductionQaTab({ initialRows, currentUser }: Production
           {selectedBatch ? (
             <>
               {/* Card 1: Batch Overview */}
-              <div className="rounded-card border border-border bg-surface shadow-card p-5 animate-in fade-in">
+              <div className="rounded-card border border-border bg-surface p-5 animate-in fade-in">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2.5">
-                      <h2 className="type-modal-title text-ink">
+                      <h2 className="type-modal-title text-ink tabular-nums">
                         {formatLotCode(selectedBatch)}
                       </h2>
                       <span
@@ -316,14 +316,14 @@ export default function ProductionQaTab({ initialRows, currentUser }: Production
                 {/* Clean 6-Column Metadata Strip */}
                 <div className="mt-4 pt-4 border-t border-divider grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-x-5 gap-y-3">
                   <div className="min-w-0">
-                    <p className="type-table-header text-ink-muted">Finished goods lot</p>
-                    <p className="mt-0.5 type-table-id text-ink truncate">
+                    <p className="type-caption text-ink-muted">Finished goods lot</p>
+                    <p className="mt-0.5 type-body-secondary font-medium text-ink truncate tabular-nums">
                       {formatLotCode(selectedBatch)}
                     </p>
                   </div>
                   <div className="min-w-0">
-                    <p className="type-table-header text-ink-muted">Mfg date</p>
-                    <p className="mt-0.5 type-table-id text-ink tabular-nums">
+                    <p className="type-caption text-ink-muted">Mfg date</p>
+                    <p className="mt-0.5 type-body-secondary font-medium text-ink tabular-nums">
                       {new Date(selectedBatch.mfgDate).toLocaleDateString("en-GB", {
                         day: "2-digit",
                         month: "short",
@@ -332,8 +332,8 @@ export default function ProductionQaTab({ initialRows, currentUser }: Production
                     </p>
                   </div>
                   <div className="min-w-0">
-                    <p className="type-table-header text-ink-muted">Expiry</p>
-                    <p className="mt-0.5 type-table-id text-ink tabular-nums">
+                    <p className="type-caption text-ink-muted">Expiry</p>
+                    <p className="mt-0.5 type-body-secondary font-medium text-ink tabular-nums">
                       {selectedBatch.expiryDate
                         ? new Date(selectedBatch.expiryDate).toLocaleDateString("en-GB", {
                             day: "2-digit",
@@ -344,20 +344,20 @@ export default function ProductionQaTab({ initialRows, currentUser }: Production
                     </p>
                   </div>
                   <div className="min-w-0">
-                    <p className="type-table-header text-ink-muted">Request qty</p>
-                    <p className="mt-0.5 type-table-id text-ink tabular-nums">
+                    <p className="type-caption text-ink-muted">Request qty</p>
+                    <p className="mt-0.5 type-body-secondary font-medium text-ink tabular-nums">
                       {Number(selectedBatch.requestQty).toLocaleString()}
                     </p>
                   </div>
                   <div className="min-w-0">
-                    <p className="type-table-header text-ink-muted">Packed qty</p>
-                    <p className="mt-0.5 type-table-id text-ink tabular-nums">
+                    <p className="type-caption text-ink-muted">Packed qty</p>
+                    <p className="mt-0.5 type-body-secondary font-medium text-ink tabular-nums">
                       {Number(selectedBatch.packedQty).toLocaleString()}
                     </p>
                   </div>
                   <div className="min-w-0">
-                    <p className="type-table-header text-ink-muted">Yield</p>
-                    <p className="mt-0.5 type-table-id text-ink tabular-nums">
+                    <p className="type-caption text-ink-muted">Yield</p>
+                    <p className="mt-0.5 type-body-secondary font-medium text-ink tabular-nums">
                       {Number(selectedBatch.yieldPercentage).toFixed(1)}%
                     </p>
                   </div>
@@ -366,11 +366,11 @@ export default function ProductionQaTab({ initialRows, currentUser }: Production
 
               {/* Card 2: QA Inspection Form (Pending) or Completed Banner */}
               {subTab === "pending" ? (
-                <div className="rounded-card border border-border bg-surface shadow-card overflow-hidden animate-in fade-in">
+                <div className="rounded-card border border-border bg-surface overflow-hidden animate-in fade-in">
                   <div className="p-5 space-y-5">
                     <div>
-                      <h3 className="type-card-title text-ink">QA review</h3>
-                      <p className="mt-0.5 type-body-secondary text-ink-muted">
+                      <h3 className="type-subsection text-ink">QA review</h3>
+                      <p className="mt-0.5 type-caption text-ink-muted">
                         Count what passed and what failed. Passed units go to stock. Failed units go to loss and disposal.
                       </p>
                     </div>
@@ -394,7 +394,7 @@ export default function ProductionQaTab({ initialRows, currentUser }: Production
                                 setAcceptedQty(val);
                                 setRejectedQty(Math.max(0, selectedBatch.packedQty - val));
                               }}
-                              className="h-9 pr-14 rounded-control border-input bg-surface font-medium tabular-nums text-ink shadow-none"
+                              className="h-9 pr-14 rounded-control border-input bg-surface type-body-secondary font-semibold tabular-nums text-ink shadow-none"
                             />
                             <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 type-caption text-ink-muted">
                               units
@@ -406,17 +406,17 @@ export default function ProductionQaTab({ initialRows, currentUser }: Production
                           <div className="space-y-1.5 animate-in fade-in">
                             <Label className="type-label-field text-ink">Acceptance reason</Label>
                             <Select value={acceptedReason} onValueChange={setAcceptedReason}>
-                              <SelectTrigger className="h-9 w-full rounded-control border-input bg-surface text-ink shadow-none">
+                              <SelectTrigger className="h-9 w-full rounded-control border-input bg-surface type-body-secondary text-ink shadow-none">
                                 <SelectValue placeholder="Select reason" />
                               </SelectTrigger>
-                              <SelectContent className="bg-surface border-border text-ink">
-                                <SelectItem value="Meets All Sensory & Packaging Standards">
+                              <SelectContent className="bg-surface border-border text-ink type-body-secondary">
+                                <SelectItem value="Meets All Sensory & Packaging Standards" className="type-body-secondary">
                                   Meets All Sensory &amp; Packaging Standards
                                 </SelectItem>
-                                <SelectItem value="Approved with Minor Packaging Tolerance">
+                                <SelectItem value="Approved with Minor Packaging Tolerance" className="type-body-secondary">
                                   Approved with Minor Packaging Tolerance
                                 </SelectItem>
-                                <SelectItem value="Within Critical Chemical & Physical Limits">
+                                <SelectItem value="Within Critical Chemical & Physical Limits" className="type-body-secondary">
                                   Within Critical Chemical &amp; Physical Limits
                                 </SelectItem>
                               </SelectContent>
@@ -442,7 +442,7 @@ export default function ProductionQaTab({ initialRows, currentUser }: Production
                                 setRejectedQty(val);
                                 setAcceptedQty(Math.max(0, selectedBatch.packedQty - val));
                               }}
-                              className={`h-9 pr-14 rounded-control border-input bg-surface font-medium tabular-nums shadow-none ${
+                              className={`h-9 pr-14 rounded-control border-input bg-surface type-body-secondary font-semibold tabular-nums shadow-none ${
                                 rejectedQty > 0 ? "text-destructive" : "text-ink"
                               }`}
                             />
@@ -458,23 +458,23 @@ export default function ProductionQaTab({ initialRows, currentUser }: Production
                               Rejection reason <span className="text-destructive">*</span>
                             </Label>
                             <Select value={rejectedReason} onValueChange={setRejectedReason}>
-                              <SelectTrigger className="h-9 w-full rounded-control border-input bg-surface text-ink shadow-none">
+                              <SelectTrigger className="h-9 w-full rounded-control border-input bg-surface type-body-secondary text-ink shadow-none">
                                 <SelectValue placeholder="Select defect reason" />
                               </SelectTrigger>
-                              <SelectContent className="bg-surface border-border text-ink">
-                                <SelectItem value="Improper Seal / Leakage">
+                              <SelectContent className="bg-surface border-border text-ink type-body-secondary">
+                                <SelectItem value="Improper Seal / Leakage" className="type-body-secondary">
                                   Improper Seal / Leakage
                                 </SelectItem>
-                                <SelectItem value="Off-Flavor / Color Discrepancy">
+                                <SelectItem value="Off-Flavor / Color Discrepancy" className="type-body-secondary">
                                   Off-Flavor / Color Discrepancy
                                 </SelectItem>
-                                <SelectItem value="Contamination / Foreign Matter">
+                                <SelectItem value="Contamination / Foreign Matter" className="type-body-secondary">
                                   Contamination / Foreign Matter
                                 </SelectItem>
-                                <SelectItem value="Incorrect Fill Weight / Volume">
+                                <SelectItem value="Incorrect Fill Weight / Volume" className="type-body-secondary">
                                   Incorrect Fill Weight / Volume
                                 </SelectItem>
-                                <SelectItem value="Damaged Jar / Cap / Label">
+                                <SelectItem value="Damaged Jar / Cap / Label" className="type-body-secondary">
                                   Damaged Jar / Cap / Label
                                 </SelectItem>
                               </SelectContent>
@@ -486,7 +486,7 @@ export default function ProductionQaTab({ initialRows, currentUser }: Production
 
                     {/* Conditional Amber Loss Report Callout */}
                     {rejectedQty > 0 && (
-                      <div className="rounded-inner border border-notice-warning-border bg-notice-warning-bg px-3.5 py-2.5 flex items-start gap-2.5 type-body-secondary text-notice-warning-text animate-in fade-in">
+                      <div className="rounded-inner border border-notice-warning-border bg-notice-warning-bg px-3.5 py-2.5 flex items-start gap-2.5 type-caption font-medium text-notice-warning-text animate-in fade-in">
                         <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-warning" />
                         <span>
                           {rejectedQty.toLocaleString()}{" "}
@@ -529,21 +529,21 @@ export default function ProductionQaTab({ initialRows, currentUser }: Production
                     {/* Remarks */}
                     <div className="pt-5 border-t border-divider space-y-1.5">
                       <Label className="type-label-field text-ink">
-                        Remarks <span className="font-normal text-ink-muted">(optional)</span>
+                        Remarks <span className="type-caption font-normal text-ink-muted">(Optional)</span>
                       </Label>
                       <Textarea
                         placeholder="Add sensory findings, inspector observations..."
                         rows={2}
                         value={remarks}
                         onChange={(e) => setRemarks(e.target.value)}
-                        className="rounded-control border-input bg-surface text-ink placeholder:text-ink-disabled shadow-none"
+                        className="rounded-control border-input bg-surface type-body-secondary text-ink placeholder:text-ink-muted shadow-none resize-none"
                       />
                     </div>
                   </div>
 
                   {/* Card Footer Action Bar */}
                   <div className="px-5 py-3.5 bg-page border-t border-divider flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <span className="type-body-secondary text-ink-muted tabular-nums">
+                    <span className="type-caption text-ink-muted tabular-nums">
                       {rejectedQty > 0
                         ? `${acceptedQty.toLocaleString()} accepted for stock-in · ${rejectedQty.toLocaleString()} rejected to loss & disposal.`
                         : `Approving ${acceptedQty.toLocaleString()} of ${Number(
@@ -552,7 +552,7 @@ export default function ProductionQaTab({ initialRows, currentUser }: Production
                     </span>
 
                     {!isAdmin ? (
-                      <button
+                      <Button
                         type="button"
                         disabled={submitting}
                         onClick={() => {
@@ -573,10 +573,10 @@ export default function ProductionQaTab({ initialRows, currentUser }: Production
                           }
                           setConfirmModal(true);
                         }}
-                        className="h-9 px-4 rounded-control bg-primary hover:bg-primary-hover text-primary-foreground type-label-button transition-colors cursor-pointer disabled:opacity-50 shrink-0"
+                        className="h-9 px-4 rounded-control bg-primary hover:bg-primary-hover text-on-brand type-label-button transition-colors cursor-pointer disabled:opacity-50 shrink-0 shadow-none"
                       >
                         Confirm &amp; sign off QA review
-                      </button>
+                      </Button>
                     ) : (
                       <span className="type-caption text-ink-muted italic">
                         Admin view-only mode (Inspection operated by Quality Assurance Officer)
@@ -585,7 +585,7 @@ export default function ProductionQaTab({ initialRows, currentUser }: Production
                   </div>
                 </div>
               ) : (
-                <div className="rounded-card border border-border bg-surface shadow-card p-5 flex items-start gap-3.5 animate-in fade-in">
+                <div className="rounded-card border border-border bg-surface p-5 flex items-start gap-3.5 animate-in fade-in">
                   <div className="w-9 h-9 rounded-full bg-status-green-bg text-status-green-fg flex items-center justify-center shrink-0">
                     <Check className="w-5 h-5" />
                   </div>
@@ -599,7 +599,7 @@ export default function ProductionQaTab({ initialRows, currentUser }: Production
               )}
             </>
           ) : (
-            <div className="rounded-card border border-border bg-surface shadow-card p-12 text-center">
+            <div className="rounded-card border border-border bg-surface p-12 text-center">
               <p className="type-subsection text-ink">No batch selected</p>
               <p className="mt-1 type-body-secondary text-ink-muted">
                 Select a batch from the list on the left to review its lot details and record inspection results.
@@ -699,22 +699,23 @@ export default function ProductionQaTab({ initialRows, currentUser }: Production
               <div className="px-6 py-3.5 bg-page border-t border-divider flex items-center justify-between gap-3">
                 <span className="type-caption text-ink-muted">This action is permanent.</span>
                 <div className="flex items-center gap-2">
-                  <button
+                  <Button
                     type="button"
+                    variant="outline"
                     onClick={() => setConfirmModal(false)}
                     disabled={submitting}
-                    className="h-9 px-3.5 rounded-control border border-border bg-surface hover:bg-subtle type-label-button text-ink transition-colors disabled:opacity-50 cursor-pointer"
+                    className="h-9 px-3.5 rounded-control border border-border bg-surface hover:bg-subtle type-label-button text-ink transition-colors disabled:opacity-50 cursor-pointer shadow-none"
                   >
                     Cancel
-                  </button>
-                  <button
+                  </Button>
+                  <Button
                     type="button"
                     onClick={handleSubmitQa}
                     disabled={submitting}
-                    className="h-9 px-4 rounded-control bg-primary hover:bg-primary-hover text-primary-foreground type-label-button transition-colors disabled:opacity-50 cursor-pointer"
+                    className="h-9 px-4 rounded-control bg-primary hover:bg-primary-hover text-on-brand type-label-button transition-colors disabled:opacity-50 cursor-pointer shadow-none"
                   >
                     {submitting ? "Signing off..." : "Sign off & complete"}
-                  </button>
+                  </Button>
                 </div>
               </div>
             </div>

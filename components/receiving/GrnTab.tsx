@@ -256,47 +256,39 @@ export default function GrnTab({ initialReceipts, initialDeliveries }: GrnTabPro
   }
 
   return (
-    <div className="space-y-5 animate-page-in">
-      {/* Top Header Controls */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h2 className="type-page-title text-ink">Receive Deliveries</h2>
-          <p className="mt-1 type-body text-ink-muted">
-            Record physical counts and complete Quality Assurance review for incoming deliveries.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
+    <div className="space-y-4 animate-page-in">
+      {/* Top Action Bar (single page header lives in ViewGoodsReceiving — no duplicate title) */}
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={fetchData}
+          disabled={loading}
+          className="flex items-center justify-center gap-1.5 rounded-control bg-surface border border-border px-3.5 py-2 type-label-button text-ink hover:bg-subtle transition-colors h-9 shadow-none cursor-pointer"
+        >
+          <RefreshCw className="w-4 h-4" /> Refresh
+        </Button>
+
+        {isAdmin && (
           <Button
+            asChild
             variant="outline"
             size="sm"
-            onClick={fetchData}
-            disabled={loading}
             className="flex items-center justify-center gap-1.5 rounded-control bg-surface border border-border px-3.5 py-2 type-label-button text-ink hover:bg-subtle transition-colors h-9 shadow-none cursor-pointer"
           >
-            <RefreshCw className="w-4 h-4" /> Refresh
+            <Link href="/goods-receiving/logs">
+              <History className="w-4 h-4" /> Transaction History
+            </Link>
           </Button>
+        )}
 
-          {isAdmin && (
-            <Button
-              asChild
-              variant="outline"
-              size="sm"
-              className="flex items-center justify-center gap-1.5 rounded-control bg-surface border border-border px-3.5 py-2 type-label-button text-ink hover:bg-subtle transition-colors h-9 shadow-none cursor-pointer"
-            >
-              <Link href="/goods-receiving/logs">
-                <History className="w-4 h-4" /> Transaction History
-              </Link>
-            </Button>
-          )}
-
-          <Button
-            type="button"
-            onClick={() => handleCreateGrn(undefined)}
-            className="flex items-center justify-center gap-1.5 rounded-control bg-primary px-3.5 py-2 type-label-button text-on-brand hover:bg-primary-hover transition-colors h-9 shadow-none cursor-pointer"
-          >
-            <Plus className="w-4 h-4" /> Create Goods Receipt Note
-          </Button>
-        </div>
+        <Button
+          type="button"
+          onClick={() => handleCreateGrn(undefined)}
+          className="flex items-center justify-center gap-1.5 rounded-control bg-primary px-3.5 py-2 type-label-button text-on-brand hover:bg-primary-hover transition-colors h-9 shadow-none cursor-pointer"
+        >
+          <Plus className="w-4 h-4" /> Create Goods Receipt Note
+        </Button>
       </div>
 
       {/* Sub-tabs with the search & filter row */}
