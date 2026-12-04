@@ -612,38 +612,103 @@ export default function ProductionBatchDetailView({
       ? batch.reservations
       : batch.consumptions || [];
 
-  return (
-    <div className="space-y-5 min-w-0">
-      {/* Breadcrumb + Batch Title Header (Matches Figma Form · New production batch) */}
-      <div className="space-y-1.5">
-        <button
-          type="button"
-          onClick={onBack}
-          className="inline-flex items-center gap-1.5 type-breadcrumb text-ink-muted hover:text-ink transition-colors cursor-pointer"
-        >
-          <ArrowLeft className="w-3.5 h-3.5" />
-          <span>Back to active batches</span>
-        </button>
+  const stageValidationError = isCookingPhase && !allCookingStagesDone ? validateStageDateTime() : null;
+  const packagingValidationError = isPackagingActive ? validatePackagingDateTime() : null;
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          <h1 className="type-page-title text-ink">{batch.batchNumber}</h1>
-          {isNotStarted ? (
-            <StatusBadge status="Not Yet Started" />
-          ) : isPackagingActive ? (
-            <StatusBadge status="For QA">Packaging</StatusBadge>
-          ) : (
-            <StatusBadge status={batch.status} />
-          )}
-          {batch.fgLotCode && (
-            <span className="inline-flex h-[22px] items-center rounded-pill bg-subtle px-2.5 type-badge text-ink-secondary">
-              Lot: {batch.fgLotCode.replace(/^FG-/i, "")}
-            </span>
+  return (
+    <div className="space-y-6 pb-12 min-w-0 animate-page-in">
+      {/* Page Title, Status Badge & Top-Right Actions (Matching Create GRN / Production Request / Material Issuance) */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div className="space-y-1 min-w-0">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="type-page-title text-ink tabular-nums">{batch.batchNumber}</h1>
+            {isNotStarted ? (
+              <StatusBadge status="Not Yet Started" />
+            ) : isPackagingActive ? (
+              <StatusBadge status="For QA">Packaging</StatusBadge>
+            ) : (
+              <StatusBadge status={batch.status} />
+            )}
+          </div>
+
+          {subtitleParts.length > 0 && (
+            <p className="type-body text-ink-muted">{subtitleParts.join(" · ")}</p>
           )}
         </div>
 
-        {subtitleParts.length > 0 && (
-          <p className="type-body-secondary text-ink-secondary">{subtitleParts.join(" · ")}</p>
-        )}
+        {/* Top-Right Action Buttons */}
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={onBack}
+            className="h-9 px-4 rounded-control border border-border bg-surface hover:bg-subtle type-label-button-sm text-ink cursor-pointer shadow-none"
+          >
+            Close
+          </Button>
+
+          {!isAdmin && isNotStarted && (
+            <Button
+              type="button"
+              onClick={() => setStartPromptDismissedFor(null)}
+              className="h-9 px-4 rounded-control bg-primary text-on-brand hover:bg-primary-hover type-label-button-sm cursor-pointer shadow-none inline-flex items-center gap-1.5"
+            >
+              <Play className="w-3.5 h-3.5" />
+              <span>Start production</span>
+            </Button>
+          )}
+
+          {!isAdmin && !isNotStarted && isCookingPhase && !allCookingStagesDone && (
+            <Button
+              type="button"
+              onClick={handleOpenCompleteModal}
+              disabled={stageLoading || Boolean(stageValidationError)}
+              className="h-9 px-4 rounded-control bg-primary text-on-brand hover:bg-primary-hover type-label-button-sm cursor-pointer shadow-none disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center gap-1.5"
+            >
+              <CheckCircle2 className="w-4 h-4" />
+              <span>{stageLoading ? "Completing..." : `Complete ${activeCookingStage}`}</span>
+            </Button>
+          )}
+
+          {!isNotStarted && isCookingPhase && allCookingStagesDone && (
+            <Button
+              type="button"
+              onClick={() => setSelectedWorkflowStep(1)}
+              className="h-9 px-4 rounded-control bg-primary text-on-brand hover:bg-primary-hover type-label-button-sm cursor-pointer shadow-none"
+            >
+              Proceed to packaging
+            </Button>
+          )}
+
+          {!isAdmin && !isNotStarted && isPackagingActive && (
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setShowRejectModal(true)}
+                disabled={pkgLoading}
+                className="h-9 px-3.5 rounded-control border border-border bg-surface text-destructive hover:bg-notice-danger-bg type-label-button-sm cursor-pointer shadow-none"
+              >
+                Reject batch
+              </Button>
+              <Button
+                type="button"
+                onClick={() => {
+                  const err = validatePackagingDateTime();
+                  if (err) {
+                    toast.error(err);
+                    return;
+                  }
+                  setConfirmPackagingModal(true);
+                }}
+                disabled={pkgLoading || Boolean(packagingValidationError) || !pkgProofUrl || pkgQuantity <= 0}
+                className="h-9 px-4 rounded-control bg-primary text-on-brand hover:bg-primary-hover type-label-button-sm cursor-pointer shadow-none disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {pkgLoading ? "Submitting..." : "Finish packaging"}
+              </Button>
+            </>
+          )}
+        </div>
       </div>
 
       {/* Locked (blurred) until the Head Cook starts production */}
@@ -734,17 +799,17 @@ export default function ProductionBatchDetailView({
             </span>
           </div>
 
-          {/* Main Execution View: 2 Columns (~68% Left / ~32% Right) */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          {/* Main Execution View: 2 Columns (Matching Create GRN / Production Request / Material Issuance) */}
+          <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_300px] 2xl:grid-cols-[minmax(0,1fr)_360px] gap-6 items-start">
             {/* Left Column: Interactive Stages / Packaging / QA Summary */}
-            <div className="lg:col-span-8 min-w-0 space-y-4">
+            <div className="min-w-0 space-y-6">
               {/* ── PHASE 1: COOKING WATERFALL STAGES ── */}
               {isCookingPhase && (
-                <div className="p-5 rounded-card border border-border bg-surface space-y-4">
+                <div className="p-6 rounded-card border border-border bg-surface space-y-5">
                   <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <h2 className="type-card-title text-ink">Kitchen production stages</h2>
-                      <p className="type-body-secondary text-ink-secondary mt-0.5">
+                    <div className="space-y-0.5">
+                      <h2 className="type-subsection text-ink">Kitchen production stages</h2>
+                      <p className="type-caption text-ink-muted">
                         Complete each stage in sequence before moving to packaging.
                       </p>
                     </div>
@@ -907,35 +972,21 @@ export default function ProductionBatchDetailView({
                                 />
                               </div>
 
-                              {/* Bottom Controls with Live Validation */}
-                              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-border">
-                                <div className="type-caption text-ink-muted">
-                                  {stageValidationError && (
-                                    <span className="text-semantic-danger font-medium flex items-center gap-1.5">
+                              {/* Live Validation Notice (Action button is now in top-right header) */}
+                              {(stageValidationError || isAdmin) && (
+                                <div className="pt-2 border-t border-divider">
+                                  {stageValidationError ? (
+                                    <span className="type-caption text-semantic-danger font-medium flex items-center gap-1.5">
                                       <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                                       <span>{stageValidationError}</span>
                                     </span>
-                                  )}
-                                </div>
-
-                                <div className="flex items-center justify-end">
-                                  {!isAdmin ? (
-                                    <Button
-                                      type="button"
-                                      onClick={handleOpenCompleteModal}
-                                      disabled={stageLoading || Boolean(stageValidationError)}
-                                      className="h-10 px-4 type-label-button bg-primary text-on-brand hover:bg-primary-hover rounded-control cursor-pointer shadow-none disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
-                                    >
-                                      <CheckCircle2 className="w-4 h-4" />
-                                      <span>{stageLoading ? "Completing..." : `Complete ${stName}`}</span>
-                                    </Button>
                                   ) : (
-                                    <span className="type-caption text-ink-muted italic">
-                                      Admin view-only mode (kitchen stages operated by Head Cook)
+                                    <span className="type-caption text-ink-muted">
+                                      Admin view-only mode (kitchen stages operated by Head Cook).
                                     </span>
                                   )}
                                 </div>
-                              </div>
+                              )}
                             </div>
                           </div>
                         );
@@ -959,82 +1010,22 @@ export default function ProductionBatchDetailView({
                   </div>
 
                   {allCookingStagesDone && (
-                    <div className="px-4 py-3 rounded-inner bg-status-green-bg flex flex-wrap items-center justify-between gap-3 animate-in fade-in">
-                      <div className="flex items-center gap-2 type-body-secondary font-medium text-status-green-fg">
-                        <CheckCircle2 className="w-4 h-4 shrink-0" />
-                        <span>All {cookingStages.length} kitchen stages completed. Ready for packaging.</span>
-                      </div>
-                      <Button
-                        type="button"
-                        size="sm"
-                        onClick={() => setSelectedWorkflowStep(1)}
-                        className="h-8 px-3 type-label-button-sm bg-primary text-on-brand hover:bg-primary-hover rounded-control cursor-pointer shadow-none"
-                      >
-                        Proceed to packaging →
-                      </Button>
+                    <div className="px-4 py-3 rounded-inner bg-status-green-bg flex items-center gap-2 type-body-secondary font-medium text-status-green-fg animate-in fade-in">
+                      <CheckCircle2 className="w-4 h-4 shrink-0" />
+                      <span>All {cookingStages.length} kitchen stages completed. Click Proceed to packaging above to continue.</span>
                     </div>
                   )}
                 </div>
               )}
 
-              {/* ── PHASE 2: PACKAGING STAGE FORM (3 Separated Flat White Cards) ── */}
+              {/* ── PHASE 2: PACKAGING STAGE FORM (Clean 2-Card Layout; Batch details live in right-hand Summary) ── */}
               {isPackagingActive && (
-                <div className="space-y-4 animate-in fade-in">
-                  {/* Card 1: Production Information */}
-                  <div className="p-5 rounded-card border border-border bg-surface space-y-4">
-                    <div>
-                      <h2 className="type-card-title text-ink">Production information</h2>
-                      <p className="type-body-secondary text-ink-secondary mt-0.5">
-                        Verify batch details before registering the finished goods lot.
-                      </p>
-                    </div>
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-3 border-t border-divider">
-                      <div>
-                        <span className="type-caption text-ink-muted block">Batch ID</span>
-                        <span className="type-table-id text-primary mt-0.5 block">{batch.batchNumber}</span>
-                      </div>
-                      <div>
-                        <span className="type-caption text-ink-muted block">Product</span>
-                        <span className="type-body-strong text-ink mt-0.5 block">{batch.productName}</span>
-                      </div>
-                      <div>
-                        <span className="type-caption text-ink-muted block">Variant</span>
-                        <span className="type-body text-ink font-medium mt-0.5 block">{batch.variant || "—"}</span>
-                      </div>
-                      <div>
-                        <span className="type-caption text-ink-muted block">Target output</span>
-                        <span className="type-body-strong text-ink tabular-nums mt-0.5 block">
-                          {reqQty.toLocaleString()} {batch.yieldUom || "jars"}
-                        </span>
-                      </div>
-                      <div>
-                        <span className="type-caption text-ink-muted block">Started</span>
-                        <span className="type-body text-ink font-medium mt-0.5 block">{startedSummary}</span>
-                      </div>
-                      <div>
-                        <span className="type-caption text-ink-muted block">Requested by</span>
-                        <span className="type-body text-ink font-medium mt-0.5 block">
-                          {resolveStaffName(batch.requestedBy) || batch.requestedBy || "—"}
-                        </span>
-                      </div>
-                      <div>
-                        <span className="type-caption text-ink-muted block">Approved by</span>
-                        <span className="type-body text-ink font-medium mt-0.5 block">
-                          {resolveStaffName(batch.approvedBy) || batch.approvedBy || "—"}
-                        </span>
-                      </div>
-                      <div>
-                        <span className="type-caption text-ink-muted block">Output lot</span>
-                        <span className="type-body-strong text-ink mt-0.5 block">{previewFgLotCode}</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Card 2: Packaging Schedule & Results */}
-                  <div className="p-5 rounded-card border border-border bg-surface space-y-4">
-                    <div>
-                      <h2 className="type-card-title text-ink">Packaging schedule &amp; results</h2>
-                      <p className="type-body-secondary text-ink-secondary mt-0.5">
+                <div className="space-y-6 animate-in fade-in">
+                  {/* Card 1: Packaging Schedule & Results */}
+                  <div className="p-6 rounded-card border border-border bg-surface space-y-5">
+                    <div className="space-y-0.5">
+                      <h2 className="type-subsection text-ink">Packaging schedule &amp; results</h2>
+                      <p className="type-caption text-ink-muted">
                         Record packaging date, expiry, and actual packed quantity.
                       </p>
                     </div>
@@ -1180,12 +1171,12 @@ export default function ProductionBatchDetailView({
                     </div>
                   </div>
 
-                  {/* Card 3: Proof of Packaging & Remarks */}
-                  <div className="p-5 rounded-card border border-border bg-surface space-y-4">
-                    <div>
-                      <h2 className="type-card-title text-ink">Proof of packaging &amp; remarks</h2>
-                      <p className="type-body-secondary text-ink-secondary mt-0.5">
-                        Upload photo verification before forwarding to Quality Assurance.
+                  {/* Card 2: Proof of Packaging & Remarks */}
+                  <div className="p-6 rounded-card border border-border bg-surface space-y-5">
+                    <div className="space-y-0.5">
+                      <h2 className="type-subsection text-ink">Proof of packaging &amp; remarks</h2>
+                      <p className="type-caption text-ink-muted">
+                        Upload photo verification before forwarding {previewFgLotCode} to Quality Assurance.
                       </p>
                     </div>
 
@@ -1202,58 +1193,22 @@ export default function ProductionBatchDetailView({
                         rows={2}
                         value={pkgNotes}
                         onChange={(e) => setPkgNotes(e.target.value)}
-                        className="type-body border-input bg-surface rounded-control text-ink placeholder:text-ink-muted"
+                        className="type-body-secondary border-input bg-surface rounded-control text-ink placeholder:text-ink-muted"
                       />
                     </div>
 
-                    {/* Bottom Packaging Controls */}
-                    <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-divider">
-                      <span className="type-caption text-ink-muted">
-                        Completing forwards <strong className="text-ink font-semibold">{previewFgLotCode}</strong> to Quality Assurance.
-                      </span>
-
-                      <div className="flex items-center gap-2.5">
-                        {!isAdmin ? (
-                          <>
-                            <Button
-                              type="button"
-                              variant="outline"
-                              onClick={() => setShowRejectModal(true)}
-                              disabled={pkgLoading}
-                              className="h-10 px-4 type-label-button border-notice-danger-border bg-surface text-semantic-danger hover:bg-notice-danger-bg rounded-control cursor-pointer shadow-none"
-                            >
-                              Reject batch
-                            </Button>
-                            <Button
-                              type="button"
-                              onClick={() => {
-                                const err = validatePackagingDateTime();
-                                if (err) {
-                                  toast.error(err);
-                                  return;
-                                }
-                                setConfirmPackagingModal(true);
-                              }}
-                              disabled={pkgLoading || Boolean(validatePackagingDateTime()) || !pkgProofUrl || pkgQuantity <= 0}
-                              className="h-10 px-5 type-label-button bg-primary text-on-brand hover:bg-primary-hover rounded-control cursor-pointer shadow-none disabled:opacity-50 disabled:cursor-not-allowed"
-                            >
-                              Finish packaging
-                            </Button>
-                          </>
-                        ) : (
-                          <span className="type-caption text-ink-muted italic">
-                            Admin view-only mode (packaging operated by Head Cook)
-                          </span>
-                        )}
-                      </div>
-                    </div>
+                    {isAdmin && (
+                      <p className="type-caption text-ink-muted pt-2 border-t border-divider">
+                        Admin view-only mode (packaging operated by Head Cook).
+                      </p>
+                    )}
                   </div>
                 </div>
               )}
 
               {/* ── PHASE 3: PACKAGING COMPLETED & SUBMITTED TO QA ── */}
               {(isQaPhase || isPostQaPhase) && (
-                <div className="p-5 rounded-card border border-border bg-surface space-y-4 animate-in fade-in">
+                <div className="p-6 rounded-card border border-border bg-surface space-y-5 animate-in fade-in">
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-start gap-3">
                       <div className="w-9 h-9 rounded-pill bg-status-green-bg text-status-green-fg flex items-center justify-center shrink-0 mt-0.5">
@@ -1301,58 +1256,99 @@ export default function ProductionBatchDetailView({
               )}
             </div>
 
-            {/* Right Rail (~32%): Batch Summary + Reserved Materials */}
-            <div className="lg:col-span-4 space-y-4">
-              {/* Batch Summary Card */}
-              <div className="p-5 rounded-card border border-border bg-surface space-y-3">
-                <h3 className="type-subsection text-ink">Batch summary</h3>
-                <div className="space-y-2.5 type-body-secondary">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-ink-muted">Target output</span>
-                    <span className="font-semibold text-ink tabular-nums">
+            {/* Right Rail: Batch Summary + Reserved Materials */}
+            <div className="min-w-0 space-y-6">
+              {/* Batch Summary Card (Single source of truth for batch metadata) */}
+              <div className="p-6 rounded-card border border-border bg-surface space-y-4">
+                <h2 className="type-subsection text-ink">Batch summary</h2>
+                <dl className="space-y-3">
+                  <div className="flex items-start justify-between gap-3">
+                    <dt className="type-body-secondary text-ink-muted">Product</dt>
+                    <dd className="type-body-secondary font-medium text-ink text-right">
+                      {batch.productName}
+                    </dd>
+                  </div>
+                  {batch.variant && (
+                    <div className="flex items-start justify-between gap-3">
+                      <dt className="type-body-secondary text-ink-muted">Variant</dt>
+                      <dd className="type-body-secondary font-medium text-ink text-right">
+                        {batch.variant}
+                      </dd>
+                    </div>
+                  )}
+                  <div className="flex items-start justify-between gap-3">
+                    <dt className="type-body-secondary text-ink-muted">Output lot</dt>
+                    <dd className="type-body-secondary font-medium text-ink text-right tabular-nums">
+                      {previewFgLotCode}
+                    </dd>
+                  </div>
+                  <div className="flex items-start justify-between gap-3">
+                    <dt className="type-body-secondary text-ink-muted">Target output</dt>
+                    <dd className="type-body-secondary font-medium text-ink text-right tabular-nums">
                       {reqQty.toLocaleString()} {batch.yieldUom || "jars"}
-                    </span>
+                    </dd>
                   </div>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-ink-muted">Started</span>
-                    <span className="font-medium text-ink">{startedSummary}</span>
+                  <div className="flex items-start justify-between gap-3">
+                    <dt className="type-body-secondary text-ink-muted">Started</dt>
+                    <dd className="type-body-secondary font-medium text-ink text-right tabular-nums">
+                      {startedSummary}
+                    </dd>
                   </div>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-ink-muted">Assigned cook</span>
-                    <span className="font-medium text-ink">{batch.assignedCook || packerDisplayName}</span>
+                  <div className="flex items-start justify-between gap-3">
+                    <dt className="type-body-secondary text-ink-muted">Assigned cook</dt>
+                    <dd className="type-body-secondary font-medium text-ink text-right">
+                      {resolveStaffName(batch.assignedCook) || batch.assignedCook || packerDisplayName}
+                    </dd>
                   </div>
-                  <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-divider">
-                    <span className="text-ink-muted">Progress</span>
-                    <span className={`font-semibold tabular-nums ${allCookingStagesDone ? "text-status-green-fg" : "text-primary"}`}>
-                      {completedStagesCount} / {cookingStages.length} stages
-                    </span>
-                  </div>
+                  {batch.requestedBy && (
+                    <div className="flex items-start justify-between gap-3">
+                      <dt className="type-body-secondary text-ink-muted">Requested by</dt>
+                      <dd className="type-body-secondary font-medium text-ink text-right">
+                        {resolveStaffName(batch.requestedBy) || batch.requestedBy}
+                      </dd>
+                    </div>
+                  )}
+                  {batch.approvedBy && (
+                    <div className="flex items-start justify-between gap-3">
+                      <dt className="type-body-secondary text-ink-muted">Approved by</dt>
+                      <dd className="type-body-secondary font-medium text-ink text-right">
+                        {resolveStaffName(batch.approvedBy) || batch.approvedBy}
+                      </dd>
+                    </div>
+                  )}
+                </dl>
+
+                <div className="pt-4 border-t border-divider flex items-baseline justify-between gap-3">
+                  <span className="type-label-field text-ink">Progress</span>
+                  <span className={`type-body-strong tabular-nums ${allCookingStagesDone ? "text-status-green-fg" : "text-primary"}`}>
+                    {completedStagesCount} / {cookingStages.length} stages
+                  </span>
                 </div>
               </div>
 
               {/* Reserved Materials Card */}
-              <div className="p-5 rounded-card border border-border bg-surface space-y-3">
+              <div className="p-6 rounded-card border border-border bg-surface space-y-3">
                 <div className="flex items-center justify-between gap-2">
-                  <h3 className="type-subsection text-ink">Reserved materials</h3>
-                  <span className="type-caption font-medium text-ink-muted">BOM verified</span>
+                  <h2 className="type-subsection text-ink">Reserved materials</h2>
+                  <span className="type-caption text-ink-muted">BOM verified</span>
                 </div>
 
                 {materialsList.length === 0 ? (
                   <p className="type-caption text-ink-muted py-2">No reserved materials recorded.</p>
                 ) : (
-                  <div>
+                  <div className="divide-y divide-divider">
                     {materialsList.map((m: any, idx: number) => (
                       <div
                         key={m.reservationId || m.consumptionId || idx}
-                        className="py-2.5 border-b border-divider last:border-b-0 flex items-center justify-between gap-2"
+                        className="py-2.5 first:pt-1 last:pb-0 flex items-center justify-between gap-2"
                       >
                         <div className="min-w-0">
                           <p className="type-body-secondary font-medium text-ink truncate">{m.itemName}</p>
                           {m.lotCode && (
-                            <p className="type-caption text-ink-muted">Lot: {m.lotCode}</p>
+                            <p className="type-caption text-ink-muted tabular-nums">Lot: {m.lotCode}</p>
                           )}
                         </div>
-                        <span className="type-body-secondary font-semibold text-ink tabular-nums shrink-0">
+                        <span className="type-body-secondary font-medium text-ink tabular-nums shrink-0">
                           {Number(m.reservedQuantity ?? m.quantityUsed ?? m.requiredQuantity)} {m.uomAbbr || "kg"}
                         </span>
                       </div>
