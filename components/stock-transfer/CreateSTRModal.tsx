@@ -10,7 +10,7 @@ import { actionResponse } from "@/lib/resources/action-response";
 
 import React, { useState, useEffect, useMemo } from "react";
 import { Plus, Trash2, AlertCircle, Calendar } from "lucide-react";
-import { FinishedProductOption, LocationOption, CreateSTRPrefill } from "./types";
+import { FinishedProductOption, LocationOption, CreateSTRPrefill, StockTransferRequest } from "./types";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -34,6 +34,9 @@ export interface CreateSTRFormProps {
   onClose: () => void;
   onSuccess: () => void;
   prefill?: CreateSTRPrefill | null;
+  initialLocations?: LocationOption[];
+  initialRequests?: StockTransferRequest[];
+  initialProducts?: FinishedProductOption[] | null;
   embedded?: boolean;
 }
 
@@ -75,21 +78,83 @@ interface CreateSTRBodyProps extends CreateSTRFormProps {
   variant: "page" | "modal";
 }
 
+function computeNextRequestNumber(requests?: StockTransferRequest[]): string {
+  const year = new Date().getFullYear();
+  let maxSeq = 0;
+  for (const r of requests || []) {
+    const m = r.requestNumber?.match(/^STR-(\d{4})-(\d+)$/);
+    if (m && Number(m[1]) === year) {
+      const n = parseInt(m[2], 10);
+      if (n > maxSeq) maxSeq = n;
+    }
+  }
+  return `STR-${year}-${String(maxSeq + 1).padStart(4, "0")}`;
+}
+
+function allocateLotsLocally(
+  product: FinishedProductOption,
+  qty: number
+): { totalAvailable: number; allocatedLots: AllocatedLotItem[]; lotCode: string; lotExpiry: string } | null {
+  if (!Array.isArray(product.availableLots)) return null;
+  const totalAvailable =
+    typeof product.totalAvailable === "number"
+      ? product.totalAvailable
+      : product.availableLots.reduce((sum, l) => sum + Number(l.quantityRemaining || 0), 0);
+
+  let remainingToAllocate = Math.max(1, qty || 1);
+  const allocated: AllocatedLotItem[] = [];
+  for (const lot of product.availableLots) {
+    if (lot.quantityRemaining <= 0) continue;
+    if (remainingToAllocate <= 0) break;
+    const alloc = Math.min(lot.quantityRemaining, remainingToAllocate);
+    allocated.push({
+      lotId: lot.lotId,
+      lotCode: lot.lotCode,
+      quantityRemaining: lot.quantityRemaining,
+      allocatedQuantity: alloc,
+      expiryDate: lot.expiryDate || "No Expiry",
+    });
+    remainingToAllocate -= alloc;
+  }
+
+  const firstLot = allocated[0];
+  return {
+    totalAvailable,
+    allocatedLots: allocated,
+    lotCode: firstLot ? firstLot.lotCode : "No Lot",
+    lotExpiry: firstLot ? firstLot.expiryDate : "No Lot",
+  };
+}
+
 function CreateSTRBody({
   active,
   variant,
   embedded = false,
+  initialLocations,
+  initialRequests,
+  initialProducts,
   onClose,
   onSuccess,
   prefill = null,
 }: CreateSTRBodyProps) {
+  const hasInstantData = Boolean(initialLocations && initialRequests && initialProducts);
+  const initialDestLocations = useMemo(
+    () =>
+      (initialLocations || []).filter(
+        (l) => !l.isSystemLocation && !l.locationName.toLowerCase().includes("factory")
+      ),
+    [initialLocations]
+  );
+
   const [loading, setLoading] = useState(false);
-  const [products, setProducts] = useState<FinishedProductOption[]>([]);
-  const [locations, setLocations] = useState<LocationOption[]>([]);
+  const [products, setProducts] = useState<FinishedProductOption[]>(initialProducts || []);
+  const [locations, setLocations] = useState<LocationOption[]>(initialDestLocations);
 
   // Form Fields
-  const [requestNumber, setRequestNumber] = useState<string>("");
-  const [prerequisitesReady, setPrerequisitesReady] = useState(false);
+  const [requestNumber, setRequestNumber] = useState<string>(() =>
+    initialRequests ? computeNextRequestNumber(initialRequests) : ""
+  );
+  const [prerequisitesReady, setPrerequisitesReady] = useState(hasInstantData && !prefill);
   const [prerequisitesLoading, setPrerequisitesLoading] = useState(false);
   const [toLocationId, setToLocationId] = useState<string>("");
   const [requiredDate, setRequiredDate] = useState<string>("");
@@ -178,22 +243,43 @@ function CreateSTRBody({
   };
 
   async function fetchPrerequisites() {
-    setPrerequisitesLoading(true);
-    setPrerequisitesReady(false);
+    // Fast path: all data already preloaded from StockTransferModule
+    if (initialLocations && initialRequests && initialProducts && !prefill) {
+      setRequestNumber(computeNextRequestNumber(initialRequests));
+      setProducts(initialProducts);
+      setLocations(initialDestLocations);
+      setPrerequisitesReady(true);
+      setPrerequisitesLoading(false);
+      return;
+    }
+
+    const needReqNum = !initialRequests;
+    const needProducts = !initialProducts;
+    const needLocations = !initialLocations;
+
+    if (needReqNum || needProducts || needLocations) {
+      setPrerequisitesLoading(true);
+      setPrerequisitesReady(false);
+    }
     setFormError(null);
     try {
       const [reqNumRes, prodRes, locRes] = await Promise.all([
-        actionResponse(getNextRequestNumber()),
-        actionResponse(listFinishedProducts()),
-        actionResponse(listLocations()),
+        needReqNum
+          ? actionResponse(getNextRequestNumber())
+          : Promise.resolve({ data: { success: true, data: computeNextRequestNumber(initialRequests) } }),
+        needProducts
+          ? actionResponse(listFinishedProducts())
+          : Promise.resolve({ data: { success: true, data: initialProducts } }),
+        needLocations
+          ? actionResponse(listLocations())
+          : Promise.resolve({ data: { success: true, data: initialLocations } }),
       ]);
 
       if (reqNumRes.data?.success && reqNumRes.data?.data) {
         setRequestNumber(reqNumRes.data.data);
       }
-      if (prodRes.data?.success) {
-        setProducts(prodRes.data.data || []);
-      }
+      const loadedProducts: FinishedProductOption[] = prodRes.data?.success ? prodRes.data.data || [] : [];
+      setProducts(loadedProducts);
 
       const allLocs: LocationOption[] = locRes.data?.success ? locRes.data.data || [] : [];
       const destinations = allLocs.filter(
@@ -231,8 +317,8 @@ function CreateSTRBody({
           : [resolvedLoc, ...destinations];
         setLocations(finalLocations);
 
-        const loadedProducts: FinishedProductOption[] = prodRes.data?.success ? prodRes.data.data || [] : [];
         const matchedProd = loadedProducts.find((p) => p.productId === prefill.productId);
+        const localAlloc = matchedProd ? allocateLotsLocally(matchedProd, prefill.remainingQuantity) : null;
         setToLocationId(String(resolvedLoc.locationId));
         setReasonChoice("Branch Replenishment");
         setItems([
@@ -242,15 +328,17 @@ function CreateSTRBody({
             variant: matchedProd?.variant || prefill.variationName,
             sku: matchedProd?.sku || prefill.sku,
             requestedQuantity: prefill.remainingQuantity,
-            availableQuantity: 0,
-            allocatedLots: [],
-            lotCode: "",
-            lotExpiry: "",
-            isChecking: true,
+            availableQuantity: localAlloc ? localAlloc.totalAvailable : 0,
+            allocatedLots: localAlloc ? localAlloc.allocatedLots : [],
+            lotCode: localAlloc ? localAlloc.lotCode : "",
+            lotExpiry: localAlloc ? localAlloc.lotExpiry : "",
+            isChecking: !localAlloc,
             notes: `POS Branch Request ${prefill.branchRequestNumber}`,
           },
         ]);
-        await checkAvailability(0, prefill.productId, prefill.remainingQuantity);
+        if (!localAlloc) {
+          await checkAvailability(0, prefill.productId, prefill.remainingQuantity);
+        }
       } else {
         setLocations(destinations);
       }
@@ -276,6 +364,9 @@ function CreateSTRBody({
     const prod = products.find((p) => p.productId === prodId);
     if (!prod) return;
 
+    const qty = typeof items[index].requestedQuantity === "number" ? items[index].requestedQuantity : 1;
+    const localAlloc = allocateLotsLocally(prod, Number(qty));
+
     setItems((prev) => {
       const next = [...prev];
       next[index] = {
@@ -284,34 +375,58 @@ function CreateSTRBody({
         productName: prod.itemName,
         variant: prod.variant,
         sku: prod.sku,
-        isChecking: true,
+        availableQuantity: localAlloc ? localAlloc.totalAvailable : next[index].availableQuantity,
+        allocatedLots: localAlloc ? localAlloc.allocatedLots : next[index].allocatedLots,
+        lotCode: localAlloc ? localAlloc.lotCode : next[index].lotCode,
+        lotExpiry: localAlloc ? localAlloc.lotExpiry : next[index].lotExpiry,
+        isChecking: !localAlloc,
       };
       return next;
     });
 
-    const qty = typeof items[index].requestedQuantity === "number" ? items[index].requestedQuantity : 1;
-    checkAvailability(index, prodId, Number(qty));
+    if (!localAlloc) {
+      checkAvailability(index, prodId, Number(qty));
+    }
   };
 
   const handleQuantityChange = (index: number, val: string) => {
     const parsed = val === "" ? "" : parseFloat(val);
+    const row = items[index];
+    const prodId = row.productId;
+    const prod = typeof prodId === "number" ? products.find((p) => p.productId === prodId) : undefined;
+    const localAlloc =
+      prod && typeof parsed === "number" && parsed > 0
+        ? allocateLotsLocally(prod, parsed)
+        : null;
+
     setItems((prev) => {
       const next = [...prev];
-      next[index].requestedQuantity = parsed;
+      next[index] = {
+        ...next[index],
+        requestedQuantity: parsed,
+        ...(localAlloc
+          ? {
+              availableQuantity: localAlloc.totalAvailable,
+              allocatedLots: localAlloc.allocatedLots,
+              lotCode: localAlloc.lotCode,
+              lotExpiry: localAlloc.lotExpiry,
+              isChecking: false,
+            }
+          : {}),
+      };
       return next;
     });
 
-    const row = items[index];
-    if (typeof parsed === "number" && row.availableQuantity > 0 && parsed > row.availableQuantity) {
+    const avail = localAlloc ? localAlloc.totalAvailable : row.availableQuantity;
+    if (typeof parsed === "number" && avail > 0 && parsed > avail) {
       setFormError(
-        `Requested quantity (${parsed}) for "${row.productName || "product"}" exceeds available commissary stock (${row.availableQuantity}).`
+        `Requested quantity (${parsed}) for "${row.productName || "product"}" exceeds available commissary stock (${avail}).`
       );
     } else {
       setFormError(null);
     }
 
-    const prodId = items[index].productId;
-    if (typeof prodId === "number" && typeof parsed === "number" && parsed > 0) {
+    if (!localAlloc && typeof prodId === "number" && typeof parsed === "number" && parsed > 0) {
       checkAvailability(index, prodId, parsed);
     }
   };

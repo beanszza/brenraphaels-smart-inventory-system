@@ -6,15 +6,13 @@ import { requireModule } from "@/lib/portal/staff";
 import { resourceResult } from "@/lib/resources/result";
 import { mutate, refuse, positiveId, validateInput, saved } from "@/lib/stock-transfer/operations";
 import { dispatchTransferManifestToPos } from "@/lib/pos/client";
-import { ensureUbeJamHavaneroStock } from "@/lib/inventory/seed-stock";
 import { ensureBranchRequestColumns } from "@/lib/stock-transfer/ensure-branch-request-tables";
 import { isAdminStaff } from "@/lib/auth-roles";
 import { getTodayDateString } from "@/lib/date-limits";
 
 export async function dispatchTransfer(idInput: number, body: any = {}) {
-  await ensureBranchRequestColumns();
-  await ensureUbeJamHavaneroStock();
   const staff = await requireModule("Stock Transfer");
+  await ensureBranchRequestColumns();
   return mutate(staff, async (tx) => {
     if (isAdminStaff(staff)) {
       return refuse("Admin accounts have view and approval access only and cannot dispatch stock transfers.");

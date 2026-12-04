@@ -106,6 +106,13 @@ export interface FinishedProductOption {
   variant: string;
   sku: string;
   sellingPrice: number;
+  totalAvailable?: number;
+  availableLots?: Array<{
+    lotId: number;
+    lotCode: string;
+    quantityRemaining: number;
+    expiryDate: string;
+  }>;
 }
 
 export interface LocationOption {

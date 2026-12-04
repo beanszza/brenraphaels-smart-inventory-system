@@ -104,8 +104,14 @@ export async function mutate(
     if (error instanceof Refusal && attempt) await recordAudit(staff, { ...attempt, outcome: "failure" });
     return failed(error);
   }
-  if (savedResult.audit) await recordAudit(staff, { ...savedResult.audit, version: savedResult.audit.version ?? auditVersion(savedResult.result) });
-  if (savedResult.after) await savedResult.after().catch((error) => console.error("Notification could not be sent", error));
+  await Promise.all([
+    savedResult.audit
+      ? recordAudit(staff, { ...savedResult.audit, version: savedResult.audit.version ?? auditVersion(savedResult.result) })
+      : Promise.resolve(),
+    savedResult.after
+      ? savedResult.after().catch((error) => console.error("Notification could not be sent", error))
+      : Promise.resolve(),
+  ]);
   revalidatePath("/stock-transfer");
   revalidatePath("/branch-requests");
   revalidatePath("/inventory");

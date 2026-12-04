@@ -134,7 +134,6 @@ export async function listTransfers(query = "") {
 
 export async function getTransfer(idInput: number) {
   await requireModule("Stock Transfer");
-  await ensureUbeJamHavaneroStock();
   return read(async () => {
     const transferId = positiveId(idInput);
     const transfer = await prisma.stockTransfers.findUnique({
@@ -147,7 +146,6 @@ export async function getTransfer(idInput: number) {
 }
 
 export async function scheduleTransfer(body: any = {}) {
-  await ensureUbeJamHavaneroStock();
   const staff = await requireModule("Stock Transfer");
   return mutate(staff, async (tx) => {
     if (isAdminStaff(staff)) {

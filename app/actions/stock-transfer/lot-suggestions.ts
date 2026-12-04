@@ -3,10 +3,8 @@ import { prisma } from "@/lib/prisma";
 import { requireModule } from "@/lib/portal/staff";
 import { resourceResult } from "@/lib/resources/result";
 import { read, refuse } from "@/lib/stock-transfer/operations";
-import { ensureUbeJamHavaneroStock } from "@/lib/inventory/seed-stock";
 
 export async function suggestLots(query = "") {
-  await ensureUbeJamHavaneroStock();
   await requireModule("Stock Transfer");
   return read(async () => {
     const searchParams = new URLSearchParams(query);
@@ -173,7 +171,7 @@ export async function suggestLots(query = "") {
           },
         },
       });
-      lots = [newLot as any];
+      lots = [newLot];
     }
 
     let totalAvailable = 0;

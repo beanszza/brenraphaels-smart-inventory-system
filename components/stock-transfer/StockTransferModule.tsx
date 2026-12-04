@@ -3,6 +3,7 @@ import { FilterRow, StatusTabs } from "@/components/shared/StatusTabs";
 import { useTrackedTransition } from "@/hooks/use-loading-bar";
 import { actionResponse } from "@/lib/resources/action-response";
 import { listTransfers, getTransfer } from "@/app/actions/stock-transfer/transfers";
+import { listFinishedProducts } from "@/app/actions/stock-transfer/products";
 import { cancelRequest } from "@/app/actions/stock-transfer/request-cancel";
 import { reviewRequest } from "@/app/actions/stock-transfer/request-status";
 
@@ -21,6 +22,7 @@ import {
   StockTransfer,
   STRActionType,
   CreateSTRPrefill,
+  FinishedProductOption,
 } from "./types";
 import StockTransferSummaryCards from "./StockTransferSummaryCards";
 import { STRTable } from "./STRTable";
@@ -59,6 +61,24 @@ export default function StockTransferModule({
   const isImsManager = useIsImsManager();
   const canOperate = !isAdmin;
   const [loading, startTransition] = useTrackedTransition();
+  const [prefetchedProducts, setPrefetchedProducts] = useState<FinishedProductOption[] | null>(null);
+
+  // Prefetch finished products + active FEFO lots in background so Create Transfer Request opens & checks stock in 0ms
+  React.useEffect(() => {
+    if (!canOperate) return;
+    let cancelled = false;
+    actionResponse(listFinishedProducts())
+      .then((res) => {
+        if (!cancelled && res.data?.success && Array.isArray(res.data.data)) {
+          setPrefetchedProducts(res.data.data);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [canOperate, requests]);
+
   const refreshAll = () => startTransition(() => router.refresh());
 
   // Status Filter within Transfers tab (can be "Requests" for Admin or standard statuses)
@@ -189,6 +209,44 @@ export default function StockTransferModule({
       toast.error("No scheduled transfer is available to dispatch.");
       return;
     }
+
+    // Fast path: build the StockTransfer object immediately from req + targetTransfer (0ms open, no network wait)
+    const matchedItem = req.items?.find((i) => i.productId === targetTransfer.productId) || req.items?.[0];
+    const immediateTransfer: StockTransfer = {
+      transferId: targetTransfer.transferId,
+      transferNumber: targetTransfer.transferNumber || req.requestNumber,
+      requestId: req.requestId,
+      requestNumber: req.requestNumber,
+      productId: targetTransfer.productId ?? matchedItem?.productId ?? 0,
+      productName: matchedItem?.productName || "",
+      variant: matchedItem?.variant || "",
+      sku: matchedItem?.sku || "",
+      sourceLocationId: 0,
+      sourceLocationName: "Commissary",
+      destLocationId: req.toLocationId,
+      destLocationName: req.toLocationName,
+      transferQuantity: Number(targetTransfer.transferQuantity || matchedItem?.requestedQuantity || 0),
+      status: targetTransfer.status,
+      scheduledDate: targetTransfer.scheduledDate || req.requiredDate,
+      transferDate: targetTransfer.scheduledDate || req.requestDate,
+      dispatchedDate: targetTransfer.dispatchedDate || null,
+      receivedDate: null,
+      driverName: targetTransfer.driverName || "",
+      vehiclePlate: targetTransfer.vehiclePlate || "",
+      courierName: targetTransfer.courierName || "",
+      proofOfReceipt: targetTransfer.proofOfReceipt || "",
+      priority: req.priority || "Medium",
+      notes: targetTransfer.notes || "",
+      receivedBy: "",
+      createdAt: req.createdAt || null,
+    };
+
+    if (immediateTransfer.transferId > 0 && immediateTransfer.status === "Scheduled") {
+      setSelectedSTRForDetails(null);
+      setDispatchTargetTransfer(immediateTransfer);
+      return;
+    }
+
     startTransition(async () => {
       try {
         const directRes = await actionResponse(getTransfer(targetTransfer.transferId));
@@ -221,6 +279,9 @@ export default function StockTransferModule({
     return (
       <CreateSTRForm
         prefill={createStrPrefill}
+        initialLocations={locations}
+        initialRequests={requests}
+        initialProducts={prefetchedProducts}
         onClose={() => closeCreateSTR(false)}
         onSuccess={() => closeCreateSTR(true)}
       />
