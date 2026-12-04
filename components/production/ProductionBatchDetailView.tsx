@@ -186,6 +186,9 @@ export default function ProductionBatchDetailView({
     setPkgPeriod(cur.period);
   }, []);
 
+  // Close confirmation modal state
+  const [confirmCloseModal, setConfirmCloseModal] = useState<boolean>(false);
+
   // Reject Batch modal state (Kitchen production only)
   const [showRejectModal, setShowRejectModal] = useState<boolean>(false);
   const [rejectReason, setRejectReason] = useState<string>("");
@@ -484,8 +487,10 @@ export default function ProductionBatchDetailView({
       }));
 
       if (res.data?.success) {
-        toast.error(`Batch rejected. Loss Report ${res.data.data.lossReportNumber} generated.`);
+        toast.success(`Batch rejected. Loss Report ${res.data.data.lossReportNumber} generated.`);
         setShowRejectModal(false);
+        setRejectReason("");
+        setRejectNotes("");
         if (onRefreshList) onRefreshList();
         onBack();
       } else {
@@ -614,6 +619,15 @@ export default function ProductionBatchDetailView({
 
   const stageValidationError = isCookingPhase && !allCookingStagesDone ? validateStageDateTime() : null;
   const packagingValidationError = isPackagingActive ? validatePackagingDateTime() : null;
+  const shouldConfirmClose = !isAdmin && !isNotStarted && !isQaPhase && !isPostQaPhase;
+
+  const handleRequestClose = () => {
+    if (shouldConfirmClose) {
+      setConfirmCloseModal(true);
+      return;
+    }
+    onBack();
+  };
 
   return (
     <div className="space-y-6 pb-12 min-w-0 animate-page-in">
@@ -641,7 +655,7 @@ export default function ProductionBatchDetailView({
           <Button
             type="button"
             variant="outline"
-            onClick={onBack}
+            onClick={handleRequestClose}
             className="h-9 px-4 rounded-control border border-border bg-surface hover:bg-subtle type-label-button-sm text-ink cursor-pointer shadow-none"
           >
             Close
@@ -1487,94 +1501,74 @@ export default function ProductionBatchDetailView({
         document.body
       )}
 
-      {/* ── Reject Batch Modal ── */}
-      {mounted && showRejectModal && typeof document !== "undefined" && createPortal(
-        <div
-          className="font-sans fixed inset-0 z-[300] flex items-center justify-center p-4 bg-scrim animate-in fade-in duration-150"
-          onClick={() => { if (!rejectLoading) setShowRejectModal(false); }}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label="Reject production batch"
-            style={{ width: "100%", maxWidth: "440px" }}
-            className="w-full max-w-[440px] bg-surface rounded-modal shadow-modal border border-border overflow-hidden flex flex-col p-6 text-ink shrink-0 outline-none animate-in fade-in zoom-in-95 duration-150"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex flex-col items-center justify-center text-center">
-              <div className="w-11 h-11 rounded-pill bg-status-red-bg text-status-red-fg flex items-center justify-center mb-4">
-                <AlertTriangle className="w-5 h-5" />
-              </div>
-              <h2 className="type-modal-title text-ink mb-1">
-                Reject production batch
-              </h2>
-              <p className="type-caption font-medium text-ink-muted mb-2">
-                Batch No: {batch.batchNumber}
-              </p>
-              <p className="type-body-secondary text-ink-secondary mb-5 leading-relaxed">
-                Record the reason for rejection. A loss report will be generated automatically.
-              </p>
-
-              <div className="space-y-3 w-full text-left mb-5">
-                <div className="space-y-1.5">
-                  <Label className="type-label-field text-ink-strong">
-                    Reason for rejection <span className="text-semantic-danger">*</span>
-                  </Label>
-                  <Input
-                    placeholder="e.g., Burned during cooking, foreign smell, broken seal"
-                    value={rejectReason}
-                    onChange={(e) => setRejectReason(e.target.value)}
-                    className="h-10 type-body border-input bg-surface rounded-control text-ink placeholder:text-ink-muted"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <Label className="type-label-field text-ink-strong">
-                    Assigned cook / in-charge
-                  </Label>
-                  <Input
-                    readOnly
-                    disabled
-                    value={rejectCook}
-                    className="h-10 type-body border-input bg-page text-ink-secondary font-medium rounded-control cursor-not-allowed"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <Label className="type-label-field text-ink-strong">Additional notes</Label>
-                  <Textarea
-                    placeholder="Detailed notes regarding incident..."
-                    rows={2}
-                    value={rejectNotes}
-                    onChange={(e) => setRejectNotes(e.target.value)}
-                    className="type-body border-input bg-surface rounded-control text-ink placeholder:text-ink-muted"
-                  />
-                </div>
-              </div>
-
-              <div className="flex justify-center gap-3 w-full">
-                <button
-                  type="button"
-                  onClick={() => setShowRejectModal(false)}
-                  disabled={rejectLoading}
-                  className="flex-1 h-10 px-4 type-label-button text-ink border border-input bg-surface hover:bg-subtle rounded-control transition-colors cursor-pointer disabled:opacity-50"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  onClick={handleRejectBatch}
-                  disabled={rejectLoading || !rejectReason.trim()}
-                  className="flex-1 h-10 px-4 type-label-button text-on-brand bg-semantic-danger hover:bg-semantic-danger/90 rounded-control transition-colors cursor-pointer disabled:opacity-50"
-                >
-                  {rejectLoading ? "Rejecting..." : "Confirm rejection"}
-                </button>
-              </div>
-            </div>
+      {/* ── Reject Batch Modal (Shared ActionConfirmModal with visible destructive confirm button) ── */}
+      <ActionConfirmModal
+        open={showRejectModal}
+        title="Reject production batch"
+        subtitle={`Batch No: ${batch.batchNumber}`}
+        description="Record the reason for rejection. A loss report will be generated automatically."
+        confirmText="Confirm rejection"
+        cancelText="Cancel"
+        loading={rejectLoading}
+        loadingText="Rejecting..."
+        confirmDisabled={!rejectReason.trim()}
+        onConfirm={handleRejectBatch}
+        onClose={() => {
+          if (!rejectLoading) setShowRejectModal(false);
+        }}
+      >
+        <div className="space-y-3 text-left">
+          <div className="space-y-1.5">
+            <Label className="type-label-field text-ink-strong">
+              Reason for rejection <span className="text-destructive">*</span>
+            </Label>
+            <Input
+              placeholder="e.g., Burned during cooking, foreign smell, broken seal"
+              value={rejectReason}
+              onChange={(e) => setRejectReason(e.target.value)}
+              className="h-10 type-body-secondary border-input bg-surface rounded-control text-ink placeholder:text-ink-muted"
+            />
           </div>
-        </div>,
-        document.body
-      )}
+
+          <div className="space-y-1.5">
+            <Label className="type-label-field text-ink-strong">
+              Assigned cook / in-charge
+            </Label>
+            <Input
+              readOnly
+              disabled
+              value={rejectCook}
+              className="h-10 type-body-secondary border-input bg-page text-ink-secondary font-medium rounded-control cursor-not-allowed"
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <Label className="type-label-field text-ink-strong">Additional notes</Label>
+            <Textarea
+              placeholder="Detailed notes regarding incident..."
+              rows={2}
+              value={rejectNotes}
+              onChange={(e) => setRejectNotes(e.target.value)}
+              className="type-body-secondary border-input bg-surface rounded-control text-ink placeholder:text-ink-muted"
+            />
+          </div>
+        </div>
+      </ActionConfirmModal>
+
+      {/* ── Close Confirmation Modal ── */}
+      <ActionConfirmModal
+        open={confirmCloseModal}
+        title="Close batch view?"
+        subtitle={`Batch No: ${batch.batchNumber}`}
+        description="Completed kitchen stages are already saved, but any unsubmitted stage or packaging inputs will not be saved. Are you sure you want to leave?"
+        confirmText="Close"
+        cancelText="Stay"
+        onConfirm={() => {
+          setConfirmCloseModal(false);
+          onBack();
+        }}
+        onClose={() => setConfirmCloseModal(false)}
+      />
     </div>
   );
 }
