@@ -3,10 +3,16 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import {
   ArrowLeft,
+  CheckCircle2,
   ChevronDown,
+  ExternalLink,
+  FileDown,
+  Loader2,
   Mail,
-  Trash2,
   RotateCcw,
+  Send,
+  Trash2,
+  AlertCircle,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -158,9 +164,26 @@ function POFormBody({
 
   const [selectedSupplierDetails, setSelectedSupplierDetails] =
     useState<SupplierOption | null>(null);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
+
+  // Keep latest initial lists in refs so background revalidatePath() updates never reset an active form or wipe createdOrder
+  const initialRequisitionsRef = useRef(initialRequisitions);
+  const initialOrdersRef = useRef(initialOrders);
+  initialRequisitionsRef.current = initialRequisitions;
+  initialOrdersRef.current = initialOrders;
+  const initSessionKeyRef = useRef<string | null>(null);
 
   useEffect(() => {
-    if (!active) return;
+    if (!active) {
+      initSessionKeyRef.current = null;
+      return;
+    }
+
+    const sessionKey = isEdit ? `edit-${initialPo?.poId ?? "none"}` : "create";
+    if (initSessionKeyRef.current === sessionKey) {
+      return;
+    }
+    initSessionKeyRef.current = sessionKey;
 
     if (isEdit && initialPo) {
       setNextPoNumber(initialPo.poNumber);
@@ -231,10 +254,12 @@ function POFormBody({
       setIsConfirmedSent(false);
       supplierCatalogRef.current = new Map();
 
-      if (initialRequisitions && initialOrders) {
-        const orderedMapByPr = computeOrderedByPr(initialOrders);
+      const reqs = initialRequisitionsRef.current;
+      const ords = initialOrdersRef.current;
+      if (reqs && ords) {
+        const orderedMapByPr = computeOrderedByPr(ords);
         orderedByPrRef.current = orderedMapByPr;
-        const eligible = initialRequisitions.filter((pr) => {
+        const eligible = reqs.filter((pr) => {
           if (pr.status !== "Approved" || pr.isFullyConvertedToPo) return false;
           const items = pr.items || [];
           if (items.length === 0) return false;
@@ -245,7 +270,7 @@ function POFormBody({
         });
         setApprovedPRs(eligible);
         setLoadingPRs(false);
-        setNextPoNumber(computeNextPoNumberPreview(initialOrders));
+        setNextPoNumber(computeNextPoNumberPreview(ords));
         // Quietly sync exact DB sequence in background without blocking UI
         fetchNextPoNumber();
       } else {
@@ -253,7 +278,14 @@ function POFormBody({
         fetchNextPoNumber();
       }
     }
-  }, [active, isEdit, initialPo, initialRequisitions, initialOrders]);
+  }, [active, isEdit, initialPo]);
+
+  // Pre-warm PDF generator chunks when user enters the review step so PDF download is instant on confirm
+  useEffect(() => {
+    if (!isReviewing) return;
+    void import("jspdf").catch(() => {});
+    void import("jspdf-autotable").catch(() => {});
+  }, [isReviewing]);
 
   useEffect(() => {
     if (!isEdit && initialPrId && approvedPRs.length > 0 && !selectedPR) {
@@ -604,11 +636,35 @@ function POFormBody({
         }
       : null);
 
+  const handleDownloadCreatedPdf = async (order: PurchaseOrderPO) => {
+    setDownloadingPdf(true);
+    try {
+      await downloadPurchaseOrderPdf(order);
+    } catch (e) {
+      console.error("Download PDF failed:", e);
+    } finally {
+      setDownloadingPdf(false);
+    }
+  };
+
   const handleConfirmSendToSupplier = async () => {
     setSubmitting(true);
     setErrors({});
-    // Open tab synchronously on click so the browser never blocks it as a popup
-    const gmailTab = typeof window !== "undefined" ? window.open("about:blank", "_blank") : null;
+    // Open tab synchronously on click so the browser never blocks it as a popup,
+    // and render an immediate loading screen instead of a blank white tab while saving.
+    const gmailTab = typeof window !== "undefined" ? window.open("", "_blank") : null;
+    if (gmailTab && !gmailTab.closed) {
+      try {
+        gmailTab.document.open();
+        gmailTab.document.write(
+          `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Preparing Gmail Draft — Bren Raphael's</title><style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#faf9fc;color:#1f1b24}.card{text-align:center;padding:32px 36px;border-radius:14px;background:#fff;border:1px solid #e7e3ee;box-shadow:0 6px 24px rgba(17,12,28,.06);max-width:380px;width:calc(100% - 32px)}.spinner{width:34px;height:34px;border:3px solid #ece8f3;border-top-color:#6d28d9;border-radius:50%;animation:spin .75s linear infinite;margin:0 auto 18px}@keyframes spin{to{transform:rotate(360deg)}}h1{font-size:16px;font-weight:600;margin:0 0 8px}p{font-size:13px;color:#6b6475;margin:0;line-height:1.55}</style></head><body><div class="card"><div class="spinner"></div><h1>Preparing your Gmail draft...</h1><p>Saving your Purchase Order and opening Gmail. You will be redirected automatically in a moment.</p></div></body></html>`
+        );
+        gmailTab.document.close();
+      } catch {
+        // Ignore browser restrictions on newly opened window document
+      }
+    }
+
     try {
       const activeRows = itemRows.filter((row) => (parseFloat(row.orderQty) || 0) > 0);
       const payload = {
@@ -674,22 +730,19 @@ function POFormBody({
         const gmailUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(supplierEmail)}&su=${encodeURIComponent(emailSubject)}&body=${encodeURIComponent(emailBody)}`;
 
         if (gmailTab && !gmailTab.closed) {
-          gmailTab.location.href = gmailUrl;
+          gmailTab.location.replace(gmailUrl);
         } else if (typeof window !== "undefined") {
           window.open(gmailUrl, "_blank");
         }
 
-        // Auto-download the printable Purchase Order PDF so the user can attach it
-        try {
-          await downloadPurchaseOrderPdf(created);
-        } catch (e) {
-          console.error("Auto download PDF failed:", e);
-        }
-
+        // Transition immediately to the confirmation view so the user never waits on PDF generation
         setGmailComposeUrl(gmailUrl);
         setCreatedOrder(created);
         setIsConfirmedSent(false);
         setIsReviewing(false);
+
+        // Auto-download the printable Purchase Order PDF in parallel so the user can attach it
+        void handleDownloadCreatedPdf(created);
       } else {
         if (gmailTab && !gmailTab.closed) gmailTab.close();
         setErrors((p) => ({
@@ -770,6 +823,41 @@ function POFormBody({
     onClose();
   };
 
+  const reviewItems = itemRows.filter((row) => (parseFloat(row.orderQty) || 0) > 0);
+  const sentOrderItems =
+    createdOrder && createdOrder.items && createdOrder.items.length > 0
+      ? createdOrder.items.map((it) => ({
+          itemName: it.itemName,
+          uomName: it.purchaseUomName || "Unit",
+          orderQty: String(it.poItemQuantity),
+        }))
+      : reviewItems;
+  const resolvedSupplierName =
+    createdOrder?.supplierName ||
+    selectedSupplier?.supplierName ||
+    initialPo?.supplierName ||
+    "—";
+  const resolvedSupplierEmail =
+    createdOrder?.supplierEmail ||
+    selectedSupplier?.email ||
+    initialPo?.supplierEmail ||
+    "";
+  const resolvedContactPerson =
+    createdOrder?.supplierContactPerson ||
+    selectedSupplier?.contactPerson ||
+    initialPo?.supplierContactPerson ||
+    "";
+  const resolvedSupplierPhone =
+    createdOrder?.supplierPhone ||
+    selectedSupplier?.phone ||
+    initialPo?.supplierPhone ||
+    "";
+  const resolvedSupplierAddress =
+    createdOrder?.supplierAddress ||
+    selectedSupplier?.address ||
+    initialPo?.supplierAddress ||
+    "";
+
   const containerClasses =
     variant === "page"
       ? embedded
@@ -783,20 +871,28 @@ function POFormBody({
       {variant === "page" && (
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="space-y-1">
-            <h1 className="type-page-title text-ink">
-              {createdOrder
-                ? "Review & send in Gmail"
-                : isReviewing
-                ? "Review purchase order"
-                : isEdit
-                ? `Edit purchase order — ${initialPo?.poNumber}`
-                : "New purchase order"}
-            </h1>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h1 className="type-page-title text-ink">
+                {createdOrder
+                  ? "Confirm purchase order sent"
+                  : isReviewing
+                  ? "Review purchase order"
+                  : isEdit
+                  ? `Edit purchase order — ${initialPo?.poNumber}`
+                  : "New purchase order"}
+              </h1>
+              {createdOrder && (
+                <span className="inline-flex items-center gap-1.5 rounded-pill border border-status-amber-border bg-status-amber-bg px-2.5 py-0.5 type-caption font-medium text-status-amber-fg">
+                  <span className="h-1.5 w-1.5 rounded-pill bg-status-amber-fg" />
+                  Awaiting Gmail confirmation
+                </span>
+              )}
+            </div>
             <p className="type-body text-ink-muted">
               {createdOrder
-                ? "Attach the downloaded Purchase Order PDF in Gmail and confirm once sent."
+                ? `Attach ${createdOrder.poNumber}.pdf in Gmail, send the email to ${resolvedSupplierName}, then confirm below.`
                 : isReviewing
-                ? "Verify the supplier and order quantities before preparing the Gmail draft and PDF."
+                ? "Verify the supplier, recipient email, and order quantities before preparing the Gmail draft and PDF."
                 : "Order ingredients, packaging or tools from a supplier."}
             </p>
           </div>
@@ -804,22 +900,51 @@ function POFormBody({
           <div className="flex flex-wrap items-center gap-2 shrink-0">
             {createdOrder ? (
               <>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={submitting}
+                  onClick={() => setConfirmDiscardWaitingOpen(true)}
+                  className="rounded-control border border-border bg-surface px-3.5 h-9 type-label-button text-ink-secondary hover:bg-subtle shadow-none cursor-pointer"
+                >
+                  Leave for Now
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={downloadingPdf}
+                  onClick={() => void handleDownloadCreatedPdf(createdOrder)}
+                  className="rounded-control border border-border bg-surface px-3.5 h-9 type-label-button text-ink hover:bg-subtle shadow-none cursor-pointer inline-flex items-center gap-1.5"
+                >
+                  {downloadingPdf ? (
+                    <Loader2 className="w-4 h-4 animate-spin text-ink-muted" />
+                  ) : (
+                    <FileDown className="w-4 h-4 text-ink-muted" />
+                  )}
+                  Download PDF
+                </Button>
                 <a
                   href={gmailComposeUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center justify-center gap-2 rounded-control border border-border bg-surface px-4 h-9 type-label-button text-ink hover:bg-subtle transition-colors cursor-pointer"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-control border border-border bg-surface px-3.5 h-9 type-label-button text-ink hover:bg-subtle transition-colors cursor-pointer"
                 >
                   <Mail className="w-4 h-4 text-primary" />
-                  Edit Gmail
+                  Open Gmail Draft
+                  <ExternalLink className="w-3.5 h-3.5 text-ink-muted" />
                 </a>
                 <Button
                   type="button"
                   disabled={submitting}
                   onClick={() => setConfirmDoneOpen(true)}
-                  className="rounded-control bg-primary text-on-brand px-4 h-9 type-label-button hover:bg-primary-hover shadow-none cursor-pointer disabled:opacity-50"
+                  className="rounded-control bg-primary text-on-brand px-4 h-9 type-label-button hover:bg-primary-hover shadow-none cursor-pointer disabled:opacity-50 inline-flex items-center gap-1.5"
                 >
-                  {submitting ? "Confirming..." : "Done"}
+                  {submitting ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <CheckCircle2 className="w-4 h-4" />
+                  )}
+                  {submitting ? "Confirming..." : "Confirm Sent"}
                 </Button>
               </>
             ) : isReviewing ? (
@@ -838,8 +963,13 @@ function POFormBody({
                   type="button"
                   disabled={submitting}
                   onClick={() => setConfirmSendOpen(true)}
-                  className="rounded-control bg-primary text-on-brand px-4 h-9 type-label-button hover:bg-primary-hover shadow-none cursor-pointer disabled:opacity-50"
+                  className="rounded-control bg-primary text-on-brand px-4 h-9 type-label-button hover:bg-primary-hover shadow-none cursor-pointer disabled:opacity-50 inline-flex items-center gap-1.5"
                 >
+                  {submitting ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Send className="w-4 h-4" />
+                  )}
                   {submitting ? "Preparing Gmail Draft..." : "Confirm & Send to Supplier"}
                 </Button>
               </>
@@ -896,166 +1026,421 @@ function POFormBody({
       )}
 
       {createdOrder ? (
-        /* Post-Submit Waiting for Gmail Send View */
-        <div className="rounded-card border border-border bg-surface p-5 space-y-5 max-w-3xl">
-          {/* Summary Card (2x2) */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 rounded-inner bg-page border border-divider">
-            <div>
-              <span className="text-ink-muted block type-caption mb-1">Purchase Order Number</span>
-              <span className="type-body-strong text-ink tabular-nums">
-                {createdOrder.poNumber}
-              </span>
-            </div>
-            <div>
-              <span className="text-ink-muted block type-caption mb-1">Supplier</span>
-              <span className="type-body-strong text-ink">
-                {selectedSupplier?.supplierName || initialPo?.supplierName || "—"}
-              </span>
-            </div>
-            <div>
-              <span className="text-ink-muted block type-caption mb-1">Recipient Email</span>
-              <span className="type-body-strong text-ink break-all">
-                {selectedSupplier?.email || "No email registered"}
-              </span>
-            </div>
-            <div>
-              <span className="text-ink-muted block type-caption mb-1">Contact person</span>
-              <span className="type-body-strong text-ink">
-                {selectedSupplier?.contactPerson || selectedSupplier?.supplierName || "—"}
-              </span>
-            </div>
-          </div>
+        /* Post-Submit Waiting for Gmail Send Confirmation View (Full-width 2-column layout) */
+        <div
+          className={
+            variant === "page"
+              ? "grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_360px] gap-5 items-start"
+              : "space-y-4"
+          }
+        >
+          {/* Left Column: Action Checklist + Ordered Items */}
+          <div className="min-w-0 space-y-5">
+            {/* Step-by-Step Gmail Send Confirmation Card */}
+            <div className="rounded-card border border-border bg-surface p-5 space-y-4">
+              <div className="flex items-start gap-3">
+                <div className="size-10 rounded-inner bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                  <Mail className="w-5 h-5" />
+                </div>
+                <div className="min-w-0 space-y-0.5">
+                  <h2 className="type-subsection text-ink">
+                    Complete sending {createdOrder.poNumber} in Gmail
+                  </h2>
+                  <p className="type-body-secondary text-ink-muted">
+                    Your Purchase Order has been saved and Gmail has opened in a new tab. Finish
+                    these steps before confirming below.
+                  </p>
+                </div>
+              </div>
 
-          {/* Items Table */}
-          <div className="table-card">
-            <table className="w-full type-table-cell">
-              <thead className="table-head-row border-b border-divider">
-                <tr>
-                  <th className="table-th text-left">Item</th>
-                  <th className="table-th text-left">Unit</th>
-                  <th className="table-th text-right">Order quantity</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-divider">
-                {itemRows
-                  .filter((row) => (parseFloat(row.orderQty) || 0) > 0)
-                  .map((row, idx) => (
-                    <tr key={idx} className="hover:bg-page table-row">
-                      <td className="table-td font-medium text-ink">{row.itemName}</td>
-                      <td className="table-td text-ink-muted">{row.uomName}</td>
-                      <td className="table-td text-right font-semibold text-ink tabular-nums">
-                        {row.orderQty}
-                      </td>
+              <ol className="space-y-2.5">
+                <li className="flex items-start gap-3 rounded-inner border border-divider bg-page p-3.5">
+                  <span className="size-6 rounded-pill bg-primary/10 text-primary type-caption font-semibold flex items-center justify-center shrink-0 mt-0.5 tabular-nums">
+                    1
+                  </span>
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <p className="type-body-secondary font-medium text-ink">
+                      Attach the official Purchase Order PDF
+                    </p>
+                    <p className="type-caption text-ink-secondary">
+                      Attach <strong className="text-ink">{createdOrder.poNumber}.pdf</strong>{" "}
+                      from your downloads folder to the Gmail draft.{" "}
+                      <button
+                        type="button"
+                        disabled={downloadingPdf}
+                        onClick={() => void handleDownloadCreatedPdf(createdOrder)}
+                        className="font-semibold text-primary hover:underline cursor-pointer disabled:opacity-50"
+                      >
+                        {downloadingPdf ? "Downloading..." : "Download PDF again"}
+                      </button>
+                    </p>
+                  </div>
+                </li>
+
+                <li className="flex items-start gap-3 rounded-inner border border-divider bg-page p-3.5">
+                  <span className="size-6 rounded-pill bg-primary/10 text-primary type-caption font-semibold flex items-center justify-center shrink-0 mt-0.5 tabular-nums">
+                    2
+                  </span>
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <p className="type-body-secondary font-medium text-ink">
+                      Review and send the email in Gmail
+                    </p>
+                    <p className="type-caption text-ink-secondary">
+                      Check the pre-filled message and supplier questionnaire for{" "}
+                      <strong className="text-ink">{resolvedSupplierName}</strong>, then click{" "}
+                      <strong className="text-ink">Send</strong> in Gmail.
+                    </p>
+                  </div>
+                </li>
+
+                <li className="flex items-start gap-3 rounded-inner border border-divider bg-page p-3.5">
+                  <span className="size-6 rounded-pill bg-primary/10 text-primary type-caption font-semibold flex items-center justify-center shrink-0 mt-0.5 tabular-nums">
+                    3
+                  </span>
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <p className="type-body-secondary font-medium text-ink">
+                      Confirm that the email has been sent
+                    </p>
+                    <p className="type-caption text-ink-secondary">
+                      Once sent in Gmail, click{" "}
+                      <strong className="text-ink">Confirm Sent</strong> below to unlock order
+                      approval when the supplier replies.
+                    </p>
+                  </div>
+                </li>
+              </ol>
+
+              {/* Inline Confirmation Action Bar */}
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-divider">
+                <p className="type-caption text-ink-muted">
+                  Already clicked Send in Gmail? Confirm to finish.
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <a
+                    href={gmailComposeUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center justify-center gap-1.5 rounded-control border border-border bg-surface px-3.5 h-9 type-label-button text-ink hover:bg-subtle transition-colors cursor-pointer"
+                  >
+                    <Mail className="w-4 h-4 text-primary" />
+                    Open Gmail Draft
+                  </a>
+                  <Button
+                    type="button"
+                    disabled={submitting}
+                    onClick={() => setConfirmDoneOpen(true)}
+                    className="rounded-control bg-primary text-on-brand px-4 h-9 type-label-button hover:bg-primary-hover shadow-none cursor-pointer disabled:opacity-50 inline-flex items-center gap-1.5"
+                  >
+                    {submitting ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <CheckCircle2 className="w-4 h-4" />
+                    )}
+                    {submitting ? "Confirming..." : "Confirm Sent"}
+                  </Button>
+                </div>
+              </div>
+            </div>
+
+            {/* Ordered Items Card */}
+            <div className="rounded-card border border-border bg-surface p-5 space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="type-subsection text-ink">Ordered items</h2>
+                <span className="rounded-pill bg-page border border-divider px-2.5 py-0.5 type-caption text-ink-muted tabular-nums">
+                  {sentOrderItems.length} {sentOrderItems.length === 1 ? "item" : "items"}
+                </span>
+              </div>
+
+              <div className="table-card">
+                <table className="w-full type-table-cell">
+                  <thead className="table-head-row border-b border-divider">
+                    <tr>
+                      <th className="table-th text-left">Item</th>
+                      <th className="table-th text-left">Unit</th>
+                      <th className="table-th text-right">Order quantity</th>
                     </tr>
-                  ))}
-              </tbody>
-            </table>
+                  </thead>
+                  <tbody className="divide-y divide-divider">
+                    {sentOrderItems.map((row, idx) => (
+                      <tr key={idx} className="hover:bg-page table-row">
+                        <td className="table-td font-medium text-ink">{row.itemName}</td>
+                        <td className="table-td text-ink-muted">{row.uomName}</td>
+                        <td className="table-td text-right font-semibold text-ink tabular-nums">
+                          {Number(row.orderQty).toLocaleString()}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
           </div>
 
-          {/* Next Steps in Gmail */}
-          <div className="p-4 rounded-inner bg-page border border-divider type-body-secondary space-y-2">
-            <span className="type-subsection text-ink block">Next steps in Gmail</span>
-            <ol className="list-decimal list-inside space-y-1 text-ink-secondary">
-              <li>
-                Attach the downloaded{" "}
-                <strong className="text-ink">{createdOrder.poNumber}.pdf</strong> in the opened
-                Gmail tab.
-              </li>
-              <li>Review the formal email message and supplier questionnaire.</li>
-              <li>
-                Click <strong className="text-ink">Send</strong> in Gmail, then click{" "}
-                <strong className="text-ink">Done</strong> below.
-              </li>
-            </ol>
+          {/* Right Column: Order & Recipient Summary */}
+          <div className="space-y-5">
+            <div className="rounded-card border border-border bg-surface p-5 space-y-3.5">
+              <h2 className="type-subsection text-ink">Order summary</h2>
+              <div className="space-y-2.5">
+                <div className="flex items-start justify-between gap-3 type-body-secondary">
+                  <span className="text-ink-muted shrink-0">Purchase Order Number</span>
+                  <span className="font-semibold text-ink text-right tabular-nums select-all">
+                    {createdOrder.poNumber}
+                  </span>
+                </div>
+                <div className="flex items-start justify-between gap-3 type-body-secondary">
+                  <span className="text-ink-muted shrink-0">Purchase Requisition</span>
+                  <span className="font-medium text-ink text-right tabular-nums">
+                    {createdOrder.prNumber || selectedPR?.prNumber || initialPo?.prNumber || "—"}
+                  </span>
+                </div>
+                <div className="flex items-start justify-between gap-3 type-body-secondary">
+                  <span className="text-ink-muted shrink-0">Status</span>
+                  <span className="font-medium text-ink text-right">Pending Approval</span>
+                </div>
+              </div>
+
+              <div className="border-t border-divider pt-3.5 space-y-2.5">
+                <span className="type-caption font-semibold text-ink-muted block">
+                  Supplier recipient
+                </span>
+                <div className="flex items-start justify-between gap-3 type-body-secondary">
+                  <span className="text-ink-muted shrink-0">Supplier</span>
+                  <span className="font-medium text-ink text-right break-words">
+                    {resolvedSupplierName}
+                  </span>
+                </div>
+                <div className="flex items-start justify-between gap-3 type-body-secondary">
+                  <span className="text-ink-muted shrink-0">Contact person</span>
+                  <span className="font-medium text-ink text-right break-words">
+                    {resolvedContactPerson || "—"}
+                  </span>
+                </div>
+                <div className="flex items-start justify-between gap-3 type-body-secondary">
+                  <span className="text-ink-muted shrink-0">Email</span>
+                  <span className="font-medium text-ink text-right break-all">
+                    {resolvedSupplierEmail || "No email registered"}
+                  </span>
+                </div>
+                {resolvedSupplierPhone && (
+                  <div className="flex items-start justify-between gap-3 type-body-secondary">
+                    <span className="text-ink-muted shrink-0">Phone</span>
+                    <span className="font-medium text-ink text-right tabular-nums">
+                      {resolvedSupplierPhone}
+                    </span>
+                  </div>
+                )}
+              </div>
+            </div>
           </div>
 
-          {/* Footer Action Buttons (Modal Mode only; Page Mode renders them in the top-right header) */}
+          {/* Modal Mode Footer */}
           {variant === "modal" && (
             <div className="flex flex-wrap items-center justify-end gap-2.5 pt-4 border-t border-divider">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={submitting}
+                onClick={() => setConfirmDiscardWaitingOpen(true)}
+                className="rounded-control border border-border bg-surface px-4 h-9 type-label-button text-ink-secondary hover:bg-subtle shadow-none cursor-pointer"
+              >
+                Leave for Now
+              </Button>
               <a
                 href={gmailComposeUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center justify-center gap-2 rounded-control border border-border bg-surface px-4 h-9 type-label-button text-ink hover:bg-subtle transition-colors cursor-pointer"
+                className="inline-flex items-center justify-center gap-1.5 rounded-control border border-border bg-surface px-4 h-9 type-label-button text-ink hover:bg-subtle transition-colors cursor-pointer"
               >
                 <Mail className="w-4 h-4 text-primary" />
-                Edit Gmail
+                Open Gmail Draft
               </a>
               <Button
                 type="button"
                 disabled={submitting}
                 onClick={() => setConfirmDoneOpen(true)}
-                className="rounded-control bg-primary text-on-brand px-5 h-9 type-label-button hover:bg-primary-hover shadow-none cursor-pointer disabled:opacity-50"
+                className="rounded-control bg-primary text-on-brand px-5 h-9 type-label-button hover:bg-primary-hover shadow-none cursor-pointer disabled:opacity-50 inline-flex items-center gap-1.5"
               >
-                {submitting ? "Confirming..." : "Done"}
+                <CheckCircle2 className="w-4 h-4" />
+                {submitting ? "Confirming..." : "Confirm Sent"}
               </Button>
             </div>
           )}
         </div>
       ) : isReviewing ? (
-        /* Review Purchase Order Step */
-        <div className="rounded-card border border-border bg-surface p-5 space-y-5 max-w-3xl">
-          <div className="flex items-start gap-2.5 type-body-secondary text-ink-secondary">
-            <Mail className="w-4 h-4 text-primary shrink-0 mt-0.5" />
-            <p className="leading-relaxed">
-              Please review the items below. Confirming will open Gmail in a new tab with the
-              formal email &amp; questionnaire prepared, and download your official Purchase Order
-              PDF for you to attach.
-            </p>
-          </div>
+        /* Review Purchase Order Step (Full-width 2-column layout matching New Purchase Order & PODetailsView) */
+        <div
+          className={
+            variant === "page"
+              ? "grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_360px] gap-5 items-start"
+              : "space-y-4"
+          }
+        >
+          {/* Left Column: Order Summary + Items to Order */}
+          <div className="min-w-0 space-y-5">
+            {/* Card 1: Order Details Summary */}
+            <div className="rounded-card border border-border bg-surface p-5 space-y-4">
+              <h2 className="type-subsection text-ink">Purchase order summary</h2>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div>
+                  <span className="mb-1.5 block type-label-field text-ink-strong">
+                    Purchase Order Number
+                  </span>
+                  <div className="flex items-center h-9 px-3 rounded-control border border-border bg-page type-body-secondary font-semibold text-ink tabular-nums select-all">
+                    {nextPoNumber || "Auto-assigned"}
+                  </div>
+                </div>
+                <div>
+                  <span className="mb-1.5 block type-label-field text-ink-strong">
+                    Purchase Requisition
+                  </span>
+                  <div className="flex items-center h-9 px-3 rounded-control border border-border bg-page type-body-secondary font-medium text-primary tabular-nums">
+                    {selectedPR?.prNumber || initialPo?.prNumber || "—"}
+                  </div>
+                </div>
+                <div>
+                  <span className="mb-1.5 block type-label-field text-ink-strong">
+                    Prepared by
+                  </span>
+                  <div className="flex items-center h-9 px-3 rounded-control border border-border bg-page type-body-secondary text-ink-secondary truncate">
+                    {staff.name || "—"}
+                  </div>
+                </div>
+              </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 p-4 rounded-inner bg-page border border-divider">
-            <div>
-              <span className="text-ink-muted block type-caption mb-1">Purchase Order Number</span>
-              <span className="type-body-strong text-ink tabular-nums">
-                {nextPoNumber || "Auto-assigned"}
-              </span>
+              {notes.trim() && (
+                <div className="pt-1">
+                  <span className="mb-1.5 block type-label-field text-ink-strong">
+                    Notes for supplier
+                  </span>
+                  <div className="rounded-control border border-border bg-page px-3 py-2.5 type-body-secondary text-ink whitespace-pre-wrap">
+                    {notes.trim()}
+                  </div>
+                </div>
+              )}
             </div>
-            <div>
-              <span className="text-ink-muted block type-caption mb-1">Purchase Requisition</span>
-              <span className="type-body-strong text-ink tabular-nums">
-                {selectedPR?.prNumber || initialPo?.prNumber || "—"}
-              </span>
-            </div>
-            <div>
-              <span className="text-ink-muted block type-caption mb-1">Supplier</span>
-              <span className="type-body-strong text-ink">
-                {selectedSupplier?.supplierName || initialPo?.supplierName || "—"}
-              </span>
-            </div>
-          </div>
 
-          <div className="table-card">
-            <table className="w-full type-table-cell">
-              <thead className="table-head-row border-b border-divider">
-                <tr>
-                  <th className="table-th text-left">Item</th>
-                  <th className="table-th text-left">Unit</th>
-                  <th className="table-th text-right">Order quantity</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-divider">
-                {itemRows
-                  .filter((row) => (parseFloat(row.orderQty) || 0) > 0)
-                  .map((row, idx) => (
-                    <tr key={idx} className="hover:bg-page table-row">
-                      <td className="table-td font-medium text-ink">{row.itemName}</td>
-                      <td className="table-td text-ink-muted">{row.uomName}</td>
-                      <td className="table-td text-right font-semibold text-ink tabular-nums">
-                        {row.orderQty}
-                      </td>
+            {/* Card 2: Items to Order */}
+            <div className="rounded-card border border-border bg-surface p-5 space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h2 className="type-subsection text-ink">Items to order</h2>
+                  <p className="mt-0.5 type-caption text-ink-muted">
+                    Confirm the item list and quantities before generating the PDF and Gmail draft.
+                  </p>
+                </div>
+                <span className="rounded-pill bg-page border border-divider px-2.5 py-0.5 type-caption text-ink-muted tabular-nums shrink-0">
+                  {reviewItems.length} {reviewItems.length === 1 ? "item" : "items"}
+                </span>
+              </div>
+
+              <div className="table-card">
+                <table className="w-full type-table-cell">
+                  <thead className="table-head-row border-b border-divider">
+                    <tr>
+                      <th className="table-th text-left">Item</th>
+                      <th className="table-th text-left">Unit</th>
+                      <th className="table-th text-right">Order quantity</th>
                     </tr>
-                  ))}
-              </tbody>
-            </table>
+                  </thead>
+                  <tbody className="divide-y divide-divider">
+                    {reviewItems.map((row, idx) => (
+                      <tr key={row.itemId ?? idx} className="hover:bg-page table-row">
+                        <td className="table-td font-medium text-ink">{row.itemName}</td>
+                        <td className="table-td text-ink-muted">{row.uomName}</td>
+                        <td className="table-td text-right font-semibold text-ink tabular-nums">
+                          {Number(row.orderQty).toLocaleString()}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
           </div>
 
-          {notes.trim() && (
-            <div className="p-3.5 rounded-inner bg-page border border-divider space-y-1">
-              <span className="type-caption text-ink-muted block">Notes</span>
-              <p className="type-body-secondary text-ink whitespace-pre-wrap">{notes.trim()}</p>
+          {/* Right Column: Supplier Recipient + What Happens Next */}
+          <div className="space-y-5">
+            {/* Card 1: Supplier & Email Recipient */}
+            <div className="rounded-card border border-border bg-surface p-5 space-y-3.5">
+              <h2 className="type-subsection text-ink">Supplier recipient</h2>
+
+              <div className="space-y-2.5">
+                <div className="flex items-start justify-between gap-3 type-body-secondary">
+                  <span className="text-ink-muted shrink-0">Supplier</span>
+                  <span className="font-medium text-ink text-right break-words">
+                    {resolvedSupplierName}
+                  </span>
+                </div>
+                <div className="flex items-start justify-between gap-3 type-body-secondary">
+                  <span className="text-ink-muted shrink-0">Contact person</span>
+                  <span className="font-medium text-ink text-right break-words">
+                    {resolvedContactPerson || "—"}
+                  </span>
+                </div>
+                <div className="flex items-start justify-between gap-3 type-body-secondary">
+                  <span className="text-ink-muted shrink-0">Email</span>
+                  <span className="font-medium text-ink text-right break-all">
+                    {resolvedSupplierEmail || "No email registered"}
+                  </span>
+                </div>
+                {resolvedSupplierAddress && (
+                  <div className="flex items-start justify-between gap-3 type-body-secondary">
+                    <span className="text-ink-muted shrink-0">Address</span>
+                    <span className="font-medium text-ink text-right break-words">
+                      {resolvedSupplierAddress}
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              {!resolvedSupplierEmail && (
+                <div className="flex items-start gap-2 rounded-inner border border-status-amber-border bg-status-amber-bg p-3 type-caption text-status-amber-fg">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>
+                    No supplier email is on file. You will need to type the recipient email
+                    manually in Gmail.
+                  </span>
+                </div>
+              )}
+
+              <div className="border-t border-divider pt-3 flex items-center justify-between gap-3">
+                <span className="type-subsection text-ink">Phone</span>
+                <span className="type-body-strong text-ink tabular-nums">
+                  {resolvedSupplierPhone || "—"}
+                </span>
+              </div>
             </div>
-          )}
+
+            {/* Card 2: What Happens Next */}
+            <div className="rounded-card border border-border bg-surface p-5 space-y-3">
+              <div className="flex items-center gap-2">
+                <Mail className="w-4 h-4 text-primary shrink-0" />
+                <h2 className="type-subsection text-ink">What happens next</h2>
+              </div>
+              <ul className="space-y-2 type-caption text-ink-secondary leading-relaxed">
+                <li className="flex items-start gap-2">
+                  <span className="mt-1.5 h-1.5 w-1.5 rounded-pill bg-primary shrink-0" />
+                  <span>
+                    Saves this Purchase Order as <strong className="text-ink">Pending Approval</strong>.
+                  </span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <span className="mt-1.5 h-1.5 w-1.5 rounded-pill bg-primary shrink-0" />
+                  <span>
+                    Downloads <strong className="text-ink">{nextPoNumber || "the official"}.pdf</strong>{" "}
+                    for you to attach.
+                  </span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <span className="mt-1.5 h-1.5 w-1.5 rounded-pill bg-primary shrink-0" />
+                  <span>
+                    Opens Gmail in a new tab with the formal email and supplier questionnaire
+                    ready to send.
+                  </span>
+                </li>
+              </ul>
+            </div>
+          </div>
 
           {variant === "modal" && (
             <div className="flex justify-end gap-2.5 pt-4 border-t border-divider">
@@ -1064,7 +1449,7 @@ function POFormBody({
                 variant="outline"
                 onClick={() => setIsReviewing(false)}
                 disabled={submitting}
-                className="rounded-control border border-border bg-surface px-4 h-9 type-label-button text-ink hover:bg-subtle shadow-none cursor-pointer"
+                className="rounded-control border border-border bg-surface px-4 h-9 type-label-button text-ink hover:bg-subtle shadow-none cursor-pointer inline-flex items-center gap-1.5"
               >
                 <ArrowLeft className="w-4 h-4" />
                 Back to Edit
@@ -1073,8 +1458,13 @@ function POFormBody({
                 type="button"
                 disabled={submitting}
                 onClick={() => setConfirmSendOpen(true)}
-                className="rounded-control bg-primary text-on-brand px-5 h-9 type-label-button hover:bg-primary-hover shadow-none cursor-pointer disabled:opacity-50"
+                className="rounded-control bg-primary text-on-brand px-5 h-9 type-label-button hover:bg-primary-hover shadow-none cursor-pointer disabled:opacity-50 inline-flex items-center gap-1.5"
               >
+                {submitting ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Send className="w-4 h-4" />
+                )}
                 {submitting ? "Preparing Gmail Draft..." : "Confirm & Send to Supplier"}
               </Button>
             </div>
@@ -1460,10 +1850,11 @@ function POFormBody({
 
       <ActionConfirmModal
         open={confirmDoneOpen}
-        title="Confirm Purchase Order Sent"
-        subtitle={`Purchase Order Number: ${createdOrder?.poNumber || "—"}`}
-        description={`Have you sent the email with ${createdOrder?.poNumber || "the Purchase Order"}.pdf attached in Gmail? Confirming will unlock Approve Order once the supplier replies.`}
-        confirmLabel="Confirm Sent"
+        title="Confirm Email Sent to Supplier"
+        subtitle={`${createdOrder?.poNumber || "—"} • ${resolvedSupplierName}`}
+        description={`Have you attached ${createdOrder?.poNumber || "the Purchase Order"}.pdf and clicked Send in Gmail? Confirming will unlock Approve Order once the supplier replies.`}
+        confirmLabel="Yes, Email Sent"
+        cancelLabel="Not Yet"
         submitting={submitting}
         onCancel={() => setConfirmDoneOpen(false)}
         onConfirm={() => {

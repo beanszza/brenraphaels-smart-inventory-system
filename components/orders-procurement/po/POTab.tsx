@@ -97,7 +97,7 @@ export function POTab({
   const router = useRouter();
   const staff = useStaff();
   const isAdmin = isAdminStaff(staff);
-  const orders = initialOrders.map(mapPO);
+  const orders = useMemo(() => initialOrders.map(mapPO), [initialOrders]);
   const [loading, startRefresh] = useTrackedTransition();
   const [activeTab, setActiveTab] = useState<string>("All");
   const [search, setSearch] = useState("");
