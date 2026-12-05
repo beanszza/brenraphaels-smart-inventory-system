@@ -2,7 +2,7 @@
 
 import { receiving } from "@/lib/receiving/client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import ModalWrapper from "@/components/resources-suppliers/ModalWrapper";
 import { ModalNativeCloseButton } from "@/components/shared/ModalCloseContext";
 import ActionConfirmModal from "@/components/shared/ActionConfirmModal";
@@ -47,6 +47,19 @@ export default function DiscrepancyDetailsModal({
     confirmText: string;
   } | null>(null);
 
+  useEffect(() => {
+    setActiveForm("none");
+    setResolutionNotes("");
+    setLossReason("");
+    setLossNotes("");
+    setLossAuthorisedBy("Warehouse QA Manager");
+    setRtvReason("");
+    setRtvCarrier("");
+    setRtvNotes("");
+    setError(null);
+    setPendingConfirm(null);
+  }, [open, discrepancy?.discrepancyId]);
+
   if (!discrepancy) return null;
 
   const isResolved = discrepancy.status === "Resolved" || discrepancy.status === "Closed";
@@ -84,6 +97,7 @@ export default function DiscrepancyDetailsModal({
       const res = await receiving.resolveAsLoss(discrepancy.discrepancyId, {
         reason: lossReason.trim(),
         notes: lossNotes.trim() || undefined,
+        authorisedBy: lossAuthorisedBy.trim() || undefined,
       });
       if (res.data?.success) {
         onResolved();
@@ -125,145 +139,154 @@ export default function DiscrepancyDetailsModal({
   return (
     <ModalWrapper
       open={open}
-      title={`Discrepancy Report - ${discrepancy.discrepancyNumber}`}
+      title={discrepancy.discrepancyNumber}
+      titleBadge={<StatusBadge status={discrepancy.status} />}
+      subtitle={
+        discrepancy.discrepancyType === "PartialShort"
+          ? "Partial / Short Delivery"
+          : discrepancy.discrepancyType === "OverSupply"
+          ? "Over Supply"
+          : "Rejected in QA"
+      }
       onClose={onClose}
       size="max-w-[640px]"
+      confirmOnClose={!isResolved && activeForm !== "none"}
     >
-      <div className="space-y-6 text-text-primary">
+      <div className="space-y-5 text-ink">
         {error && (
-          <div role="alert" className="bg-badge-danger-bg border border-badge-danger-border text-badge-danger-text type-caption rounded-control p-3">
+          <div role="alert" className="rounded-control border border-badge-danger-border bg-badge-danger-bg px-3.5 py-2.5 type-caption text-badge-danger-text">
             {error}
           </div>
         )}
 
-        {/* TRACEABILITY BANNER */}
-        <div className="bg-surface-secondary/40 border border-divider rounded-control p-4 grid grid-cols-2 sm:grid-cols-3 gap-4">
+        {/* Traceability */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-6 gap-y-3.5 pb-4 border-b border-divider">
           <div>
-            <div className="type-caption font-medium text-text-muted">Type</div>
-            <div className="type-body font-semibold text-text-primary mt-0.5">
-              {discrepancy.discrepancyType === "PartialShort"
-                ? "Partial / Short Delivery"
-                : discrepancy.discrepancyType === "OverSupply"
-                ? "Over Supply"
-                : "Rejected in QA"}
-            </div>
+            <div className="type-caption text-ink-muted">Goods Receipt Note</div>
+            <div className="type-body font-medium text-ink mt-0.5 tabular-nums">{discrepancy.grnNumber}</div>
           </div>
           <div>
-            <div className="type-caption font-medium text-text-muted">Source Goods Receipt Note</div>
-            <div className="type-body font-semibold text-text-primary mt-0.5">{discrepancy.grnNumber}</div>
-          </div>
-          <div>
-            <div className="type-caption font-medium text-text-muted">Purchase Order</div>
-            <div className="type-body font-semibold text-text-primary mt-0.5">{discrepancy.poNumber}</div>
+            <div className="type-caption text-ink-muted">Purchase Order</div>
+            <div className="type-body font-medium text-ink mt-0.5 tabular-nums">{discrepancy.poNumber}</div>
           </div>
           {discrepancy.prNumber && discrepancy.prNumber !== "—" && (
             <div>
-              <div className="type-caption font-medium text-text-muted">Product Requisition</div>
-              <div className="type-body font-semibold text-text-primary mt-0.5">{discrepancy.prNumber}</div>
+              <div className="type-caption text-ink-muted">Requisition</div>
+              <div className="type-body font-medium text-ink mt-0.5 tabular-nums">{discrepancy.prNumber}</div>
             </div>
           )}
           {discrepancy.supplierName && discrepancy.supplierName !== "—" && (
-            <div>
-              <div className="type-caption font-medium text-text-muted">Supplier</div>
-              <div className="type-body font-semibold text-text-primary mt-0.5 truncate" title={discrepancy.supplierName}>{discrepancy.supplierName}</div>
+            <div className="col-span-2 sm:col-span-3">
+              <div className="type-caption text-ink-muted">Supplier</div>
+              <div className="type-body font-medium text-ink mt-0.5">{discrepancy.supplierName}</div>
             </div>
           )}
-          <div>
-            <div className="type-caption font-medium text-text-muted">Status</div>
-            <div className="mt-1">
-              <StatusBadge status={discrepancy.status} />
-            </div>
-          </div>
         </div>
 
-        {/* QUANTITY & ITEM BREAKDOWN */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 bg-surface border border-divider rounded-control p-4">
+        {/* Item & Quantities */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-x-6 gap-y-3.5 pb-4 border-b border-divider">
           <div>
-            <div className="type-caption font-medium text-text-muted">Item Name</div>
-            <div className="type-body font-semibold text-text-primary mt-0.5">{discrepancy.itemName}</div>
+            <div className="type-caption text-ink-muted">Item</div>
+            <div className="type-body font-medium text-ink mt-0.5">{discrepancy.itemName}</div>
           </div>
           <div>
-            <div className="type-caption font-medium text-text-muted">Purchase Order Quantity</div>
-            <div className="type-body font-semibold text-text-primary mt-0.5">{discrepancy.orderedQuantity.toLocaleString()}</div>
+            <div className="type-caption text-ink-muted">Ordered</div>
+            <div className="type-body font-medium text-ink mt-0.5 tabular-nums">{discrepancy.orderedQuantity.toLocaleString()}</div>
           </div>
           <div>
-            <div className="type-caption font-medium text-text-muted">Actual Received Qty</div>
-            <div className="type-body font-semibold text-text-primary mt-0.5">{discrepancy.currentReceivedQty.toLocaleString()}</div>
+            <div className="type-caption text-ink-muted">Received</div>
+            <div className="type-body font-medium text-ink mt-0.5 tabular-nums">{discrepancy.currentReceivedQty.toLocaleString()}</div>
           </div>
           <div>
-            <div className="type-caption font-medium text-text-muted">Discrepancy Quantity</div>
-            <div className="type-body font-semibold text-text-primary mt-0.5">
+            <div className="type-caption text-ink-muted">Variance</div>
+            <div className="type-body font-medium text-ink mt-0.5 tabular-nums">
               {discrepancy.discrepancyType === "OverSupply" ? "+" : "-"}
               {discrepancy.discrepancyQuantity.toLocaleString()}
             </div>
           </div>
         </div>
 
-        {/* RESOLUTION HISTORY / STATUS */}
+        {/* Resolution History */}
         {isResolved ? (
-          <div className="bg-surface-secondary/40 border border-divider rounded-control p-4 space-y-2 type-body">
-            <div className="type-overline uppercase text-text-muted">Resolution Details</div>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+          <div className="space-y-3">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-6 gap-y-3">
               <div>
-                <span className="type-caption font-medium text-text-muted block">Action Taken</span>
-                <span className="type-body font-semibold text-text-primary">{discrepancy.resolutionType || "Resolved"}</span>
+                <div className="type-caption text-ink-muted">Resolution</div>
+                <div className="type-body font-medium text-ink mt-0.5">
+                  {discrepancy.resolutionType
+                    ? ({
+                        NewDelivery: "Wait for Next Delivery",
+                        CloseRemaining: "Close Remaining",
+                        LossReport: "Loss Report",
+                        ReturnToSupplier: "Return to Supplier",
+                        KeepWithCredit: "Keep (With Credit)",
+                        KeepOpen: "Keep Open",
+                      }[discrepancy.resolutionType] ||
+                      discrepancy.resolutionType.replace(/([a-z])([A-Z])/g, "$1 $2"))
+                    : "Resolved"}
+                </div>
               </div>
               <div>
-                <span className="type-caption font-medium text-text-muted block">Resolved By</span>
-                <span className="type-body font-semibold text-text-primary">{discrepancy.resolvedBy || "System"}</span>
+                <div className="type-caption text-ink-muted">Resolved By</div>
+                <div className="type-body font-medium text-ink mt-0.5">{discrepancy.resolvedBy || "System"}</div>
               </div>
               <div>
-                <span className="type-caption font-medium text-text-muted block">Resolved At</span>
-                <span className="type-body font-semibold text-text-primary">
+                <div className="type-caption text-ink-muted">Resolved At</div>
+                <div className="type-body font-medium text-ink mt-0.5 tabular-nums">
                   {discrepancy.resolvedAt ? new Date(discrepancy.resolvedAt).toLocaleString() : "—"}
-                </span>
+                </div>
               </div>
+              {discrepancy.lossReportNumber && (
+                <div>
+                  <div className="type-caption text-ink-muted">Loss Report</div>
+                  <div className="type-body font-medium text-primary mt-0.5 tabular-nums">{discrepancy.lossReportNumber}</div>
+                </div>
+              )}
+              {discrepancy.rtvNumber && (
+                <div>
+                  <div className="type-caption text-ink-muted">Return to Supplier</div>
+                  <div className="type-body font-medium text-primary mt-0.5 tabular-nums">{discrepancy.rtvNumber}</div>
+                </div>
+              )}
             </div>
-            {discrepancy.lossReportNumber && (
-              <div className="pt-2 type-body text-text-primary">
-                <strong>Loss report created</strong>
-              </div>
-            )}
-            {discrepancy.rtvNumber && (
-              <div className="pt-2 type-body text-text-primary">
-                Return to Vendor: <strong>{discrepancy.rtvNumber}</strong>
-              </div>
-            )}
             {discrepancy.resolutionNotes && (
-              <div className="type-caption text-text-muted pt-1 italic">"{discrepancy.resolutionNotes}"</div>
+              <div>
+                <div className="type-caption text-ink-muted mb-1">Notes</div>
+                <div className="rounded-control bg-subtle px-3.5 py-2.5 type-body text-ink">
+                  {discrepancy.resolutionNotes}
+                </div>
+              </div>
             )}
           </div>
         ) : activeForm !== "none" ? (
-          /* ACTION FORM FOR OPEN DISCREPANCY */
-          <div className="border-t border-divider pt-4 space-y-4">
-
-            {/* FORM: CREATE LOSS REPORT */}
+          /* Action Form for Open Discrepancy */
+          <div className="space-y-4">
             {activeForm === "loss" && (
-              <div className="bg-surface-secondary/40 border border-divider rounded-control p-4 space-y-3">
-                <div className="type-overline uppercase text-text-muted">
-                  Generate Loss Report
+              <div className="space-y-3.5">
+                <div>
+                  <div className="type-section-title text-ink">Create Loss Report</div>
+                  <p className="type-caption text-ink-muted mt-0.5">
+                    Write off {discrepancy.discrepancyQuantity.toLocaleString()} units of {discrepancy.itemName} and log a loss report for acknowledgement.
+                  </p>
                 </div>
-                <p className="type-caption text-text-muted">
-                  Goods will be permanently written off via Stock Ledger disposal. Quantity removed from inventory.
-                </p>
 
                 <div className="space-y-3">
                   <div>
-                    <label className="type-caption font-semibold text-text-primary block mb-1">Reason for Write-Off *</label>
+                    <label className="type-caption font-medium text-ink block mb-1">Reason for Write-Off *</label>
                     <input
                       type="text"
                       placeholder="e.g. Supplier confirmed cannot supply balance / Goods destroyed"
                       value={lossReason}
                       onChange={(e) => setLossReason(e.target.value)}
-                      className="w-full bg-surface border border-divider rounded-control px-3 py-2 type-body text-text-primary placeholder:text-text-muted focus:outline-none focus:border-border-focus"
+                      className="w-full h-9 bg-surface border border-border rounded-control px-3 type-body text-ink placeholder:text-ink-muted focus:outline-none focus:border-primary"
                     />
                   </div>
                   <div>
-                    <label className="type-caption font-semibold text-text-primary block mb-1">Authorised By *</label>
+                    <label className="type-caption font-medium text-ink block mb-1">Authorised By *</label>
                     <select
                       value={lossAuthorisedBy}
                       onChange={(e) => setLossAuthorisedBy(e.target.value)}
-                      className="w-full bg-surface border border-divider rounded-control px-3 py-2 type-body text-text-primary focus:outline-none focus:border-border-focus"
+                      className="w-full h-9 bg-surface border border-border rounded-control px-3 type-body text-ink focus:outline-none focus:border-primary"
                     >
                       {HR_EMPLOYEES.map((employee) => (
                         <option key={employee} value={employee}>{employee}</option>
@@ -271,13 +294,13 @@ export default function DiscrepancyDetailsModal({
                     </select>
                   </div>
                   <div>
-                    <label className="type-caption font-semibold text-text-primary block mb-1">Additional Notes</label>
+                    <label className="type-caption font-medium text-ink block mb-1">Additional Notes</label>
                     <input
                       type="text"
                       placeholder="Optional notes or reference document"
                       value={lossNotes}
                       onChange={(e) => setLossNotes(e.target.value)}
-                      className="w-full bg-surface border border-divider rounded-control px-3 py-2 type-body text-text-primary placeholder:text-text-muted focus:outline-none focus:border-border-focus"
+                      className="w-full h-9 bg-surface border border-border rounded-control px-3 type-body text-ink placeholder:text-ink-muted focus:outline-none focus:border-primary"
                     />
                   </div>
                 </div>
@@ -287,7 +310,7 @@ export default function DiscrepancyDetailsModal({
                     type="button"
                     onClick={() => setActiveForm("none")}
                     disabled={submitting}
-                    className="rounded-control border border-divider bg-surface text-text-primary px-5 py-2.5 type-body font-semibold hover:bg-surface-secondary disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                    className="h-9 rounded-control border border-border bg-surface text-ink px-4 type-label-button hover:bg-subtle disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
                   >
                     Cancel
                   </button>
@@ -307,7 +330,7 @@ export default function DiscrepancyDetailsModal({
                       });
                     }}
                     disabled={submitting}
-                    className="rounded-control bg-button-primary text-text-inverse px-5 py-2.5 type-body font-semibold hover:bg-button-primary/85 disabled:opacity-50 disabled:cursor-not-allowed transition-colors shadow-card cursor-pointer"
+                    className="h-9 rounded-control bg-primary text-on-brand px-4 type-label-button hover:bg-primary-hover disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
                   >
                     {submitting ? "Writing Off..." : "Confirm Loss Report"}
                   </button>
@@ -315,45 +338,44 @@ export default function DiscrepancyDetailsModal({
               </div>
             )}
 
-            {/* FORM: RETURN TO SUPPLIER */}
             {activeForm === "rtv" && (
-              <div className="bg-surface-secondary/40 border border-divider rounded-control p-4 space-y-3">
-                <div className="type-overline uppercase text-text-muted">
-                  Request Return to Supplier
+              <div className="space-y-3.5">
+                <div>
+                  <div className="type-section-title text-ink">Request Return to Supplier</div>
+                  <p className="type-caption text-ink-muted mt-0.5">
+                    Submit a return shipment request for {discrepancy.discrepancyQuantity.toLocaleString()} units of {discrepancy.itemName} for approval prior to dispatch.
+                  </p>
                 </div>
-                <p className="type-caption text-text-muted">
-                  Creates an official return shipment request submitted for administrator approval prior to dispatch.
-                </p>
 
                 <div className="space-y-3">
                   <div>
-                    <label className="type-caption font-semibold text-text-primary block mb-1">Reason for Return</label>
+                    <label className="type-caption font-medium text-ink block mb-1">Reason for Return</label>
                     <input
                       type="text"
                       placeholder="e.g. Failed incoming Quality Assurance specifications / Rejected lot"
                       value={rtvReason}
                       onChange={(e) => setRtvReason(e.target.value)}
-                      className="w-full bg-surface border border-divider rounded-control px-3 py-2 type-body text-text-primary placeholder:text-text-muted focus:outline-none focus:border-border-focus"
+                      className="w-full h-9 bg-surface border border-border rounded-control px-3 type-body text-ink placeholder:text-ink-muted focus:outline-none focus:border-primary"
                     />
                   </div>
                   <div>
-                    <label className="type-caption font-semibold text-text-primary block mb-1">Carrier / Courier (Optional)</label>
+                    <label className="type-caption font-medium text-ink block mb-1">Carrier / Courier (Optional)</label>
                     <input
                       type="text"
                       placeholder="e.g. DHL / Supplier Pickup"
                       value={rtvCarrier}
                       onChange={(e) => setRtvCarrier(e.target.value)}
-                      className="w-full bg-surface border border-divider rounded-control px-3 py-2 type-body text-text-primary placeholder:text-text-muted focus:outline-none focus:border-border-focus"
+                      className="w-full h-9 bg-surface border border-border rounded-control px-3 type-body text-ink placeholder:text-ink-muted focus:outline-none focus:border-primary"
                     />
                   </div>
                   <div>
-                    <label className="type-caption font-semibold text-text-primary block mb-1">Approval Request Notes</label>
+                    <label className="type-caption font-medium text-ink block mb-1">Approval Request Notes</label>
                     <input
                       type="text"
                       placeholder="Notes for administrator approval or vendor RMA number"
                       value={rtvNotes}
                       onChange={(e) => setRtvNotes(e.target.value)}
-                      className="w-full bg-surface border border-divider rounded-control px-3 py-2 type-body text-text-primary placeholder:text-text-muted focus:outline-none focus:border-border-focus"
+                      className="w-full h-9 bg-surface border border-border rounded-control px-3 type-body text-ink placeholder:text-ink-muted focus:outline-none focus:border-primary"
                     />
                   </div>
                 </div>
@@ -363,7 +385,7 @@ export default function DiscrepancyDetailsModal({
                     type="button"
                     onClick={() => setActiveForm("none")}
                     disabled={submitting}
-                    className="rounded-control border border-divider bg-surface text-text-primary px-5 py-2.5 type-body font-semibold hover:bg-surface-secondary disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                    className="h-9 rounded-control border border-border bg-surface text-ink px-4 type-label-button hover:bg-subtle disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
                   >
                     Cancel
                   </button>
@@ -378,7 +400,7 @@ export default function DiscrepancyDetailsModal({
                       })
                     }
                     disabled={submitting}
-                    className="rounded-control bg-button-primary text-text-inverse px-5 py-2.5 type-body font-semibold hover:bg-button-primary/85 disabled:opacity-50 disabled:cursor-not-allowed transition-colors shadow-card cursor-pointer"
+                    className="h-9 rounded-control bg-primary text-on-brand px-4 type-label-button hover:bg-primary-hover disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
                   >
                     {submitting ? "Submitting..." : "Submit Return Request"}
                   </button>
@@ -388,12 +410,12 @@ export default function DiscrepancyDetailsModal({
           </div>
         ) : null}
 
-        {/* FOOTER ACTIONS - All buttons in lower right corner */}
-        <div className="flex flex-wrap items-center justify-end gap-3 pt-4 border-t border-divider mt-4">
+        {/* Footer Actions */}
+        <div className="flex flex-wrap items-center justify-end gap-2 pt-4 border-t border-divider">
           <ModalNativeCloseButton
             fallbackOnClose={onClose}
             disabled={submitting}
-            className="rounded-control border border-divider bg-surface text-text-primary px-5 py-2.5 type-body font-semibold hover:bg-surface-secondary transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+            className="h-9 rounded-control border border-border bg-surface text-ink px-4 type-label-button hover:bg-subtle transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
           >
             Close
           </ModalNativeCloseButton>
@@ -415,7 +437,7 @@ export default function DiscrepancyDetailsModal({
                         confirmText: "Confirm Resolution",
                       })
                     }
-                    className="rounded-control border border-divider bg-surface text-text-primary px-5 py-2.5 type-body font-semibold hover:bg-surface-secondary disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                    className="h-9 rounded-control border border-border bg-surface text-ink px-4 type-label-button hover:bg-subtle disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
                   >
                     Wait for Next Delivery
                   </button>
@@ -433,7 +455,7 @@ export default function DiscrepancyDetailsModal({
                         confirmText: "Confirm & Close",
                       })
                     }
-                    className="rounded-control border border-divider bg-surface text-text-primary px-5 py-2.5 type-body font-semibold hover:bg-surface-secondary disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                    className="h-9 rounded-control border border-border bg-surface text-ink px-4 type-label-button hover:bg-subtle disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
                   >
                     Close Remaining
                   </button>
@@ -442,7 +464,7 @@ export default function DiscrepancyDetailsModal({
                     type="button"
                     disabled={submitting}
                     onClick={() => setActiveForm("loss")}
-                    className="rounded-control bg-button-primary text-text-inverse px-5 py-2.5 type-body font-semibold hover:bg-button-primary/85 disabled:opacity-50 disabled:cursor-not-allowed transition-colors shadow-card cursor-pointer"
+                    className="h-9 rounded-control bg-primary text-on-brand px-4 type-label-button hover:bg-primary-hover disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
                   >
                     Create Loss Report
                   </button>
@@ -464,7 +486,7 @@ export default function DiscrepancyDetailsModal({
                         confirmText: "Confirm Resolution",
                       })
                     }
-                    className="rounded-control border border-divider bg-surface text-text-primary px-5 py-2.5 type-body font-semibold hover:bg-surface-secondary disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                    className="h-9 rounded-control border border-border bg-surface text-ink px-4 type-label-button hover:bg-subtle disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
                   >
                     Wait for Replacement Delivery
                   </button>
@@ -473,7 +495,7 @@ export default function DiscrepancyDetailsModal({
                     type="button"
                     disabled={submitting}
                     onClick={() => setActiveForm("loss")}
-                    className="rounded-control border border-divider bg-surface text-text-primary px-5 py-2.5 type-body font-semibold hover:bg-surface-secondary disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                    className="h-9 rounded-control border border-border bg-surface text-ink px-4 type-label-button hover:bg-subtle disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
                   >
                     Create Loss Report
                   </button>
@@ -482,7 +504,7 @@ export default function DiscrepancyDetailsModal({
                     type="button"
                     disabled={submitting}
                     onClick={() => setActiveForm("rtv")}
-                    className="rounded-control bg-button-primary text-text-inverse px-5 py-2.5 type-body font-semibold hover:bg-button-primary/85 disabled:opacity-50 disabled:cursor-not-allowed transition-colors shadow-card cursor-pointer"
+                    className="h-9 rounded-control bg-primary text-on-brand px-4 type-label-button hover:bg-primary-hover disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
                   >
                     Request Return to Supplier
                   </button>
@@ -504,7 +526,7 @@ export default function DiscrepancyDetailsModal({
                         confirmText: "Confirm Resolution",
                       })
                     }
-                    className="rounded-control border border-divider bg-surface text-text-primary px-5 py-2.5 type-body font-semibold hover:bg-surface-secondary disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                    className="h-9 rounded-control border border-border bg-surface text-ink px-4 type-label-button hover:bg-subtle disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
                   >
                     Keep (With Credit Note)
                   </button>
@@ -513,7 +535,7 @@ export default function DiscrepancyDetailsModal({
                     type="button"
                     disabled={submitting}
                     onClick={() => setActiveForm("rtv")}
-                    className="rounded-control bg-button-primary text-text-inverse px-5 py-2.5 type-body font-semibold hover:bg-button-primary/85 disabled:opacity-50 disabled:cursor-not-allowed transition-colors shadow-card cursor-pointer"
+                    className="h-9 rounded-control bg-primary text-on-brand px-4 type-label-button hover:bg-primary-hover disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
                   >
                     Request Return to Supplier
                   </button>

@@ -182,6 +182,12 @@ export async function dispatchReturn(idInput: string | number, body: ReturnInput
         CreditNoteNumber: body.creditNoteNumber || undefined,
       }
     });
+    if (rtv.LotId) {
+      await tx.inventoryLots.updateMany({
+        where: { LotId: rtv.LotId, Status: "Quarantine" },
+        data: { Status: "Returned", QuantityRemaining: 0 },
+      });
+    }
     const linkedDiscs = await tx.discrepancies.findMany({ where: { RtvId: id }, select: { PoId: true } });
     for (const d of linkedDiscs) await syncRequisitionLifecycleByPoId(tx, d.PoId);
 

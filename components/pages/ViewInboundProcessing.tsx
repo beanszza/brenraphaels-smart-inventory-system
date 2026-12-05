@@ -1,6 +1,4 @@
 import { StatusTabs } from "@/components/shared/StatusTabs";
-import Link from "next/link";
-import { History } from "lucide-react";
 import type { ReactNode } from "react";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { ReceivingFullPageProvider } from "@/components/receiving/ReceivingFullPageContext";
@@ -18,7 +16,6 @@ const tabs = [
 /** Inbound Processing: everything after a GRN passes QA — stock-in, discrepancies, supplier returns and losses. */
 export default function ViewInboundProcessing({
   activeTab,
-  isAdmin = false,
   children,
 }: {
   activeTab: InboundTab;
@@ -36,17 +33,6 @@ export default function ViewInboundProcessing({
         label="Inbound Processing"
         active={activeTab}
         tabs={tabs.map(([id, label]) => ({ key: id, label, href: `/inbound-processing?tab=${id}` }))}
-        actions={
-          isAdmin && (
-              <Link
-                href="/inbound-processing/logs"
-                className="inline-flex items-center gap-1.5 h-9 rounded-control border border-border bg-surface px-3.5 type-label-button-sm text-ink hover:bg-subtle transition-colors cursor-pointer"
-              >
-                <History size={15} />
-                <span>Transaction History</span>
-              </Link>
-          )
-        }
       />
     </>
   );

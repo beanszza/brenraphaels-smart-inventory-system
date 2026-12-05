@@ -13,7 +13,12 @@ export type InspectionInput = {
   items?: { inspectionItemId: number; acceptedQuantity?: number; rejectedQuantity?: number;
     concessionQuantity?: number; defectReason?: string; notes?: string }[];
 };
-export type ResolutionInput = NotesInput & { resolutionType?: string; resolutionNotes?: string; carrier?: string };
+export type ResolutionInput = NotesInput & {
+  resolutionType?: string;
+  resolutionNotes?: string;
+  carrier?: string;
+  authorisedBy?: string;
+};
 export type ReturnInput = NotesInput & { dispatchDate?: string; creditNoteNumber?: string };
 export type StockInInput = NotesInput & {
   grnId: number; submitForApproval?: boolean;

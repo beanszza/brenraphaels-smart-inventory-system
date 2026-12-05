@@ -2,7 +2,7 @@
 import { ReceivingSkeleton } from "./ReceivingSkeleton";
 
 import React from "react";
-import { MoreHorizontal, Eye } from "lucide-react";
+import { MoreHorizontal } from "lucide-react";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import {
   DropdownMenu,
@@ -16,6 +16,20 @@ interface DiscrepancyTableProps {
   discrepancies: Discrepancy[];
   loading: boolean;
   onSelectDiscrepancy: (item: Discrepancy) => void;
+}
+
+const RESOLUTION_LABELS: Record<string, string> = {
+  NewDelivery: "Wait for Next Delivery",
+  CloseRemaining: "Close Remaining",
+  LossReport: "Loss Report",
+  ReturnToSupplier: "Return to Supplier",
+  KeepWithCredit: "Keep (With Credit)",
+  KeepOpen: "Keep Open",
+};
+
+function formatResolutionType(type?: string | null): string {
+  if (!type) return "";
+  return RESOLUTION_LABELS[type] || type.replace(/([a-z])([A-Z])/g, "$1 $2");
 }
 
 export default function DiscrepancyTable({
@@ -75,7 +89,7 @@ export default function DiscrepancyTable({
                   </td>
                   <td className="py-3 pr-4 type-body whitespace-nowrap">
                     {d.resolutionType ? (
-                      <span className="text-ink">{d.resolutionType}</span>
+                      <span className="text-ink">{formatResolutionType(d.resolutionType)}</span>
                     ) : (
                       <span className="text-ink-muted">Pending Action</span>
                     )}
@@ -108,7 +122,7 @@ export default function DiscrepancyTable({
                           onSelect={() => onSelectDiscrepancy(d)}
                           className="cursor-pointer type-body-secondary"
                         >
-                          <Eye size={14} className="shrink-0" /> {isOpen ? "Resolve" : "View Details"}
+                          {isOpen ? "Resolve" : "View Details"}
                         </DropdownMenuItem>
                       </DropdownMenuContent>
                     </DropdownMenu>

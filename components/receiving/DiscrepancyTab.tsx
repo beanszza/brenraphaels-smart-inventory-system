@@ -4,8 +4,6 @@ import { FilterSelect } from "@/components/shared/FilterSelect";
 import { useTrackedTransition } from "@/hooks/use-loading-bar";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ReceivingSkeleton } from "./ReceivingSkeleton";
-import { History } from "lucide-react";
 import { useStaff } from "@/context/StaffContext";
 import { isAdminStaff } from "@/lib/auth-roles";
 
@@ -140,10 +138,9 @@ export default function DiscrepancyTab({ initialDiscrepancies }: { initialDiscre
               asChild
               variant="outline"
               size="sm"
-              className="flex items-center justify-center gap-1.5 h-9 rounded-control border border-border bg-surface px-3.5 py-2 type-label-button text-ink hover:bg-subtle transition-colors shadow-none cursor-pointer"
+              className="h-9 rounded-control border border-border bg-surface px-3.5 py-2 type-label-button text-ink hover:bg-subtle transition-colors shadow-none cursor-pointer"
             >
               <Link href="/inbound-processing/logs">
-                <History className="w-4 h-4" />
                 Transaction History
               </Link>
             </Button>

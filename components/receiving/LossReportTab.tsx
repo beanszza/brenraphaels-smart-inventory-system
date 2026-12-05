@@ -9,7 +9,7 @@ import { ReceivingSkeleton } from "./ReceivingSkeleton";
 import { receiving } from "@/lib/receiving/client";
 
 import React, { useState, useMemo } from "react";
-import { MoreHorizontal, Eye, Check, History } from "lucide-react";
+import { MoreHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SearchInput } from "@/components/shared/SearchInput";
 import {
@@ -51,9 +51,15 @@ export default function LossReportTab({ initialLossReports }: { initialLossRepor
     try {
       const res = await receiving.acknowledgeLoss(reportId);
       if (res.data?.success) {
-        await fetchLossReports();
+        fetchLossReports();
         if (selectedReport && selectedReport.lossReportId === reportId) {
-          setSelectedReport(res.data.data);
+          const updatedRow = res.data.data as { AcknowledgedBy?: string; AcknowledgedAt?: string } | undefined;
+          setSelectedReport({
+            ...selectedReport,
+            isAcknowledged: true,
+            acknowledgedBy: updatedRow?.AcknowledgedBy || staff?.username || "Admin",
+            acknowledgedAt: updatedRow?.AcknowledgedAt || new Date().toISOString(),
+          });
         }
       } else {
         setError(res.data?.message || "Failed to acknowledge loss report.");
@@ -145,7 +151,6 @@ export default function LossReportTab({ initialLossReports }: { initialLossRepor
               className="h-9 rounded-control border border-border bg-surface px-3.5 py-2 type-label-button text-ink hover:bg-subtle cursor-pointer shadow-none"
             >
               <Link href="/inbound-processing/logs">
-                <History className="w-4 h-4 mr-1.5" />
                 Transaction History
               </Link>
             </Button>
@@ -255,7 +260,7 @@ export default function LossReportTab({ initialLossReports }: { initialLossRepor
                               onSelect={() => handleSelectReport(r)}
                               className="cursor-pointer type-body-secondary"
                             >
-                              <Eye size={14} className="shrink-0" /> View Details
+                              View Details
                             </DropdownMenuItem>
                             {!isAck && (
                               <DropdownMenuItem
@@ -263,7 +268,7 @@ export default function LossReportTab({ initialLossReports }: { initialLossRepor
                                 disabled={actionLoadingId !== null}
                                 className="cursor-pointer type-body-secondary"
                               >
-                                <Check size={14} className="shrink-0" /> Acknowledge
+                                Acknowledge
                               </DropdownMenuItem>
                             )}
                           </DropdownMenuContent>
@@ -290,127 +295,111 @@ export default function LossReportTab({ initialLossReports }: { initialLossRepor
       {selectedReport && (
         <ModalWrapper
           open={modalOpen}
-          title={`Loss & Disposal Report — ${selectedReport.lossReportNumber}`}
+          title={selectedReport.lossReportNumber}
+          titleBadge={
+            selectedReport.isAcknowledged ? (
+              <span className="inline-flex h-[22px] items-center rounded-pill px-2.5 py-[3px] type-badge bg-status-green-bg text-status-green-fg">
+                Acknowledged
+              </span>
+            ) : (
+              <span className="inline-flex h-[22px] items-center rounded-pill px-2.5 py-[3px] type-badge bg-status-gray-bg text-status-gray-fg">
+                Awaiting Ack
+              </span>
+            )
+          }
+          subtitle="Loss & Disposal Report"
           onClose={() => setModalOpen(false)}
           size="max-w-[640px]"
+          confirmOnClose={false}
         >
-          <div className="space-y-5 text-text-primary type-body">
+          <div className="space-y-5 text-ink">
             {error && (
-              <div className="rounded-control border border-badge-danger-border bg-badge-danger-bg p-3 type-body text-badge-danger-text flex items-center justify-between">
-                <span className="font-medium">{error}</span>
+              <div className="rounded-control border border-badge-danger-border bg-badge-danger-bg px-3.5 py-2.5 type-caption text-badge-danger-text flex items-center justify-between">
+                <span>{error}</span>
                 <button
                   type="button"
                   onClick={() => setError(null)}
-                  className="font-semibold underline ml-2 shrink-0 cursor-pointer type-caption"
+                  className="font-medium underline ml-2 shrink-0 cursor-pointer"
                 >
                   Dismiss
                 </button>
               </div>
             )}
 
-            {/* Status Summary Banner */}
-            <div className="bg-surface-secondary/40 border border-divider rounded-control p-4 flex items-center justify-between">
+            {/* Traceability */}
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-6 gap-y-3.5 pb-4 border-b border-divider">
               <div>
-                <div className="font-semibold type-section-title text-text-primary">
-                  Authorized Stock Write-Off
-                </div>
-                <p className="text-text-muted mt-0.5 type-caption">
-                  Certifies physical loss, damage, or rejection write-off and adjusts ledger balance.
-                </p>
+                <div className="type-caption text-ink-muted">Source Discrepancy</div>
+                <div className="type-body font-medium text-ink mt-0.5 tabular-nums">{selectedReport.discrepancyNumber || "Direct"}</div>
               </div>
-              {selectedReport.isAcknowledged ? (
-                <span className="inline-flex items-center type-caption font-semibold px-2.5 py-0.5 rounded-control bg-badge-success-bg border border-badge-success-border text-badge-success-text">
-                  Acknowledged
-                </span>
-              ) : (
-                <span className="inline-flex items-center type-caption font-semibold px-2.5 py-0.5 rounded-control bg-surface-secondary border border-divider text-text-muted">
-                  Pending Admin Acknowledgement
-                </span>
+              <div>
+                <div className="type-caption text-ink-muted">Goods Receipt Note</div>
+                <div className="type-body font-medium text-ink mt-0.5 tabular-nums">{selectedReport.grnNumber || "—"}</div>
+              </div>
+              <div>
+                <div className="type-caption text-ink-muted">Purchase Order</div>
+                <div className="type-body font-medium text-ink mt-0.5 tabular-nums">{selectedReport.poNumber || "—"}</div>
+              </div>
+              {selectedReport.supplierName && selectedReport.supplierName !== "—" && (
+                <div className="col-span-2 sm:col-span-3">
+                  <div className="type-caption text-ink-muted">Supplier</div>
+                  <div className="type-body font-medium text-ink mt-0.5">{selectedReport.supplierName}</div>
+                </div>
               )}
             </div>
 
-            {/* Traceability Grid */}
-            <div className="bg-surface-secondary/40 border border-divider rounded-control p-4 grid grid-cols-2 sm:grid-cols-4 gap-4">
-              <div>
-                <div className="type-caption font-medium text-text-muted">Report No.</div>
-                <div className="type-body font-semibold text-text-primary mt-0.5">{selectedReport.lossReportNumber}</div>
-              </div>
-              <div>
-                <div className="type-caption font-medium text-text-muted">Source Discrepancy</div>
-                <div className="type-body font-semibold text-text-primary mt-0.5">{selectedReport.discrepancyNumber || "Direct"}</div>
-              </div>
-              <div>
-                <div className="type-caption font-medium text-text-muted">Source Goods Receipt Note</div>
-                <div className="type-body font-semibold text-text-primary mt-0.5">{selectedReport.grnNumber || "—"}</div>
-              </div>
-              <div>
-                <div className="type-caption font-medium text-text-muted">Purchase Order</div>
-                <div className="type-body font-semibold text-text-primary mt-0.5">{selectedReport.poNumber || "—"}</div>
-              </div>
-            </div>
-
             {/* Item & Loss Detail */}
-            <div className="border border-divider rounded-control p-4 space-y-3">
-              <div className="flex items-center justify-between">
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 gap-x-6 gap-y-3">
                 <div>
-                  <div className="type-caption font-medium text-text-muted">Item Description</div>
-                  <div className="font-semibold type-body text-text-primary mt-0.5">{selectedReport.itemName}</div>
+                  <div className="type-caption text-ink-muted">Item</div>
+                  <div className="type-body font-medium text-ink mt-0.5">{selectedReport.itemName}</div>
                 </div>
-                <div className="text-right">
-                  <div className="type-caption font-medium text-text-muted">Quantity Written Off</div>
-                  <div className="font-semibold type-body text-text-primary mt-0.5">
+                <div>
+                  <div className="type-caption text-ink-muted">Quantity Written Off</div>
+                  <div className="type-body font-medium text-ink mt-0.5 tabular-nums">
                     {selectedReport.lostQuantity.toLocaleString()} {selectedReport.uomName || "Units"}
                   </div>
                 </div>
               </div>
 
-              {selectedReport.supplierName && selectedReport.supplierName !== "—" && (
-                <div className="border-t border-divider pt-3">
-                  <div className="type-caption font-medium text-text-muted mb-1">Supplier</div>
-                  <div className="type-body font-semibold text-text-primary">{selectedReport.supplierName}</div>
-                </div>
-              )}
-
-              <div className="border-t border-divider pt-3">
-                <div className="type-caption font-medium text-text-muted mb-1">Reason for Loss / Disposal</div>
-                <div className="bg-surface p-3 rounded-control border border-divider type-body text-text-primary">
+              <div>
+                <div className="type-caption text-ink-muted mb-1">Reason for Loss / Disposal</div>
+                <div className="rounded-control bg-subtle px-3.5 py-2.5 type-body text-ink">
                   {selectedReport.reason}
                 </div>
               </div>
 
               {selectedReport.notes && (
-                <div className="border-t border-divider pt-3">
-                  <div className="type-caption font-medium text-text-muted mb-1">Audit Notes</div>
-                  <div className="bg-surface-secondary/40 p-2.5 rounded-control text-text-muted type-caption">
+                <div>
+                  <div className="type-caption text-ink-muted mb-1">Audit Notes</div>
+                  <div className="rounded-control bg-subtle px-3.5 py-2.5 type-body text-ink-muted">
                     {selectedReport.notes}
                   </div>
                 </div>
               )}
-            </div>
 
-            {/* Acknowledgement Info Box */}
-            <div className="border border-divider rounded-control p-3.5 bg-surface-secondary/30 space-y-1">
-              <div className="type-caption text-text-muted">
-                Authorised by: <strong className="text-text-primary">{selectedReport.authorisedBy || "System Admin"}</strong>
+              <div className="pt-1 space-y-1 type-caption text-ink-muted">
+                <div>
+                  Authorised by <span className="font-medium text-ink">{selectedReport.authorisedBy || "System Admin"}</span>
+                </div>
+                {selectedReport.acknowledgedBy ? (
+                  <div>
+                    Acknowledged by <span className="font-medium text-ink">{selectedReport.acknowledgedBy}</span>
+                    {selectedReport.acknowledgedAt && ` on ${new Date(selectedReport.acknowledgedAt).toLocaleString()}`}
+                  </div>
+                ) : (
+                  <div>Not yet acknowledged.</div>
+                )}
               </div>
-              {selectedReport.acknowledgedBy ? (
-                <div className="type-caption text-text-muted">
-                  Acknowledged by: <strong className="text-text-primary">{selectedReport.acknowledgedBy}</strong>
-                  {selectedReport.acknowledgedAt && ` on ${new Date(selectedReport.acknowledgedAt).toLocaleString()}`}
-                </div>
-              ) : (
-                <div className="type-caption text-text-muted italic">
-                  Not yet acknowledged by Inventory Admin.
-                </div>
-              )}
             </div>
 
-            {/* Modal Footer - Lower right corner */}
-            <div className="flex items-center justify-end gap-3 pt-4 border-t border-divider mt-4">
+            {/* Modal Footer */}
+            <div className="flex items-center justify-end gap-2 pt-4 border-t border-divider">
               <ModalNativeCloseButton
                 fallbackOnClose={() => setModalOpen(false)}
                 disabled={actionLoadingId !== null}
-                className="rounded-control border border-divider bg-surface text-text-primary px-5 py-2.5 type-body font-semibold hover:bg-surface-secondary transition-colors disabled:opacity-50 disabled:cursor-not-allowed shadow-card cursor-pointer"
+                className="h-9 rounded-control border border-border bg-surface text-ink px-4 type-label-button hover:bg-subtle transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
               >
                 Close
               </ModalNativeCloseButton>
@@ -419,9 +408,9 @@ export default function LossReportTab({ initialLossReports }: { initialLossRepor
                   type="button"
                   onClick={() => setConfirmAckReport(selectedReport)}
                   disabled={actionLoadingId !== null}
-                  className="rounded-control bg-button-primary text-text-inverse px-5 py-2.5 type-body font-semibold hover:bg-button-primary/85 transition-colors disabled:opacity-50 disabled:cursor-not-allowed shadow-card cursor-pointer"
+                  className="h-9 rounded-control bg-primary text-on-brand px-4 type-label-button hover:bg-primary-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                 >
-                  {actionLoadingId === selectedReport.lossReportId ? "Acknowledging..." : "Acknowledge This Report"}
+                  {actionLoadingId === selectedReport.lossReportId ? "Acknowledging..." : "Acknowledge Report"}
                 </button>
               )}
             </div>
