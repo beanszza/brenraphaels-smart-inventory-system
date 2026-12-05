@@ -22,8 +22,7 @@ import type { InventoryItem } from "@/components/inventory/types";
 import type { LotItem } from "@/components/lots/types";
 import type { StockWriteOffDto, SwoStatus } from "./types";
 
-const STATUS_TABS: (SwoStatus | "All")[] = [
-  "All",
+const STATUS_TABS: SwoStatus[] = [
   "Pending Approval",
   "Approved",
   "Removed",
@@ -49,7 +48,7 @@ export function StockWriteOffTab({
   const isImsManager = useIsImsManager();
 
   const [loading, startRefresh] = useTrackedTransition();
-  const [activeTab, setActiveTab] = useState<string>(isAdmin ? "Requests" : "All");
+  const [activeTab, setActiveTab] = useState<string>(isAdmin ? "Requests" : "Pending Approval");
   const [search, setSearch] = useState("");
   const [reasonFilter, setReasonFilter] = useState("");
   const [page, setPage] = useState(1);
@@ -68,11 +67,10 @@ export function StockWriteOffTab({
   // Counts per tab
   const counts = useMemo(() => {
     const map: Record<string, number> = {
-      All: initialWriteOffs.length,
       Requests: 0,
     };
     STATUS_TABS.forEach((t) => {
-      if (t !== "All") map[t] = 0;
+      map[t] = 0;
     });
     initialWriteOffs.forEach((swo) => {
       if (map[swo.status] !== undefined) map[swo.status]++;
@@ -87,7 +85,7 @@ export function StockWriteOffTab({
       // Status / Requests tab filter
       if (activeTab === "Requests") {
         if (swo.status !== "Pending Approval") return false;
-      } else if (activeTab !== "All") {
+      } else {
         if (swo.status !== activeTab) return false;
       }
 
