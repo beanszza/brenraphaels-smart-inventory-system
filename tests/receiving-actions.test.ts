@@ -349,3 +349,29 @@ it("preserves already-saved expiryDate on an existing GRN item when its category
   const grnUpdate = fake.committed.find(row => row.model === "goodsReceipts")?.data as { GoodsReceiptItems: { create: Array<{ ExpiryDate: Date | null }> } };
   expect(grnUpdate.GoodsReceiptItems.create[0].ExpiryDate).toEqual(savedExpiry);
 });
+
+it("creates multi-batch GRN lines with distinct expiry dates and aggregates variance across batches", async () => {
+  fake.status.deliveries = "Arrived";
+  fake.itemHasExpiry = true;
+  expect(await receipts.createReceipt({
+    ...receipt,
+    items: [
+      { itemId: 1, deliveryItemId: 1, deliveredQuantity: 6, expiryDate: "2027-01-15" },
+      { itemId: 1, deliveryItemId: 1, deliveredQuantity: 4, expiryDate: "2027-06-30" },
+    ],
+  })).toMatchObject({ success: true });
+  const multiCreate = fake.committed.find(row => row.model === "goodsReceipts")?.data as {
+    GoodsReceiptItems: { create: Array<{ DeliveredQuantity: number; VarianceType: string; ExpiryDate: Date | null }> };
+  };
+  expect(multiCreate.GoodsReceiptItems.create).toHaveLength(2);
+  expect(multiCreate.GoodsReceiptItems.create[0]).toMatchObject({
+    DeliveredQuantity: 6,
+    VarianceType: "Exact",
+    ExpiryDate: new Date("2027-01-15"),
+  });
+  expect(multiCreate.GoodsReceiptItems.create[1]).toMatchObject({
+    DeliveredQuantity: 4,
+    VarianceType: "Exact",
+    ExpiryDate: new Date("2027-06-30"),
+  });
+});

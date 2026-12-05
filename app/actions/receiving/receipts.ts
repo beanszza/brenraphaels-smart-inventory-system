@@ -109,6 +109,7 @@ export async function listReceipts(query = "") {
           },
         },
         GoodsReceiptItems: {
+          orderBy: { GrnItemId: "asc" },
           include: {
             Items: { include: { UnitOfMeasures_Items_StockUomIdToUnitOfMeasures: true } },
             UnitOfMeasures: true,
@@ -532,6 +533,7 @@ export async function getReceipt(idInput: string | number) {
           },
         },
         GoodsReceiptItems: {
+          orderBy: { GrnItemId: "asc" },
           include: {
             Items: { include: { UnitOfMeasures_Items_StockUomIdToUnitOfMeasures: true } },
             UnitOfMeasures: true,
@@ -747,7 +749,7 @@ export async function postReceipt(idInput: string | number) {
     const grn = await tx.goodsReceipts.findUnique({
       where: { GrnId: id },
       include: {
-        GoodsReceiptItems: true
+        GoodsReceiptItems: { orderBy: { GrnItemId: "asc" } }
       }
     });
 
@@ -793,7 +795,7 @@ export async function postReceipt(idInput: string | number) {
               }))
             }
           },
-          include: { QualityInspectionItems: true },
+          include: { QualityInspectionItems: { orderBy: { InspectionItemId: "asc" } } },
         });
       } else {
         let inspectionNumber = grn.GrnNumber;
@@ -825,7 +827,7 @@ export async function postReceipt(idInput: string | number) {
               }))
             }
           },
-          include: { QualityInspectionItems: true },
+          include: { QualityInspectionItems: { orderBy: { InspectionItemId: "asc" } } },
         });
       }
 

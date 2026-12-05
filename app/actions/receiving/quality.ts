@@ -29,6 +29,7 @@ export async function listInspections(query = "") {
       where: whereClause,
       include: {
         QualityInspectionItems: {
+          orderBy: { InspectionItemId: "asc" },
           include: {
             Items: {
               include: {
@@ -124,7 +125,7 @@ export async function completeInspection(idInput: string | number, body: Inspect
 
     const existingInspection = await tx.qualityInspections.findUnique({
       where: { InspectionId: id },
-      include: { QualityInspectionItems: true },
+      include: { QualityInspectionItems: { orderBy: { InspectionItemId: "asc" } } },
     });
 
     if (!existingInspection || existingInspection.ReferenceType !== "GRN") {
@@ -187,7 +188,7 @@ export async function completeInspection(idInput: string | number, body: Inspect
       const grn = await tx.goodsReceipts.findUnique({
         where: { GrnId: existingInspection.ReferenceId },
         include: {
-          GoodsReceiptItems: true,
+          GoodsReceiptItems: { orderBy: { GrnItemId: "asc" } },
           Deliveries: { include: { PurchaseOrders: true } },
           PurchaseOrders: true,
         },
@@ -201,12 +202,25 @@ export async function completeInspection(idInput: string | number, body: Inspect
         });
 
         // Update matching GRN line items so DeliveredQuantity reflects QA-accepted quantity for Stock-In
-        if (grn.GoodsReceiptItems.length === existingInspection.QualityInspectionItems.length) {
+        if (grn.GoodsReceiptItems.length > 0 && existingInspection.QualityInspectionItems.length > 0) {
+          const usedGrnItemIds = new Set<number>();
           for (let idx = 0; idx < existingInspection.QualityInspectionItems.length; idx++) {
             const qi = existingInspection.QualityInspectionItems[idx];
             const inputLine = items.find(b => b.inspectionItemId === qi.InspectionItemId);
-            const grnLine = grn.GoodsReceiptItems[idx];
-            if (inputLine && grnLine && grnLine.ItemId === qi.ItemId) {
+            if (!inputLine) continue;
+            const qiDelivered = Number(qi.DeliveredQuantity);
+            const grnLine =
+              grn.GoodsReceiptItems.find(
+                g => !usedGrnItemIds.has(g.GrnItemId) && g.ItemId === qi.ItemId && Number(g.DeliveredQuantity) === qiDelivered
+              ) ||
+              grn.GoodsReceiptItems.find(
+                g => !usedGrnItemIds.has(g.GrnItemId) && g.ItemId === qi.ItemId
+              ) ||
+              (grn.GoodsReceiptItems[idx] && !usedGrnItemIds.has(grn.GoodsReceiptItems[idx].GrnItemId)
+                ? grn.GoodsReceiptItems[idx]
+                : undefined);
+            if (grnLine) {
+              usedGrnItemIds.add(grnLine.GrnItemId);
               const accepted = Number(inputLine.acceptedQuantity ?? grnLine.DeliveredQuantity);
               await tx.goodsReceiptItems.update({
                 where: { GrnItemId: grnLine.GrnItemId },
@@ -224,6 +238,40 @@ export async function completeInspection(idInput: string | number, body: Inspect
         const poNumber = grn.Deliveries?.PurchaseOrders?.PoNumber || grn.PurchaseOrders?.PoNumber || "";
         const deliveryNumber = grn.Deliveries?.DeliveryNumber || null;
 
+        let maxExistingDscSeq: number | null = null;
+        const nextDiscrepancyNumber = async () => {
+          const dscSeq = await tx.documentSequences.upsert({
+            where: { DocType_Year: { DocType: "Discrepancy", Year: year } },
+            update: { LastNumber: { increment: 1 } },
+            create: { DocType: "Discrepancy", Year: year, LastNumber: 1 },
+          });
+          let seqNum = Number(dscSeq.LastNumber || 1);
+          if (maxExistingDscSeq === null) {
+            const existingDscRows = await tx.discrepancies.findMany({
+              select: { DiscrepancyNumber: true },
+            });
+            let maxFound = 0;
+            const dscPattern = new RegExp(`^DSC-${year}-(\\d+)$`);
+            for (const row of existingDscRows) {
+              const match = row.DiscrepancyNumber?.match(dscPattern);
+              if (match) {
+                const num = parseInt(match[1], 10);
+                if (num > maxFound) maxFound = num;
+              }
+            }
+            maxExistingDscSeq = maxFound;
+          }
+          if (seqNum <= maxExistingDscSeq) {
+            seqNum = maxExistingDscSeq + 1;
+            await tx.documentSequences.update({
+              where: { DocType_Year: { DocType: "Discrepancy", Year: year } },
+              data: { LastNumber: seqNum },
+            });
+          }
+          maxExistingDscSeq = seqNum;
+          return `DSC-${year}-${String(seqNum).padStart(4, "0")}`;
+        };
+
         // 3a. Variance discrepancies (Short / Over) aggregated per ItemId across batches
         const byItem = new Map<number, { ordered: number; declared: number; received: number }>();
         for (const gLine of grn.GoodsReceiptItems) {
@@ -239,12 +287,7 @@ export async function completeInspection(idInput: string | number, body: Inspect
         for (const [itemId, totals] of byItem.entries()) {
           const diff = totals.received - totals.declared;
           if (diff !== 0) {
-            const dscSeq = await tx.documentSequences.upsert({
-              where: { DocType_Year: { DocType: "Discrepancy", Year: year } },
-              update: { LastNumber: { increment: 1 } },
-              create: { DocType: "Discrepancy", Year: year, LastNumber: 1 },
-            });
-            const dscNumber = `DSC-${year}-${String(dscSeq.LastNumber).padStart(4, "0")}`;
+            const dscNumber = await nextDiscrepancyNumber();
             await tx.discrepancies.create({
               data: {
                 DiscrepancyNumber: dscNumber,
@@ -277,12 +320,7 @@ export async function completeInspection(idInput: string | number, body: Inspect
             const source = existingInspection.QualityInspectionItems.find(l => l.InspectionItemId === item.inspectionItemId);
             if (!source) continue;
             const itemTotals = byItem.get(source.ItemId);
-            const dscSeq = await tx.documentSequences.upsert({
-              where: { DocType_Year: { DocType: "Discrepancy", Year: year } },
-              update: { LastNumber: { increment: 1 } },
-              create: { DocType: "Discrepancy", Year: year, LastNumber: 1 },
-            });
-            const dscNumber = `DSC-${year}-${String(dscSeq.LastNumber).padStart(4, "0")}`;
+            const dscNumber = await nextDiscrepancyNumber();
             await tx.discrepancies.create({
               data: {
                 DiscrepancyNumber: dscNumber,

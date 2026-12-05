@@ -23,6 +23,13 @@ import {
   Calendar,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import ModalWrapper from "@/components/resources-suppliers/ModalWrapper";
 import { ModalNativeCloseButton } from "@/components/shared/ModalCloseContext";
 import { ActionConfirmModal } from "@/components/shared/ActionConfirmModal";
@@ -553,6 +560,27 @@ function CreateGrnBody({
 
   const removeBatch = (itemIndex: number, batchIndex: number) => {
     const removedId = items[itemIndex]?.batches[batchIndex]?.id;
+    setFieldErrors((prev) => {
+      const next: Record<string, string> = {};
+      for (const [key, msg] of Object.entries(prev)) {
+        const match = key.match(/^(qty|expiry)_(\d+)_(\d+)$/);
+        if (!match) {
+          next[key] = msg;
+          continue;
+        }
+        const [, prefix, idxStr, bIdxStr] = match;
+        const idx = Number(idxStr);
+        const bIdx = Number(bIdxStr);
+        if (idx !== itemIndex) {
+          next[key] = msg;
+        } else if (bIdx < batchIndex) {
+          next[key] = msg;
+        } else if (bIdx > batchIndex) {
+          next[`${prefix}_${idx}_${bIdx - 1}`] = msg;
+        }
+      }
+      return next;
+    });
     setItems((current) =>
       current.map((item, i) => {
         if (i !== itemIndex) return item;
@@ -700,9 +728,13 @@ function CreateGrnBody({
     });
   };
 
-  const updateQaField = (batchId: string, patch: Partial<BatchQaState>) => {
+  const updateQaField = (
+    batchId: string,
+    patch: Partial<BatchQaState>,
+    deliveredQty = 0
+  ) => {
     setQaByBatchId((prev) => {
-      const current = prev[batchId] ?? createDefaultBatchQa(0);
+      const current = prev[batchId] ?? createDefaultBatchQa(deliveredQty);
       return { ...prev, [batchId]: { ...current, ...patch } };
     });
   };
@@ -1091,22 +1123,29 @@ function CreateGrnBody({
         throw new Error("Unable to locate active quality inspection for this Goods Receipt Note.");
       }
 
-      // Match server-created inspection items in exact per-item batch order to our unified QA rows
+      // Match server-created inspection items to our unified QA rows by (itemId, deliveredQuantity)
+      // first so multi-batch splits with different quantities never mismatch across batches.
+      const usedQaBatchIds = new Set<string>();
       const qaBucketsByItemId = new Map<number, UnifiedQaRow[]>();
       for (const row of qaRows) {
         const list = qaBucketsByItemId.get(row.itemId) || [];
         list.push(row);
         qaBucketsByItemId.set(row.itemId, list);
       }
-      const itemOffsets: Record<number, number> = {};
 
       const payloadItems = (inspection.items || []).map((serverItem: any, idx: number) => {
-        const offset = itemOffsets[serverItem.itemId] || 0;
-        itemOffsets[serverItem.itemId] = offset + 1;
+        const serverDelivered = Number(serverItem.deliveredQuantity ?? 0);
+        const candidates = qaBucketsByItemId.get(serverItem.itemId) || [];
         const matchedRow =
-          qaBucketsByItemId.get(serverItem.itemId)?.[offset] ||
-          qaRows[idx] ||
-          qaBucketsByItemId.get(serverItem.itemId)?.[0];
+          candidates.find(
+            (r) => !usedQaBatchIds.has(r.batchId) && Number(r.deliveredQuantity) === serverDelivered
+          ) ||
+          candidates.find((r) => !usedQaBatchIds.has(r.batchId)) ||
+          (qaRows[idx] && !usedQaBatchIds.has(qaRows[idx].batchId) ? qaRows[idx] : undefined) ||
+          candidates[0];
+        if (matchedRow) {
+          usedQaBatchIds.add(matchedRow.batchId);
+        }
 
         const deliveredQty = Number(serverItem.deliveredQuantity ?? matchedRow?.deliveredQuantity ?? 0);
         const accQty = matchedRow ? Number(matchedRow.acceptedQuantity) : deliveredQty;
@@ -1185,6 +1224,7 @@ function CreateGrnBody({
             ? baseItems.map((it, idx) => ({
                 ...it,
                 deliveredQuantity: Number(payloadItems[idx]?.acceptedQuantity ?? it.deliveredQuantity),
+                notes: [it.notes, payloadItems[idx]?.notes].filter(Boolean).join(" | ") || undefined,
               }))
             : qaRows.map((row, idx) => {
                 const src = items.find((s) => s.itemId === row.itemId);
@@ -1302,7 +1342,12 @@ function CreateGrnBody({
             </thead>
             <tbody className="divide-y divide-divider">
               {groupItems.map((item) => {
-                const itemIndex = items.findIndex((i) => i.deliveryItemId === item.deliveryItemId);
+                const itemIndex = items.findIndex(
+                  (i) =>
+                    i.deliveryItemId === item.deliveryItemId &&
+                    i.poItemId === item.poItemId &&
+                    i.itemId === item.itemId
+                );
                 const actualTotal = getItemTotalActual(item);
                 const hasQty = hasAnyQty(item);
                 const variance = hasQty ? actualTotal - item.declared : null;
@@ -1950,25 +1995,30 @@ function CreateGrnBody({
                                             Acceptance Reason{" "}
                                             <span className="text-destructive">*</span>
                                           </label>
-                                          <div className="relative">
-                                            <select
+                                          <Select
+                                            value={qaRow.acceptedReason || acceptanceReasons[0]}
+                                            onValueChange={(value) =>
+                                              updateQaField(
+                                                qaRow.batchId,
+                                                { acceptedReason: value },
+                                                qaRow.deliveredQuantity
+                                              )
+                                            }
+                                          >
+                                            <SelectTrigger
                                               aria-label={`Acceptance reason for ${qaRow.itemName}`}
-                                              value={qaRow.acceptedReason}
-                                              onChange={(e) =>
-                                                updateQaField(qaRow.batchId, {
-                                                  acceptedReason: e.target.value,
-                                                })
-                                              }
-                                              className="w-full h-9 appearance-none rounded-control border border-border bg-surface pl-3 pr-8 type-caption text-ink focus:border-primary focus:outline-none focus:ring-1 focus:ring-ring cursor-pointer"
+                                              className="w-full h-9 rounded-control border border-border bg-surface px-3 type-caption text-ink shadow-none cursor-pointer"
                                             >
+                                              <SelectValue placeholder="Select acceptance reason" />
+                                            </SelectTrigger>
+                                            <SelectContent className="bg-surface border-border text-ink type-caption">
                                               {acceptanceReasons.map((r) => (
-                                                <option key={r} value={r}>
+                                                <SelectItem key={r} value={r} className="type-caption">
                                                   {r}
-                                                </option>
+                                                </SelectItem>
                                               ))}
-                                            </select>
-                                            <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-ink-muted" />
-                                          </div>
+                                            </SelectContent>
+                                          </Select>
                                         </div>
                                       )}
                                     </div>
@@ -2003,30 +2053,34 @@ function CreateGrnBody({
                                             Rejection Reason{" "}
                                             <span className="text-destructive">*</span>
                                           </label>
-                                          <div className="relative">
-                                            <select
+                                          <Select
+                                            value={qaRow.defectReason}
+                                            onValueChange={(value) =>
+                                              updateQaField(
+                                                qaRow.batchId,
+                                                { defectReason: value },
+                                                qaRow.deliveredQuantity
+                                              )
+                                            }
+                                          >
+                                            <SelectTrigger
                                               aria-label={`Rejection reason for ${qaRow.itemName}`}
-                                              value={qaRow.defectReason}
-                                              onChange={(e) =>
-                                                updateQaField(qaRow.batchId, {
-                                                  defectReason: e.target.value,
-                                                })
-                                              }
-                                              className={`w-full h-9 appearance-none rounded-control border ${
+                                              className={`w-full h-9 rounded-control border ${
                                                 !qaRow.defectReason
                                                   ? "!border-destructive"
                                                   : "border-border"
-                                              } bg-surface pl-3 pr-8 type-caption text-ink focus:border-primary focus:outline-none focus:ring-1 focus:ring-ring cursor-pointer`}
+                                              } bg-surface px-3 type-caption text-ink shadow-none cursor-pointer`}
                                             >
-                                              <option value="">Select defect reason</option>
+                                              <SelectValue placeholder="Select defect reason" />
+                                            </SelectTrigger>
+                                            <SelectContent className="bg-surface border-border text-ink type-caption">
                                               {defectReasons.map((r) => (
-                                                <option key={r} value={r}>
+                                                <SelectItem key={r} value={r} className="type-caption">
                                                   {r}
-                                                </option>
+                                                </SelectItem>
                                               ))}
-                                            </select>
-                                            <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-ink-muted" />
-                                          </div>
+                                            </SelectContent>
+                                          </Select>
                                           <p className="type-caption text-destructive">
                                             Notice: Rejected units will automatically log a
                                             Discrepancy record for resolution.
@@ -2085,7 +2139,11 @@ function CreateGrnBody({
                                       type="text"
                                       value={qaRow.notes}
                                       onChange={(e) =>
-                                        updateQaField(qaRow.batchId, { notes: e.target.value })
+                                        updateQaField(
+                                          qaRow.batchId,
+                                          { notes: e.target.value },
+                                          qaRow.deliveredQuantity
+                                        )
                                       }
                                       placeholder="Add sensory findings, packaging observations, or batch notes..."
                                       className="w-full h-9 rounded-control border border-border bg-surface px-3 type-body-secondary text-ink focus:border-primary focus:outline-none focus:ring-1 focus:ring-ring"
