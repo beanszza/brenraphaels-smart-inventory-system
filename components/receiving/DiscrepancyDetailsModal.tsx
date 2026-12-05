@@ -169,12 +169,24 @@ export default function DiscrepancyDetailsModal({
             <div className="type-caption text-ink-muted">Purchase Order</div>
             <div className="type-body font-medium text-ink mt-0.5 tabular-nums">{discrepancy.poNumber}</div>
           </div>
+          {discrepancy.deliveryNumber && (
+            <div>
+              <div className="type-caption text-ink-muted">Delivery</div>
+              <div className="type-body font-medium text-ink mt-0.5 tabular-nums">{discrepancy.deliveryNumber}</div>
+            </div>
+          )}
           {discrepancy.prNumber && discrepancy.prNumber !== "—" && (
             <div>
               <div className="type-caption text-ink-muted">Requisition</div>
               <div className="type-body font-medium text-ink mt-0.5 tabular-nums">{discrepancy.prNumber}</div>
             </div>
           )}
+          <div>
+            <div className="type-caption text-ink-muted">Logged Date</div>
+            <div className="type-body font-medium text-ink mt-0.5 tabular-nums">
+              {discrepancy.createdAt ? new Date(discrepancy.createdAt).toLocaleDateString() : "—"}
+            </div>
+          </div>
           {discrepancy.supplierName && discrepancy.supplierName !== "—" && (
             <div className="col-span-2 sm:col-span-3">
               <div className="type-caption text-ink-muted">Supplier</div>

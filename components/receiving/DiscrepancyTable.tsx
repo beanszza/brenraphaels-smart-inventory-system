@@ -43,10 +43,13 @@ export default function DiscrepancyTable({
 
   return (
     <div className="overflow-x-auto custom-scrollbar">
-      <table className="w-full min-w-[740px] border-collapse">
+      <table className="w-full min-w-[960px] border-collapse">
         <thead>
           <tr className="border-b border-divider">
             <th className="sticky left-0 z-20 bg-surface pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap min-w-[150px]">Discrepancy No.</th>
+            <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">Date</th>
+            <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">GRN No.</th>
+            <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">Supplier</th>
             <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">Type</th>
             <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">Item name</th>
             <th className="pb-2.5 pt-1 pr-6 type-table-header text-ink-muted text-right whitespace-nowrap">Variance</th>
@@ -58,7 +61,7 @@ export default function DiscrepancyTable({
         <tbody className="divide-y divide-divider">
           {discrepancies.length === 0 ? (
             <tr>
-              <td colSpan={7} className="py-12 text-center type-body text-ink-muted">
+              <td colSpan={10} className="py-12 text-center type-body text-ink-muted">
                 No discrepancies found
               </td>
             </tr>
@@ -76,6 +79,15 @@ export default function DiscrepancyTable({
                 >
                   <td className="sticky left-0 z-10 bg-surface group-hover:bg-page transition-colors py-3 pr-4 type-body font-medium text-primary whitespace-nowrap tabular-nums min-w-[150px]">
                     {d.discrepancyNumber}
+                  </td>
+                  <td className="py-3 pr-4 type-body text-ink whitespace-nowrap tabular-nums">
+                    {d.createdAt ? new Date(d.createdAt).toLocaleDateString() : "—"}
+                  </td>
+                  <td className="py-3 pr-4 type-body text-ink whitespace-nowrap tabular-nums">
+                    {d.grnNumber || "—"}
+                  </td>
+                  <td className="py-3 pr-4 type-body text-ink max-w-[160px] truncate" title={d.supplierName}>
+                    {d.supplierName || "—"}
                   </td>
                   <td className="py-3 pr-4 type-body text-ink whitespace-nowrap">
                     {isShort ? "Shortage" : isOver ? "Over Supply" : "Rejected"}

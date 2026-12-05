@@ -293,6 +293,7 @@ export interface RtvRecord {
   trackingNumber?: string;
   carrier?: string;
   shippedDate?: string;
+  dispatchedDate?: string;
   createdAt: string;
   createdBy?: string;
   creditNoteNumber?: string;

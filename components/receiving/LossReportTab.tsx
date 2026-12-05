@@ -193,11 +193,13 @@ export default function LossReportTab({ initialLossReports }: { initialLossRepor
       ) : (
         <div className="rounded-card border border-border bg-surface p-5">
           <div className="overflow-x-auto custom-scrollbar">
-            <table className="w-full min-w-[760px] border-collapse">
+            <table className="w-full min-w-[940px] border-collapse">
               <thead>
                 <tr className="border-b border-divider">
                   <th className="sticky left-0 z-20 bg-surface pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap min-w-[150px]">Report No.</th>
                   <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">Date</th>
+                  <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">GRN No.</th>
+                  <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">Supplier</th>
                   <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">Item name</th>
                   <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-right whitespace-nowrap">Lost qty</th>
                   <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">Reason</th>
@@ -208,7 +210,7 @@ export default function LossReportTab({ initialLossReports }: { initialLossRepor
               <tbody className="divide-y divide-divider">
                 {paginatedList.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="py-12 text-center type-body text-ink-muted">
+                    <td colSpan={9} className="py-12 text-center type-body text-ink-muted">
                       No loss reports found
                     </td>
                   </tr>
@@ -220,8 +222,14 @@ export default function LossReportTab({ initialLossReports }: { initialLossRepor
                       <td className="sticky left-0 z-10 bg-surface group-hover:bg-page transition-colors py-3 pr-4 type-body font-medium text-primary whitespace-nowrap tabular-nums min-w-[150px]">
                         {r.lossReportNumber}
                       </td>
-                      <td className="py-3 pr-4 type-body text-ink whitespace-nowrap">
+                      <td className="py-3 pr-4 type-body text-ink whitespace-nowrap tabular-nums">
                         {new Date(r.createdAt).toLocaleDateString()}
+                      </td>
+                      <td className="py-3 pr-4 type-body text-ink whitespace-nowrap tabular-nums">
+                        {r.grnNumber || "—"}
+                      </td>
+                      <td className="py-3 pr-4 type-body text-ink max-w-[160px] truncate" title={r.supplierName}>
+                        {r.supplierName || "—"}
                       </td>
                       <td className="py-3 pr-4 type-body text-ink max-w-[200px] truncate" title={r.itemName}>
                         {r.itemName}
@@ -380,6 +388,12 @@ export default function LossReportTab({ initialLossReports }: { initialLossRepor
               )}
 
               <div className="pt-1 space-y-1 type-caption text-ink-muted">
+                {selectedReport.createdBy && (
+                  <div>
+                    Recorded by <span className="font-medium text-ink">{selectedReport.createdBy}</span>
+                    {selectedReport.createdAt && ` on ${new Date(selectedReport.createdAt).toLocaleString()}`}
+                  </div>
+                )}
                 <div>
                   Authorised by <span className="font-medium text-ink">{selectedReport.authorisedBy || "System Admin"}</span>
                 </div>
