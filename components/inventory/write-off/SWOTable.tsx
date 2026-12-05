@@ -70,28 +70,28 @@ export function SWOTable({
       <table className="w-full min-w-[820px] border-collapse">
         <thead>
           <tr className="border-b border-divider">
-            <th className="sticky left-0 z-20 bg-surface pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap min-w-[160px]">
+            <th className="sticky left-0 z-20 bg-surface pb-3 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap min-w-[145px]">
               Write-Off No.
             </th>
-            <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">
+            <th className="pb-3 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">
               Request date
             </th>
-            <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">
+            <th className="pb-3 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">
               Requested by
             </th>
-            <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">
+            <th className="pb-3 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap min-w-[180px]">
               Item
             </th>
-            <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">
+            <th className="pb-3 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap min-w-[165px]">
               Batch / lot
             </th>
-            <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">
+            <th className="pb-3 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">
               Reasons
             </th>
-            <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">
+            <th className="pb-3 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">
               Status
             </th>
-            <th className="w-16 pb-2.5 pt-1 pl-4 type-table-header text-ink-muted text-center whitespace-nowrap">
+            <th className="w-16 pb-3 pt-1 pl-4 type-table-header text-ink-muted text-center whitespace-nowrap">
               Actions
             </th>
           </tr>
@@ -178,10 +178,18 @@ export function SWOTable({
                 });
               }
 
+              const allItemNames = swo.items.map((it) => it.itemName);
+              const primaryItemName = allItemNames[0] || "—";
+              const extraItemsCount = Math.max(0, allItemNames.length - 1);
+
+              const allLots = swo.items.flatMap((it) => it.lines.map((l) => l.lotCode));
+              const primaryLotCode = allLots[0] || "—";
+              const extraLotsCount = Math.max(0, allLots.length - 1);
+
               return (
                 <tr key={swo.writeOffId} className="hover:bg-page transition-colors group">
                   {/* SWO Number */}
-                  <td className="sticky left-0 z-10 bg-surface group-hover:bg-page transition-colors py-3 pr-4 type-body font-medium text-primary whitespace-nowrap tabular-nums min-w-[160px]">
+                  <td className="sticky left-0 z-10 bg-surface group-hover:bg-page transition-colors py-3.5 pr-4 type-body font-medium text-primary whitespace-nowrap tabular-nums min-w-[145px]">
                     <button
                       type="button"
                       onClick={() => onView(swo)}
@@ -192,62 +200,68 @@ export function SWOTable({
                   </td>
 
                   {/* Request Date */}
-                  <td className="py-3 pr-4 type-body text-ink whitespace-nowrap">
+                  <td className="py-3.5 pr-4 type-body text-ink whitespace-nowrap">
                     {fmtDate(swo.requestedAt)}
                   </td>
 
                   {/* Requested By */}
-                  <td className="py-3 pr-4 type-body text-ink whitespace-nowrap">
+                  <td className="py-3.5 pr-4 type-body text-ink whitespace-nowrap">
                     {swo.requestedByName || swo.requestedBy}
                   </td>
 
                   {/* Item */}
-                  <td className="py-3 pr-4 type-body text-ink">
-                    <div className="text-ink">
-                      {swo.items.map((it) => it.itemName).slice(0, 2).join(", ")}
-                      {swo.items.length > 2 ? ` +${swo.items.length - 2} more` : ""}
+                  <td className="py-3.5 pr-4 type-body text-ink max-w-[230px]">
+                    <div
+                      className="truncate text-ink"
+                      title={allItemNames.join(", ")}
+                    >
+                      {primaryItemName}
                     </div>
-                    {swo.items.length > 1 && (
-                      <div className="type-caption text-ink-muted">
-                        {swo.items.length} items
+                    {extraItemsCount > 0 && (
+                      <div
+                        className="mt-0.5 type-caption text-ink-muted whitespace-nowrap"
+                        title={allItemNames.join(", ")}
+                      >
+                        +{extraItemsCount} more {extraItemsCount === 1 ? "item" : "items"}
                       </div>
                     )}
                   </td>
 
                   {/* Batch / Lot */}
-                  <td className="py-3 pr-4 type-body text-ink whitespace-nowrap">
-                    {(() => {
-                      const allLots = swo.items.flatMap((it) => it.lines.map((l) => l.lotCode));
-                      return (
-                        <>
-                          <div className="text-ink tabular-nums">
-                            {allLots.slice(0, 2).join(", ") || "—"}
-                            {allLots.length > 2 ? ` +${allLots.length - 2} more` : ""}
-                          </div>
-                          {allLots.length > 1 && (
-                            <div className="type-caption text-ink-muted">
-                              {allLots.length} lots
-                            </div>
-                          )}
-                        </>
-                      );
-                    })()}
+                  <td className="py-3.5 pr-4 type-body text-ink max-w-[200px]">
+                    <div
+                      className="truncate text-ink tabular-nums"
+                      title={allLots.join(", ")}
+                    >
+                      {primaryLotCode}
+                    </div>
+                    {extraLotsCount > 0 && (
+                      <div
+                        className="mt-0.5 type-caption text-ink-muted whitespace-nowrap"
+                        title={allLots.join(", ")}
+                      >
+                        +{extraLotsCount} more {extraLotsCount === 1 ? "lot" : "lots"}
+                      </div>
+                    )}
                   </td>
 
                   {/* Reasons */}
-                  <td className="py-3 pr-4 type-body text-ink-muted">
-                    <span className="line-clamp-1">
+                  <td className="py-3.5 pr-4 type-body text-ink-muted max-w-[150px]">
+                    <span
+                      className="block truncate"
+                      title={distinctReasons.join(", ")}
+                    >
                       {distinctReasons.join(", ") || "—"}
                     </span>
                   </td>
 
                   {/* Status */}
-                  <td className="py-3 pr-4 whitespace-nowrap">
+                  <td className="py-3.5 pr-4 whitespace-nowrap">
                     <SWOStatusBadge status={swo.status} />
                   </td>
 
                   {/* Actions */}
-                  <td className="w-16 py-3 pl-4 text-center whitespace-nowrap">
+                  <td className="w-16 py-3.5 pl-4 text-center whitespace-nowrap">
                     {actions.length === 1 ? (
                       <button
                         type="button"
