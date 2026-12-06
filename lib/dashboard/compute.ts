@@ -21,7 +21,7 @@ const round1 = (n: number) => Math.round(n * 10) / 10;
 const DAY = 86_400_000;
 
 export function isLowStock(item: Pick<ItemRow, "stock" | "min">) {
-  return item.stock <= item.min;
+  return item.min > 0 ? item.stock <= item.min : item.stock < 0;
 }
 
 export function inventoryByCategory(items: ItemRow[]): CategorySlice[] {
@@ -126,40 +126,43 @@ export function procurementTrendForRange(orders: OrderRow[], from: Date, to: Dat
 export function productionQuality(batches: BatchRow[]): QualitySlice[] {
   let passed = 0, rejected = 0, cancelled = 0, inProgress = 0;
   for (const b of batches) {
-    const status = b.status.toLowerCase(), quality = b.qualityStatus.toLowerCase();
-    if (status === "cancelled") cancelled++;
-    else if (status === "rejected" || quality === "rejected") rejected++;
-    else if (quality === "passed") passed++;
+    const status = b.status.toLowerCase().trim();
+    const quality = b.qualityStatus.toLowerCase().trim();
+    if (status === "cancelled" || status === "canceled") cancelled++;
+    else if (status === "rejected" || quality === "rejected" || quality === "failed" || quality === "fail") rejected++;
+    else if (quality === "passed" || quality === "pass" || quality === "approved") passed++;
     else inProgress++;
   }
   return [
-    { name: "Passed", value: passed, color: "#16a34a" },
-    { name: "Rejected", value: rejected, color: "#e11d48" },
-    { name: "Cancelled", value: cancelled, color: "#dc2626" },
-    { name: "In progress", value: inProgress, color: "#ca8a04" },
+    { name: "Passed", value: passed, color: "#5b2a86" },
+    { name: "Rejected", value: rejected, color: "#dc2626" },
+    { name: "Cancelled", value: cancelled, color: "#a1a1aa" },
+    { name: "In progress", value: inProgress, color: "#c9b3e0" },
   ].filter((s) => s.value > 0);
 }
 
 /** Percentage change against the previous month; null when there is nothing to compare. */
 export function batchesTrend(batches: BatchRow[], now: Date): { thisMonth: number; trend: number | null } {
+  const active = batches.filter((b) => !["cancelled", "canceled"].includes(b.status.toLowerCase().trim()));
   const prev = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1));
-  const thisMonth = batches.filter((b) => inMonth(b.productionDate, now.getUTCFullYear(), now.getUTCMonth())).length;
-  const last = batches.filter((b) => inMonth(b.productionDate, prev.getUTCFullYear(), prev.getUTCMonth())).length;
+  const thisMonth = active.filter((b) => inMonth(b.productionDate, now.getUTCFullYear(), now.getUTCMonth())).length;
+  const last = active.filter((b) => inMonth(b.productionDate, prev.getUTCFullYear(), prev.getUTCMonth())).length;
   return { thisMonth, trend: last > 0 ? round1(((thisMonth - last) / last) * 100) : null };
 }
 
 /** Count of batches within [from, to] compared against the immediately preceding equal-length window. */
 export function batchesTrendForRange(batches: BatchRow[], from: Date, to: Date): { thisMonth: number; trend: number | null } {
+  const active = batches.filter((b) => !["cancelled", "canceled"].includes(b.status.toLowerCase().trim()));
   const fromMs = from.getTime();
   const toMs = to.getTime();
   const duration = Math.max(DAY, toMs - fromMs + 1);
   const prevFromMs = fromMs - duration;
   const prevToMs = fromMs - 1;
-  const current = batches.filter((b) => {
+  const current = active.filter((b) => {
     const t = b.productionDate.getTime();
     return t >= fromMs && t <= toMs;
   }).length;
-  const previous = batches.filter((b) => {
+  const previous = active.filter((b) => {
     const t = b.productionDate.getTime();
     return t >= prevFromMs && t <= prevToMs;
   }).length;
@@ -174,7 +177,7 @@ export function supplierPerformance(orders: SupplierOrderRow[], receipts: Suppli
     const received = orders.filter((o) => o.supplier === supplier && o.firstReceived);
     const grns = receipts.filter((r) => r.supplier === supplier);
     if (!received.length && !grns.length) continue;
-    const lead = received.map((o) => (o.firstReceived!.getTime() - o.orderDate.getTime()) / DAY);
+    const lead = received.map((o) => Math.max(0, (o.firstReceived!.getTime() - o.orderDate.getTime()) / DAY));
     const onTime = received.filter((o) => o.firstReceived!.getTime() <= o.expected.getTime() + DAY - 1).length;
     scores.push({
       supplier,
@@ -189,9 +192,11 @@ export function supplierPerformance(orders: SupplierOrderRow[], receipts: Suppli
 export function distributionByBranch(transfers: TransferRow[]): BranchFlow[] {
   const byBranch = new Map<string, BranchFlow>();
   for (const t of transfers) {
+    const status = t.status.toLowerCase().trim();
+    if (status === "cancelled" || status === "canceled") continue;
     const row = byBranch.get(t.branch) ?? { branch: t.branch, transfers: 0, received: 0 };
     row.transfers++;
-    if (t.receivedDate || t.status.toLowerCase() === "received") row.received++;
+    if (t.receivedDate || status === "received") row.received++;
     byBranch.set(t.branch, row);
   }
   return [...byBranch.values()].sort((a, b) => b.transfers - a.transfers);

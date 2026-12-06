@@ -24,12 +24,16 @@ function KpiCard({
   const TrendIcon = isPositive ? ArrowUp : ArrowDown;
 
   return (
-    <div className="rounded-card border border-border bg-surface px-5 py-4 flex flex-col justify-between gap-1">
-      <span className="type-caption font-medium text-ink-muted">{title}</span>
+    <section className="relative overflow-hidden rounded-card border border-border bg-surface px-5 py-4 flex min-w-0 flex-col items-start justify-between gap-1.5 transition-colors hover:border-focus/60">
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 top-0 h-0.5 bg-violet-progress opacity-85"
+      />
+      <h2 className="type-body-secondary font-medium text-ink-muted">{title}</h2>
 
-      <div className="type-stat-value text-ink tabular-nums tracking-tight">
+      <p className="type-stat-value text-ink tabular-nums tracking-tight">
         {value.toLocaleString()}
-      </div>
+      </p>
 
       {trend !== null ? (
         <p
@@ -51,7 +55,7 @@ function KpiCard({
           {subtitle}
         </p>
       )}
-    </div>
+    </section>
   );
 }
 
@@ -63,7 +67,7 @@ export default function KpiCards({
   isRangeFiltered?: boolean;
 }) {
   return (
-    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
+    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
       {kpiData.activeInventory && (
         <KpiCard
           title="Active Inventory"
@@ -87,8 +91,8 @@ export default function KpiCards({
           value={kpiData.productionBatches.value}
           subtitle={
             isRangeFiltered
-              ? "Scheduled or completed in selected range"
-              : "Scheduled or completed this month"
+              ? "Active batches in selected range"
+              : "Active batches this month"
           }
           trend={kpiData.productionBatches.trend}
           trendComparisonLabel={

@@ -48,10 +48,10 @@ export default async function AnalyticsDashboardPage(props?: {
 
   return (
     <div className="page-container px-4 sm:px-8 w-full min-h-full space-y-5 animate-page-in">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="min-w-0">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0 space-y-0.5">
           <h1 className="type-page-title text-ink tracking-tight">Dashboard</h1>
-          <p className="mt-0.5 type-body-secondary text-ink-muted">
+          <p className="type-body-secondary text-ink-muted">
             Overview of inventory, procurement, production, and distribution metrics.
           </p>
         </div>

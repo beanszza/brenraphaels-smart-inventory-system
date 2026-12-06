@@ -74,6 +74,13 @@
   /* ─── 02 & 07 · Color: Scrim, Gradients & Brand Lockup ─── */
   --scrim: rgb(23 15 31 / 0.45);
   --gradient-login: linear-gradient(90deg, #1f0f31 0%, #361a56 50%, #5b2a86 100%);
+  --gradient-violet-primary: linear-gradient(135deg, #5b2a86 0%, #7c3aed 100%);
+  --gradient-violet-bar: linear-gradient(180deg, #7c3aed 0%, #5b2a86 100%);
+  --gradient-violet-bar-soft: linear-gradient(180deg, #dfd0f2 0%, #c9b3e0 100%);
+  --gradient-violet-progress: linear-gradient(90deg, #5b2a86 0%, #7c3aed 100%);
+  --gradient-violet-surface: linear-gradient(135deg, #fbf8ff 0%, #f3ecfb 100%);
+  --brand-bar-soft: #c9b3e0;
+  --brand-bar-track: #f1edf6;
   --brand-lockup-tile-border: #ece6f2;
   --brand-lockup-wordmark-light: #2a0f3f;
   --brand-lockup-caption-light: #7a5899;
@@ -151,6 +158,13 @@
 
   --scrim: rgb(10 6 16 / 0.65);
   --gradient-login: linear-gradient(90deg, #171320 0%, #2a1842 50%, #4a226e 100%);
+  --gradient-violet-primary: linear-gradient(135deg, #a875e6 0%, #cba5ed 100%);
+  --gradient-violet-bar: linear-gradient(180deg, #c49cf2 0%, #8c52cc 100%);
+  --gradient-violet-bar-soft: linear-gradient(180deg, #6d4899 0%, #4e3170 100%);
+  --gradient-violet-progress: linear-gradient(90deg, #8c52cc 0%, #cba5ed 100%);
+  --gradient-violet-surface: linear-gradient(135deg, #241933 0%, #2d1e42 100%);
+  --brand-bar-soft: #6d4899;
+  --brand-bar-track: #30243e;
   --brand-lockup-tile-border: #41364e;
   --brand-lockup-wordmark-light: #f3edf9;
   --brand-lockup-caption-light: #cdb8e6;
@@ -427,6 +441,26 @@
 
 @utility bg-login-gradient {
   background-image: var(--gradient-login);
+}
+
+@utility bg-violet-gradient {
+  background-image: var(--gradient-violet-primary);
+}
+
+@utility bg-violet-progress {
+  background-image: var(--gradient-violet-progress);
+}
+
+@utility bg-violet-bar-soft {
+  background-color: var(--brand-bar-soft);
+}
+
+@utility bg-violet-track {
+  background-color: var(--brand-bar-track);
+}
+
+@utility bg-violet-surface {
+  background-image: var(--gradient-violet-surface);
 }
 
 /* ─── Table Utilities (Stage 3G & Stage 6 Hand-Built Tables) ─── */

@@ -8,16 +8,16 @@ const QUALITY_STYLES: Record<
   { bar: string; dot: string; bg: string; text: string }
 > = {
   Passed: {
-    bar: "bg-success",
-    dot: "bg-success",
-    bg: "bg-status-green-bg",
-    text: "text-status-green-fg",
-  },
-  "In progress": {
-    bar: "bg-primary",
+    bar: "bg-violet-progress",
     dot: "bg-primary",
     bg: "bg-status-purple-bg",
     text: "text-status-purple-fg",
+  },
+  "In progress": {
+    bar: "bg-violet-bar-soft",
+    dot: "bg-violet-bar-soft",
+    bg: "bg-tint-soft",
+    text: "text-primary",
   },
   Rejected: {
     bar: "bg-destructive",
@@ -26,8 +26,8 @@ const QUALITY_STYLES: Record<
     text: "text-status-red-fg",
   },
   Cancelled: {
-    bar: "bg-ink-muted",
-    dot: "bg-ink-muted",
+    bar: "bg-ink-disabled",
+    dot: "bg-ink-disabled",
     bg: "bg-status-gray-bg",
     text: "text-status-gray-fg",
   },
@@ -52,9 +52,9 @@ export default function ProductionQualityChart({
   const passRate = Math.round((passed / total) * 100);
 
   return (
-    <div className="rounded-card border border-border bg-surface p-5 flex flex-col justify-between h-full gap-4">
+    <section className="rounded-card border border-border bg-surface p-5 flex min-w-0 flex-col justify-between h-full gap-4">
       <div>
-        <p className="type-caption font-medium text-ink-muted">
+        <p className="type-body-secondary font-medium text-ink-muted">
           Production Quality
         </p>
         <h3 className="type-card-title text-ink mt-0.5 tracking-tight">
@@ -65,16 +65,16 @@ export default function ProductionQualityChart({
 
       <div className="space-y-4 flex-1">
         <div
-          className="h-2 w-full rounded-pill bg-status-gray-bg overflow-hidden flex gap-0.5"
+          className="h-2.5 w-full rounded-pill bg-violet-track overflow-hidden flex gap-0.5"
           role="img"
           aria-label={`Production quality breakdown: ${passRate}% passed`}
         >
           {productionQuality.map((d) => {
             const style = QUALITY_STYLES[d.name] ?? {
-              bar: "bg-primary",
+              bar: "bg-violet-progress",
               dot: "bg-primary",
-              bg: "bg-subtle",
-              text: "text-ink",
+              bg: "bg-status-purple-bg",
+              text: "text-status-purple-fg",
             };
             const widthPct = (d.value / total) * 100;
             return (
@@ -88,23 +88,23 @@ export default function ProductionQualityChart({
           })}
         </div>
 
-        <div className="space-y-2.5">
+        <ul className="space-y-2.5">
           {productionQuality.map((d) => {
             const style = QUALITY_STYLES[d.name] ?? {
-              bar: "bg-primary",
+              bar: "bg-violet-progress",
               dot: "bg-primary",
-              bg: "bg-subtle",
-              text: "text-ink",
+              bg: "bg-status-purple-bg",
+              text: "text-status-purple-fg",
             };
             const pct = Math.round((d.value / total) * 100);
             return (
-              <div
+              <li
                 key={d.name}
                 className="flex items-center justify-between gap-3"
               >
                 <div className="flex items-center gap-2 min-w-0">
                   <span
-                    className={`size-2 rounded-full shrink-0 ${style.dot}`}
+                    className={`size-2 rounded-pill shrink-0 ${style.dot}`}
                   />
                   <span className="type-body-secondary font-medium text-ink truncate">
                     {d.name}
@@ -120,11 +120,11 @@ export default function ProductionQualityChart({
                     {pct}%
                   </span>
                 </div>
-              </div>
+              </li>
             );
           })}
-        </div>
+        </ul>
       </div>
-    </div>
+    </section>
   );
 }

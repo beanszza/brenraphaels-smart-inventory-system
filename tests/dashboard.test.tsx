@@ -15,7 +15,10 @@ vi.mock("next/headers", () => ({
   headers: async () => new Headers(),
   cookies: async () => ({ get: () => fake.signed ? { value: "session" } : undefined }),
 }));
-vi.mock("next/navigation", () => ({ redirect: (url: string) => { throw new Error(`Redirect: ${url}`); } }));
+vi.mock("next/navigation", () => ({
+  redirect: (url: string) => { throw new Error(`Redirect: ${url}`); },
+  useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
+}));
 vi.mock("@/lib/portal/client", () => ({ portalClient: {
   validate: async (_handle: string, module: string) => {
     fake.validate(module);

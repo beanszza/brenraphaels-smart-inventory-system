@@ -12,8 +12,8 @@ const METRICS: {
   unit: string;
   barClass: string;
 }[] = [
-  { key: "onTimeRate", label: "On-Time Rate", unit: "%", barClass: "bg-primary" },
-  { key: "avgLeadDays", label: "Avg Lead Time", unit: "d", barClass: "bg-primary" },
+  { key: "onTimeRate", label: "On-Time Rate", unit: "%", barClass: "bg-violet-progress" },
+  { key: "avgLeadDays", label: "Avg Lead Time", unit: "d", barClass: "bg-violet-progress" },
   { key: "defectRate", label: "Defect Rate", unit: "%", barClass: "bg-destructive" },
 ];
 
@@ -55,10 +55,10 @@ export default function SupplierPerformanceChart({
         : `${best.supplier} holds the lowest defect rate (${best.defectRate}%).`;
 
   return (
-    <div className="rounded-card border border-border bg-surface p-5 flex flex-col justify-between h-full gap-4">
+    <section className="rounded-card border border-border bg-surface p-5 flex min-w-0 flex-col justify-between h-full gap-4">
       <div className="space-y-3">
         <div>
-          <p className="type-caption font-medium text-ink-muted">
+          <p className="type-body-secondary font-medium text-ink-muted">
             Supplier Performance
           </p>
           <h3 className="type-card-title text-ink mt-0.5 tracking-tight">
@@ -77,8 +77,8 @@ export default function SupplierPerformanceChart({
                 onClick={() => setActiveMetric(m.key)}
                 className={`px-2.5 py-1 rounded-control type-caption font-medium text-center transition-colors cursor-pointer truncate ${
                   active
-                    ? "bg-primary text-on-brand border border-primary"
-                    : "bg-surface text-ink-secondary border border-input hover:bg-page hover:text-ink"
+                    ? "bg-violet-gradient text-on-brand border border-primary"
+                    : "bg-surface text-ink-secondary border border-input hover:bg-tint-soft hover:text-ink"
                 }`}
               >
                 {m.label}
@@ -88,44 +88,44 @@ export default function SupplierPerformanceChart({
         </div>
       </div>
 
-      <div className="space-y-3 flex-1">
+      <ol className="flex flex-col gap-3.5 flex-1">
         {sorted.map((s) => {
           const val = s[activeMetric];
           const pct = Math.min(100, Math.round((val / maxVal) * 100));
           return (
-            <div key={s.supplier} className="space-y-1.5">
-              <div className="flex items-center justify-between gap-3">
+            <li key={s.supplier} className="flex flex-col gap-1.5">
+              <div className="flex items-baseline justify-between gap-3">
                 <span
                   className="type-body-secondary font-medium text-ink truncate"
                   title={s.supplier}
                 >
                   {s.supplier}
                 </span>
-                <span className="type-body-secondary font-semibold tabular-nums text-ink shrink-0">
+                <span className="type-caption font-semibold tabular-nums text-ink-muted shrink-0">
                   {val}
                   {metric.unit}
                 </span>
               </div>
-              <div className="h-2 w-full rounded-pill bg-status-gray-bg overflow-hidden">
+              <div className="h-2.5 w-full rounded-pill bg-violet-track overflow-hidden">
                 <div
                   className={`h-full rounded-pill transition-all duration-300 ${metric.barClass}`}
                   style={{ width: `${Math.max(val > 0 ? 4 : 0, pct)}%` }}
                 />
               </div>
-            </div>
+            </li>
           );
         })}
-      </div>
+      </ol>
 
       {sorted.length > 1 && (
-        <p className="type-caption text-ink-muted">
+        <p className="type-caption font-medium text-ink-muted">
           Needs attention:{" "}
-          <span className="font-medium text-status-amber-fg">
+          <span className="text-status-amber-fg">
             {worst.supplier} ({worst[activeMetric]}
             {metric.unit})
           </span>
         </p>
       )}
-    </div>
+    </section>
   );
 }

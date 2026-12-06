@@ -133,4 +133,20 @@ describe("dashboard calculations", () => {
     expect(recs).toHaveLength(1);
     expect(recs[0]).toMatchObject({ id: "ITEM-1", supplier: "Acme", recommendedQty: 100, urgency: "High" });
   });
+
+  it("excludes cancelled batches and cancelled transfers and clamps negative supplier lead days", () => {
+    const b = (date: string, status = "Completed") => ({ productionDate: new Date(date), status, qualityStatus: "" });
+    expect(batchesTrend([b("2026-11-01"), b("2026-11-02", "Cancelled"), b("2026-10-05")], now)).toEqual({
+      thisMonth: 1,
+      trend: 0,
+    });
+    expect(distributionByBranch([
+      { branch: "North", status: "Received", receivedDate: new Date() },
+      { branch: "North", status: "Cancelled", receivedDate: null },
+    ])).toEqual([{ branch: "North", transfers: 1, received: 1 }]);
+    expect(supplierPerformance(
+      [{ supplier: "B", orderDate: new Date("2026-09-05T00:00:00Z"), expected: new Date("2026-09-06T00:00:00Z"), firstReceived: new Date("2026-09-04T00:00:00Z") }],
+      [],
+    )).toEqual([{ supplier: "B", avgLeadDays: 0, onTimeRate: 100, defectRate: 0 }]);
+  });
 });

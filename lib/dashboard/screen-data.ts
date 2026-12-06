@@ -8,8 +8,8 @@ import {
 } from "./compute";
 import type { DashboardAnalytics, DashboardDateRange } from "./types";
 
-/** Orders that have been placed but whose goods are not all in yet. */
-const OPEN_ORDER_STATUSES = ["Pending", "Approved", "Ordered", "Arrived"];
+/** Statuses that represent closed or non-open purchase orders (excluded from incoming stock). */
+const CLOSED_ORDER_STATUSES = ["Draft", "Cancelled", "Completed", "Closed", "Rejected"];
 const USAGE_WINDOW_DAYS = 90;
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const num = (value: unknown) => Number(value ?? 0);
@@ -47,7 +47,7 @@ async function loadItems(): Promise<ItemRow[]> {
       },
     }),
     prisma.purchaseOrderItems.findMany({
-      where: { PoId: { in: (await prisma.purchaseOrders.findMany({ where: { Status: { in: OPEN_ORDER_STATUSES } }, select: { PoId: true } })).map((p) => p.PoId) } },
+      where: { PoId: { in: (await prisma.purchaseOrders.findMany({ where: { Status: { notIn: CLOSED_ORDER_STATUSES } }, select: { PoId: true } })).map((p) => p.PoId) } },
       select: { ItemId: true, PoItemQuantity: true, ReceivedQuantity: true },
     }),
   ]);
@@ -65,9 +65,11 @@ async function loadItems(): Promise<ItemRow[]> {
 
 /** Material consumed by production per item, and how many days of ledger history exist to measure it over. */
 async function loadUsage(now: Date, parsed: ParsedRange | null) {
-  const postedFilter = parsed
-    ? { gte: parsed.from, lte: parsed.to }
-    : { gte: new Date(now.getTime() - USAGE_WINDOW_DAYS * 86_400_000) };
+  // Always measure consumption velocity over up to USAGE_WINDOW_DAYS ending at the anchor date
+  // so 30-day forecasts remain accurate and never go blank on short ranges like "Today" or "Last 7 days".
+  const anchor = parsed ? parsed.to : now;
+  const windowStart = new Date(anchor.getTime() - USAGE_WINDOW_DAYS * 86_400_000);
+  const postedFilter = { gte: windowStart, lte: anchor };
 
   const [grouped, earliest] = await Promise.all([
     prisma.stockLedgers.groupBy({
@@ -75,14 +77,15 @@ async function loadUsage(now: Date, parsed: ParsedRange | null) {
       where: { MovementType: "PRODUCTION_ISSUE", PostedAt: postedFilter },
       _sum: { Quantity: true },
     }),
-    parsed ? Promise.resolve(null) : prisma.stockLedgers.aggregate({ _min: { PostedAt: true } }),
+    prisma.stockLedgers.aggregate({
+      where: { MovementType: "PRODUCTION_ISSUE", PostedAt: { lte: anchor } },
+      _min: { PostedAt: true },
+    }),
   ]);
 
-  const historyDays = parsed
-    ? parsed.spanDays
-    : earliest?._min.PostedAt
-      ? Math.ceil((now.getTime() - earliest._min.PostedAt.getTime()) / 86_400_000)
-      : 0;
+  const historyDays = earliest?._min.PostedAt
+    ? Math.max(1, Math.ceil((anchor.getTime() - earliest._min.PostedAt.getTime()) / 86_400_000))
+    : 0;
 
   return {
     used: new Map(grouped.map((g) => [g.ItemId, num(g._sum.Quantity)])),
@@ -91,7 +94,7 @@ async function loadUsage(now: Date, parsed: ParsedRange | null) {
 }
 
 async function loadSupplierScores(parsed: ParsedRange | null) {
-  const [suppliers, orders, receipts] = await Promise.all([
+  const [suppliers, orders, rangeReceipts] = await Promise.all([
     prisma.suppliers.findMany({ select: { SupplierId: true, CompanyName: true } }),
     prisma.purchaseOrders.findMany({
       where: {
@@ -108,9 +111,20 @@ async function loadSupplierScores(parsed: ParsedRange | null) {
       select: { PoId: true, SupplierId: true, ReceivedDate: true, Status: true },
     }),
   ]);
+
+  // For lead-time & punctuality of orders placed in the selected range, look up each order's
+  // actual first non-cancelled receipt even if it arrived after the range end date.
+  const orderPoIds = orders.map((o) => o.PoId);
+  const orderReceipts = parsed && orderPoIds.length > 0
+    ? await prisma.goodsReceipts.findMany({
+        where: { PoId: { in: orderPoIds }, Status: { not: "Cancelled" } },
+        select: { PoId: true, ReceivedDate: true },
+      })
+    : rangeReceipts;
+
   const names = new Map(suppliers.map((s) => [s.SupplierId, s.CompanyName]));
   const firstReceived = new Map<number, Date>();
-  for (const r of receipts) {
+  for (const r of orderReceipts) {
     const seen = firstReceived.get(r.PoId);
     if (!seen || r.ReceivedDate < seen) firstReceived.set(r.PoId, r.ReceivedDate);
   }
@@ -119,7 +133,7 @@ async function loadSupplierScores(parsed: ParsedRange | null) {
       supplier: names.get(o.SupplierId) ?? `Supplier ${o.SupplierId}`,
       orderDate: o.OrderDate, expected: o.ExpectedArrivalDate, firstReceived: firstReceived.get(o.PoId) ?? null,
     })),
-    receipts.map((r) => ({ supplier: names.get(r.SupplierId) ?? `Supplier ${r.SupplierId}`, rejected: r.Status === "Rejected" })),
+    rangeReceipts.map((r) => ({ supplier: names.get(r.SupplierId) ?? `Supplier ${r.SupplierId}`, rejected: r.Status === "Rejected" })),
   );
 }
 

@@ -27,9 +27,9 @@ export default function DistributionAnalyticsChart({
   const totalReceived = sorted.reduce((sum, b) => sum + b.received, 0);
 
   return (
-    <div className="rounded-card border border-border bg-surface p-5 flex flex-col justify-between h-full gap-4">
+    <section className="rounded-card border border-border bg-surface p-5 flex min-w-0 flex-col justify-between h-full gap-4">
       <div>
-        <p className="type-caption font-medium text-ink-muted">
+        <p className="type-body-secondary font-medium text-ink-muted">
           Distribution Analytics
         </p>
         <h3 className="type-card-title text-ink mt-0.5 tracking-tight">
@@ -37,44 +37,49 @@ export default function DistributionAnalyticsChart({
         </h3>
       </div>
 
-      <div className="space-y-3 flex-1">
+      <ol className="flex flex-col gap-3.5 flex-1">
         {sorted.map((branch) => {
+          const sharePct =
+            branch.transfers > 0
+              ? Math.round((branch.received / branch.transfers) * 100)
+              : 0;
           const barPct = Math.max(
             branch.received > 0 ? 4 : 0,
             Math.round((branch.received / maxTransfers) * 100),
           );
           return (
-            <div key={branch.branch} className="space-y-1.5">
-              <div className="flex items-center justify-between gap-3">
+            <li key={branch.branch} className="flex flex-col gap-1.5">
+              <div className="flex items-baseline justify-between gap-3">
                 <span
                   className="type-body-secondary font-medium text-ink truncate"
                   title={branch.branch}
                 >
                   {branch.branch}
                 </span>
-                <span className="type-caption font-semibold tabular-nums text-ink shrink-0">
-                  {branch.received.toLocaleString()}{" "}
-                  <span className="font-normal text-ink-muted">
-                    / {branch.transfers.toLocaleString()} transfers
-                  </span>
+                <span className="type-caption font-medium tabular-nums text-ink-muted shrink-0">
+                  {sharePct}%
                 </span>
               </div>
-              <div className="h-2 w-full rounded-pill bg-status-gray-bg overflow-hidden">
+              <div className="h-2.5 w-full rounded-pill bg-violet-track overflow-hidden">
                 <div
-                  className="h-full rounded-pill bg-primary transition-all duration-300"
+                  className="h-full rounded-pill bg-violet-progress transition-all duration-300"
                   style={{ width: `${barPct}%` }}
                 />
               </div>
-            </div>
+              <span className="type-caption tabular-nums text-ink-muted">
+                {branch.received.toLocaleString()} received · {branch.transfers.toLocaleString()}{" "}
+                {branch.transfers === 1 ? "transfer" : "transfers"}
+              </span>
+            </li>
           );
         })}
-      </div>
+      </ol>
 
-      <p className="type-caption text-ink-muted">
+      <p className="type-caption font-medium text-ink-muted">
         {totalReceived.toLocaleString()} received out of{" "}
         {totalTransfers.toLocaleString()} total transfers across {sorted.length}{" "}
         {sorted.length === 1 ? "location" : "locations"}.
       </p>
-    </div>
+    </section>
   );
 }

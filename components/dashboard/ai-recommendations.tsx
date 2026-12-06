@@ -11,7 +11,7 @@ import { EmptyChart } from "./EmptyChart";
 const URGENCY_VARIANT: Record<Urgency, NonNullable<BadgeProps["variant"]>> = {
   High: "destructive",
   Medium: "warning",
-  Low: "success",
+  Low: "purple",
 };
 
 function UrgencyBadge({ level }: { level: Urgency }) {
@@ -41,9 +41,9 @@ export function ProcurementRecommendationCard({
       : `${count} reorder ${count === 1 ? "suggestion" : "suggestions"} based on stock and usage.`;
 
   return (
-    <div className="rounded-card border border-border bg-surface p-5 flex flex-col justify-between h-full gap-4">
+    <section className="rounded-card border border-border bg-surface p-5 flex min-w-0 flex-col justify-between h-full gap-4">
       <div>
-        <p className="type-caption font-medium text-ink-muted">
+        <p className="type-body-secondary font-medium text-ink-muted">
           Procurement Recommendations
         </p>
         <h3 className="type-card-title text-ink mt-0.5 tracking-tight">
@@ -51,22 +51,22 @@ export function ProcurementRecommendationCard({
         </h3>
       </div>
 
-      <div className="space-y-3.5 flex-1">
+      <ul className="flex flex-col divide-y divide-divider flex-1">
         {procurementRecommendations.map((rec) => (
-          <div
+          <li
             key={rec.id}
-            className="flex items-start justify-between gap-4"
+            className="flex items-start justify-between gap-4 py-2.5 first:pt-0 last:pb-0 rounded-inner transition-colors"
           >
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2 flex-wrap">
-                <span className="type-table-id tabular-nums whitespace-nowrap text-primary">
+                <span className="px-2 py-0.5 rounded-pill bg-status-purple-bg text-status-purple-fg type-badge-compact tabular-nums whitespace-nowrap">
                   {rec.id}
                 </span>
                 <span className="type-body-secondary font-semibold text-ink truncate">
                   {rec.item}
                 </span>
               </div>
-              <p className="type-caption text-ink-muted mt-0.5 leading-relaxed">
+              <p className="type-caption text-ink-muted mt-1 leading-relaxed">
                 {rec.reason} · <span className="text-ink-secondary">{rec.supplier}</span>
               </p>
             </div>
@@ -78,10 +78,10 @@ export function ProcurementRecommendationCard({
               </span>
               <UrgencyBadge level={rec.urgency} />
             </div>
-          </div>
+          </li>
         ))}
-      </div>
-    </div>
+      </ul>
+    </section>
   );
 }
 
@@ -110,9 +110,9 @@ export function InventoryForecastCard({
       : `${sorted.length} tracked ${sorted.length === 1 ? "item" : "items"} covered for 30-day demand.`;
 
   return (
-    <div className="rounded-card border border-border bg-surface p-5 flex flex-col justify-between h-full gap-4">
+    <section className="rounded-card border border-border bg-surface p-5 flex min-w-0 flex-col justify-between h-full gap-4">
       <div>
-        <p className="type-caption font-medium text-ink-muted">
+        <p className="type-body-secondary font-medium text-ink-muted">
           Inventory Demand Forecast
         </p>
         <h3 className="type-card-title text-ink mt-0.5 tracking-tight">
@@ -120,7 +120,7 @@ export function InventoryForecastCard({
         </h3>
       </div>
 
-      <div className="space-y-3.5 flex-1">
+      <ol className="flex flex-col gap-3.5 flex-1">
         {sorted.map((fc) => {
           const fillPct = Math.min(
             100,
@@ -133,17 +133,20 @@ export function InventoryForecastCard({
               ? "bg-destructive"
               : fc.urgency === "Medium"
                 ? "bg-warning"
-                : "bg-success";
+                : "bg-violet-progress";
 
           return (
-            <div key={fc.sku} className="space-y-1.5">
-              <div className="flex items-start justify-between gap-3">
+            <li key={fc.sku} className="flex flex-col gap-1.5">
+              <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    <span className="type-body-secondary font-semibold text-ink truncate">
+                  <div className="flex items-baseline gap-1.5 min-w-0">
+                    <span
+                      className="type-body-secondary font-semibold text-ink truncate"
+                      title={fc.item}
+                    >
                       {fc.item}
                     </span>
-                    <span className="type-caption tabular-nums whitespace-nowrap text-ink-muted">
+                    <span className="type-caption tabular-nums whitespace-nowrap text-ink-muted shrink-0">
                       {fc.sku}
                     </span>
                   </div>
@@ -162,17 +165,17 @@ export function InventoryForecastCard({
                 </div>
               </div>
 
-              <div className="h-2 w-full rounded-pill bg-status-gray-bg overflow-hidden">
+              <div className="h-2.5 w-full rounded-pill bg-violet-track overflow-hidden">
                 <div
                   className={`h-full rounded-pill transition-all duration-300 ${barClass}`}
                   style={{ width: `${Math.max(fillPct > 0 ? 4 : 0, fillPct)}%` }}
                 />
               </div>
-            </div>
+            </li>
           );
         })}
-      </div>
-    </div>
+      </ol>
+    </section>
   );
 }
 
