@@ -645,25 +645,22 @@ export default function RtvTab({ initialReturns }: { initialReturns: RtvRecord[]
       ) : (
         <div className="rounded-card border border-border bg-surface p-5">
           <div className="overflow-x-auto custom-scrollbar">
-            <table className="w-full min-w-[820px] border-collapse">
+            <table className="w-full min-w-[720px] border-collapse">
               <thead>
                 <tr className="border-b border-divider">
-                  <th className="sticky left-0 z-20 bg-surface pb-2.5 pt-1 pr-3 type-table-header text-ink-muted text-left whitespace-nowrap">RTV No.</th>
-                  <th className="pb-2.5 pt-1 pr-3 type-table-header text-ink-muted text-left whitespace-nowrap">Date</th>
-                  <th className="pb-2.5 pt-1 pr-3 type-table-header text-ink-muted text-left whitespace-nowrap">GRN No.</th>
-                  <th className="pb-2.5 pt-1 pr-3 type-table-header text-ink-muted text-left whitespace-nowrap">Supplier</th>
-                  <th className="pb-2.5 pt-1 pr-3 type-table-header text-ink-muted text-left whitespace-nowrap">Item</th>
-                  <th className="pb-2.5 pt-1 pr-3 type-table-header text-ink-muted text-right whitespace-nowrap">Return qty</th>
-                  <th className="pb-2.5 pt-1 pr-3 type-table-header text-ink-muted text-left whitespace-nowrap">Reason</th>
-                  <th className="pb-2.5 pt-1 pr-3 type-table-header text-ink-muted text-left whitespace-nowrap">Credit Note</th>
-                  <th className="pb-2.5 pt-1 pr-3 type-table-header text-ink-muted text-left whitespace-nowrap">Status</th>
-                  <th className="w-12 pb-2.5 pt-1 pl-2 type-table-header text-ink-muted text-right whitespace-nowrap">Actions</th>
+                  <th className="sticky left-0 z-20 bg-surface pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap min-w-[150px]">RTV No.</th>
+                  <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">Supplier</th>
+                  <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">Item</th>
+                  <th className="pb-2.5 pt-1 pr-6 type-table-header text-ink-muted text-right whitespace-nowrap">Return qty</th>
+                  <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">Date</th>
+                  <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">Status</th>
+                  <th className="w-16 pb-2.5 pt-1 pl-4 type-table-header text-ink-muted text-right whitespace-nowrap">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-divider">
                 {paginatedList.length === 0 ? (
                   <tr>
-                    <td colSpan={10} className="py-12 text-center type-body text-ink-muted">
+                    <td colSpan={7} className="py-12 text-center type-body text-ink-muted">
                       No supplier returns found
                     </td>
                   </tr>
@@ -681,35 +678,26 @@ export default function RtvTab({ initialReturns }: { initialReturns: RtvRecord[]
                       onClick={() => setSelectedRtv(rtv)}
                       className="group hover:bg-page transition-colors cursor-pointer"
                     >
-                      <td className="sticky left-0 z-10 bg-surface group-hover:bg-page transition-colors py-3 pr-3 type-body font-medium text-primary whitespace-nowrap tabular-nums">
+                      <td className="sticky left-0 z-10 bg-surface group-hover:bg-page transition-colors py-3 pr-4 type-body font-medium text-primary whitespace-nowrap tabular-nums min-w-[150px]">
                         {rtv.rtvNumber}
                       </td>
-                      <td className="py-3 pr-3 type-body text-ink whitespace-nowrap tabular-nums">
-                        {new Date(rtv.createdAt).toLocaleDateString()}
-                      </td>
-                      <td className="py-3 pr-3 type-body text-ink whitespace-nowrap tabular-nums">
-                        {rtv.grnNumber || "—"}
-                      </td>
-                      <td className="py-3 pr-3 type-body text-ink max-w-[120px] truncate" title={rtv.supplierName}>
+                      <td className="py-3 pr-4 type-body text-ink max-w-[200px] truncate" title={rtv.supplierName}>
                         {rtv.supplierName || `Supplier #${rtv.supplierId}`}
                       </td>
-                      <td className="py-3 pr-3 type-body text-ink max-w-[110px] truncate" title={rtv.itemName}>
+                      <td className="py-3 pr-4 type-body text-ink max-w-[180px] truncate" title={rtv.itemName}>
                         {rtv.itemName || `Item #${rtv.itemId}`}
                       </td>
-                      <td className="py-3 pr-3 type-body font-medium text-ink text-right whitespace-nowrap tabular-nums">
+                      <td className="py-3 pr-6 type-body font-medium text-ink text-right whitespace-nowrap tabular-nums">
                         {(rtv.returnedQuantity ?? rtv.quantityReturned ?? 0).toLocaleString()} {rtv.uomName || "Units"}
                       </td>
-                      <td className="py-3 pr-3 type-body text-ink-muted max-w-[130px] truncate" title={rtv.returnReason || (rtv as { reason?: string }).reason}>
-                        {rtv.returnReason || (rtv as { reason?: string }).reason || "Defective stock"}
+                      <td className="py-3 pr-4 type-body text-ink whitespace-nowrap tabular-nums">
+                        {new Date(rtv.createdAt).toLocaleDateString()}
                       </td>
-                      <td className="py-3 pr-3 type-body text-ink-muted whitespace-nowrap tabular-nums">
-                        {rtv.creditNoteNumber || "—"}
-                      </td>
-                      <td className="py-3 pr-3 whitespace-nowrap">
+                      <td className="py-3 pr-4 whitespace-nowrap">
                         <StatusBadge status={rtv.status} />
                       </td>
                       <td
-                        className="w-12 py-3 pl-2 text-right whitespace-nowrap"
+                        className="w-16 py-3 pl-4 text-right whitespace-nowrap"
                         onClick={(e) => e.stopPropagation()}
                       >
                         <DropdownMenu>
