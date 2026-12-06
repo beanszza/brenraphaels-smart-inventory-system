@@ -19,7 +19,6 @@ import {
   Plus,
   Trash2,
   AlertTriangle,
-  Download,
   Calendar,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -35,7 +34,6 @@ import { ModalNativeCloseButton } from "@/components/shared/ModalCloseContext";
 import { ActionConfirmModal } from "@/components/shared/ActionConfirmModal";
 import NestedDialog from "./NestedDialog";
 import { ArrivedDelivery, GRN, QAInspection } from "./types";
-import { downloadGrnReportPdf } from "./downloadGrnReportPdf";
 import { getMaxFutureDateString, getTodayDateString } from "@/lib/date-limits";
 
 export interface CreateGrnFormProps {
@@ -1278,46 +1276,6 @@ function CreateGrnBody({
     }
   };
 
-  // Export Report Generation (PDF) — official Bren Raphael's template
-  const handleExportGrnReport = async () => {
-    if (!isReadyToSignOff) return;
-
-    try {
-      const grnNo = activeGrn?.grnNumber || previewGrnNo;
-      await downloadGrnReportPdf({
-        grnNumber: grnNo,
-        deliveryNumber: selected?.deliveryNumber || activeGrn?.deliveryNumber,
-        poNumber: selected?.poNumber || activeGrn?.poNumber,
-        supplierName: selected?.supplierName || activeGrn?.supplierName,
-        carrier: selected?.carrier || activeGrn?.carrier,
-        deliveryNoteNumber: activeGrn?.deliveryNoteNumber || selected?.deliveryNumber,
-        receivedDate: activeGrn?.receivedDate || new Date().toISOString(),
-        status: "QaCompleted",
-        receivedBy: activeGrn?.receivedBy || "Commissary Warehouse Receiving",
-        inspectorName: "Quality Assurance Department",
-        notes: notes.trim() || undefined,
-        items: qaRows.map((row) => {
-          const source = items.find((s) => s.itemId === row.itemId);
-          return {
-            itemId: row.itemId,
-            itemName: row.itemName,
-            categoryName: row.categoryName,
-            declaredQuantity: source?.declared ?? row.deliveredQuantity,
-            deliveredQuantity: row.deliveredQuantity,
-            acceptedQuantity: row.acceptedQuantity,
-            rejectedQuantity: row.rejectedQuantity,
-            acceptedReason: row.acceptedReason,
-            defectReason: row.defectReason,
-            expiryDate: row.expiryDate || source?.batches[0]?.expiryDate || null,
-            notes: row.notes,
-          };
-        }),
-      });
-    } catch (err) {
-      console.error("Failed to generate PDF:", err);
-    }
-  };
-
   const renderItemTableSection = (groupItems: ItemRow[], title: string) => {
     if (groupItems.length === 0) return null;
     const showExpiryCol = groupItems.some((item) => item.hasExpiry);
@@ -1657,17 +1615,6 @@ function CreateGrnBody({
                   Reject Entire Shipment
                 </Button>
               )}
-
-              <Button
-                type="button"
-                variant="outline"
-                disabled={!isReadyToSignOff || submitting}
-                onClick={handleExportGrnReport}
-                className="rounded-control border border-border bg-surface px-3.5 h-9 type-label-button-sm text-ink hover:bg-subtle shadow-none disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed inline-flex items-center gap-1.5"
-              >
-                <Download className="w-4 h-4 text-primary" />
-                <span>Export GRN</span>
-              </Button>
 
               <Button
                 type="button"
@@ -2341,17 +2288,6 @@ function CreateGrnBody({
                   Reject Entire Shipment
                 </Button>
               )}
-
-              <Button
-                type="button"
-                variant="outline"
-                disabled={!isReadyToSignOff || submitting}
-                onClick={handleExportGrnReport}
-                className="rounded-control border border-border bg-surface px-3.5 h-9 type-label-button-sm text-ink hover:bg-subtle shadow-none disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed inline-flex items-center gap-1.5"
-              >
-                <Download className="w-4 h-4 text-primary" />
-                <span>Export GRN</span>
-              </Button>
 
               <Button
                 type="button"
