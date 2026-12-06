@@ -8,12 +8,17 @@ export default function DistributionAnalyticsChart({
 }: {
   data: BranchFlow[];
 }) {
-  const sorted = [...data].sort(
-    (a, b) => b.received - a.received || b.transfers - a.transfers,
+  const totalTransfers = data.reduce((sum, b) => sum + b.transfers, 0);
+  const totalReceived = data.reduce((sum, b) => sum + b.received, 0);
+
+  const sorted = [...data].sort((a, b) =>
+    totalReceived > 0
+      ? b.received - a.received || b.transfers - a.transfers
+      : b.transfers - a.transfers,
   );
 
   const topBranch = sorted[0];
-  if (!topBranch) {
+  if (!topBranch || totalTransfers === 0) {
     return (
       <EmptyChart
         title="Distribution Analytics"
@@ -22,9 +27,12 @@ export default function DistributionAnalyticsChart({
     );
   }
 
-  const maxTransfers = Math.max(1, ...sorted.map((b) => Math.max(b.transfers, b.received)));
-  const totalTransfers = sorted.reduce((sum, b) => sum + b.transfers, 0);
-  const totalReceived = sorted.reduce((sum, b) => sum + b.received, 0);
+  const maxTransfers = Math.max(1, ...sorted.map((b) => b.transfers));
+  const topSharePct = Math.round((topBranch.transfers / totalTransfers) * 100);
+  const headline =
+    totalReceived > 0
+      ? `${topBranch.branch} received the most transfers.`
+      : `${topBranch.branch} accounts for ${topSharePct}% of stock transfers.`;
 
   return (
     <section className="rounded-card border border-border bg-surface p-5 flex min-w-0 flex-col justify-between h-full gap-4">
@@ -33,20 +41,28 @@ export default function DistributionAnalyticsChart({
           Distribution Analytics
         </p>
         <h3 className="type-card-title text-ink mt-0.5 tracking-tight">
-          {topBranch.branch} received the most transfers.
+          {headline}
         </h3>
       </div>
 
       <ol className="flex flex-col gap-3.5 flex-1">
         {sorted.map((branch) => {
-          const sharePct =
+          const transferSharePct = Math.round(
+            (branch.transfers / totalTransfers) * 100,
+          );
+          const receivedRatePct =
             branch.transfers > 0
               ? Math.round((branch.received / branch.transfers) * 100)
               : 0;
-          const barPct = Math.max(
+          const volumeBarPct = Math.max(
+            branch.transfers > 0 ? 4 : 0,
+            Math.round((branch.transfers / maxTransfers) * 100),
+          );
+          const receivedBarPct = Math.max(
             branch.received > 0 ? 4 : 0,
             Math.round((branch.received / maxTransfers) * 100),
           );
+
           return (
             <li key={branch.branch} className="flex flex-col gap-1.5">
               <div className="flex items-baseline justify-between gap-3">
@@ -57,18 +73,36 @@ export default function DistributionAnalyticsChart({
                   {branch.branch}
                 </span>
                 <span className="type-caption font-medium tabular-nums text-ink-muted shrink-0">
-                  {sharePct}%
+                  {totalReceived > 0 ? `${receivedRatePct}%` : `${transferSharePct}%`}
                 </span>
               </div>
-              <div className="h-2.5 w-full rounded-pill bg-violet-track overflow-hidden">
-                <div
-                  className="h-full rounded-pill bg-violet-progress transition-all duration-300"
-                  style={{ width: `${barPct}%` }}
-                />
+
+              <div className="relative h-2.5 w-full rounded-pill bg-violet-track overflow-hidden">
+                {totalReceived > 0 ? (
+                  <>
+                    <div
+                      className="absolute inset-y-0 left-0 rounded-pill bg-violet-bar-soft transition-all duration-300"
+                      style={{ width: `${volumeBarPct}%` }}
+                    />
+                    {receivedBarPct > 0 && (
+                      <div
+                        className="relative h-full rounded-pill bg-violet-progress transition-all duration-300"
+                        style={{ width: `${receivedBarPct}%` }}
+                      />
+                    )}
+                  </>
+                ) : (
+                  <div
+                    className="h-full rounded-pill bg-violet-progress transition-all duration-300"
+                    style={{ width: `${volumeBarPct}%` }}
+                  />
+                )}
               </div>
+
               <span className="type-caption tabular-nums text-ink-muted">
-                {branch.received.toLocaleString()} received · {branch.transfers.toLocaleString()}{" "}
-                {branch.transfers === 1 ? "transfer" : "transfers"}
+                {branch.transfers.toLocaleString()}{" "}
+                {branch.transfers === 1 ? "transfer" : "transfers"} ·{" "}
+                {branch.received.toLocaleString()} received
               </span>
             </li>
           );

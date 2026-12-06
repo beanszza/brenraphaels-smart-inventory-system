@@ -196,7 +196,7 @@ export function distributionByBranch(transfers: TransferRow[]): BranchFlow[] {
     if (status === "cancelled" || status === "canceled") continue;
     const row = byBranch.get(t.branch) ?? { branch: t.branch, transfers: 0, received: 0 };
     row.transfers++;
-    if (t.receivedDate || status === "received") row.received++;
+    if (t.receivedDate || ["received", "completed", "delivered"].includes(status)) row.received++;
     byBranch.set(t.branch, row);
   }
   return [...byBranch.values()].sort((a, b) => b.transfers - a.transfers);

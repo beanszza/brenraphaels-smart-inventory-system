@@ -142,8 +142,9 @@ describe("dashboard calculations", () => {
     });
     expect(distributionByBranch([
       { branch: "North", status: "Received", receivedDate: new Date() },
+      { branch: "North", status: "Completed", receivedDate: null },
       { branch: "North", status: "Cancelled", receivedDate: null },
-    ])).toEqual([{ branch: "North", transfers: 1, received: 1 }]);
+    ])).toEqual([{ branch: "North", transfers: 2, received: 2 }]);
     expect(supplierPerformance(
       [{ supplier: "B", orderDate: new Date("2026-09-05T00:00:00Z"), expected: new Date("2026-09-06T00:00:00Z"), firstReceived: new Date("2026-09-04T00:00:00Z") }],
       [],
