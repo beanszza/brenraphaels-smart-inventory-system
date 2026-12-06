@@ -8,7 +8,7 @@ import { ReceivingSkeleton } from "./ReceivingSkeleton";
 
 import { receiving } from "@/lib/receiving/client";
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import { MoreHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SearchInput } from "@/components/shared/SearchInput";
@@ -20,12 +20,22 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import Pagination from "@/components/Pagination";
-import ModalWrapper from "@/components/resources-suppliers/ModalWrapper";
-import { ModalNativeCloseButton } from "@/components/shared/ModalCloseContext";
 import ActionConfirmModal from "@/components/shared/ActionConfirmModal";
+import { useReceivingFullPage } from "./ReceivingFullPageContext";
 import { useStaff } from "@/context/StaffContext";
 import { isAdminStaff } from "@/lib/auth-roles";
 import { RtvRecord } from "./types";
+
+function formatDisplayDate(raw?: string | null): string {
+  if (!raw) return "—";
+  const d = new Date(raw);
+  if (isNaN(d.getTime())) return raw;
+  return d.toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+}
 
 export default function RtvTab({ initialReturns }: { initialReturns: RtvRecord[] }) {
   const router = useRouter();
@@ -38,8 +48,14 @@ export default function RtvTab({ initialReturns }: { initialReturns: RtvRecord[]
   const [page, setPage] = useState(1);
   const pageSize = 10;
 
-  // Details
+  // Full-page Details view state
+  const { setFullPageActive } = useReceivingFullPage();
   const [selectedRtv, setSelectedRtv] = useState<RtvRecord | null>(null);
+
+  useEffect(() => {
+    setFullPageActive(!!selectedRtv);
+    return () => setFullPageActive(false);
+  }, [selectedRtv, setFullPageActive]);
 
   // Modals for actions
   const [approvingRtv, setApprovingRtv] = useState<RtvRecord | null>(null);
@@ -171,386 +187,12 @@ export default function RtvTab({ initialReturns }: { initialReturns: RtvRecord[]
     return filtered.slice(start, start + pageSize);
   }, [filtered, page, pageSize]);
 
-  return (
-    <div className="space-y-5 animate-page-in">
-      {/* Top Header */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h2 className="type-page-title text-ink">Supplier Returns</h2>
-          <p className="mt-1 type-body text-ink-muted">
-            Track and authorize return-to-vendor shipments for rejected goods.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={fetchRtvs}
-            disabled={loading}
-            className="h-9 rounded-control border border-border bg-surface px-3.5 py-2 type-label-button text-ink hover:bg-subtle cursor-pointer shadow-none"
-          >
-            Refresh
-          </Button>
-          {isAdmin && (
-            <Button
-              asChild
-              variant="outline"
-              size="sm"
-              className="h-9 rounded-control border border-border bg-surface px-3.5 py-2 type-label-button text-ink hover:bg-subtle cursor-pointer shadow-none"
-            >
-              <Link href="/inbound-processing/logs">
-                Transaction History
-              </Link>
-            </Button>
-          )}
-        </div>
-      </div>
+  const activeRtv = selectedRtv
+    ? rtvs.find((r) => r.rtvId === selectedRtv.rtvId) || selectedRtv
+    : null;
 
-      {/* Records tab with the search & filter row */}
-      <StatusTabs
-        label="Records"
-        active="records"
-        tabs={[{ key: "records", label: "Return to Vendor Records", count: rtvs.length }]}
-      >
-        <FilterRow>
-          <SearchInput
-            aria-label="Search records"
-            placeholder="Search RTV No., supplier, or item..."
-            value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              setPage(1);
-            }}
-          />
-          <FilterSelect
-            label="Supplier"
-            prefix="Supplier:"
-            value={supplierFilter}
-            onChange={(val) => {
-              setSupplierFilter(val);
-              setPage(1);
-            }}
-            options={[{ value: "All", label: "All suppliers" }, ...uniqueSuppliers.map((supp) => ({ value: supp, label: supp }))]}
-          />
-        </FilterRow>
-      </StatusTabs>
-
-      {/* Padded Table Card */}
-      {loading ? (
-        <ReceivingSkeleton />
-      ) : (
-        <div className="rounded-card border border-border bg-surface p-5">
-          <div className="overflow-x-auto custom-scrollbar">
-            <table className="w-full min-w-[980px] border-collapse">
-              <thead>
-                <tr className="border-b border-divider">
-                  <th className="sticky left-0 z-20 bg-surface pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap min-w-[160px]">Return to vendor No.</th>
-                  <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">Date</th>
-                  <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">GRN No.</th>
-                  <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">Supplier</th>
-                  <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">Item</th>
-                  <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-right whitespace-nowrap">Return qty</th>
-                  <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">Reason</th>
-                  <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">Credit Note</th>
-                  <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">Status</th>
-                  <th className="w-16 pb-2.5 pt-1 pl-4 type-table-header text-ink-muted text-right whitespace-nowrap">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-divider">
-                {paginatedList.length === 0 ? (
-                  <tr>
-                    <td colSpan={10} className="py-12 text-center type-body text-ink-muted">
-                      No supplier returns found
-                    </td>
-                  </tr>
-                ) : (
-                  paginatedList.map((rtv) => {
-                  const isPendingApproval = rtv.status === "PendingApproval" || rtv.status === "Pending Approval";
-                  const isPendingDispatch =
-                    rtv.status === "Approved" ||
-                    rtv.status === "PendingDispatch" ||
-                    rtv.status === "Pending Dispatch";
-
-                  return (
-                    <tr key={rtv.rtvId} className="group hover:bg-page transition-colors">
-                      <td className="sticky left-0 z-10 bg-surface group-hover:bg-page transition-colors py-3 pr-4 type-body font-medium text-primary whitespace-nowrap tabular-nums min-w-[160px]">
-                        {rtv.rtvNumber}
-                      </td>
-                      <td className="py-3 pr-4 type-body text-ink whitespace-nowrap tabular-nums">
-                        {new Date(rtv.createdAt).toLocaleDateString()}
-                      </td>
-                      <td className="py-3 pr-4 type-body text-ink whitespace-nowrap tabular-nums">
-                        {rtv.grnNumber || "—"}
-                      </td>
-                      <td className="py-3 pr-4 type-body text-ink max-w-[160px] truncate" title={rtv.supplierName}>
-                        {rtv.supplierName || `Supplier #${rtv.supplierId}`}
-                      </td>
-                      <td className="py-3 pr-4 type-body text-ink max-w-[160px] truncate" title={rtv.itemName}>
-                        {rtv.itemName || `Item #${rtv.itemId}`}
-                      </td>
-                      <td className="py-3 pr-4 type-body font-medium text-ink text-right whitespace-nowrap tabular-nums">
-                        {(rtv.returnedQuantity ?? rtv.quantityReturned ?? 0).toLocaleString()} {rtv.uomName || "Units"}
-                      </td>
-                      <td className="py-3 pr-4 type-body text-ink-muted max-w-[180px] truncate" title={rtv.returnReason || (rtv as { reason?: string }).reason}>
-                        {rtv.returnReason || (rtv as { reason?: string }).reason || "Defective stock"}
-                      </td>
-                      <td className="py-3 pr-4 type-body text-ink-muted whitespace-nowrap tabular-nums">
-                        {rtv.creditNoteNumber || "—"}
-                      </td>
-                      <td className="py-3 pr-4 whitespace-nowrap">
-                        <StatusBadge status={rtv.status} />
-                      </td>
-                      <td className="w-16 py-3 pl-4 text-right whitespace-nowrap">
-                        <DropdownMenu>
-                          <DropdownMenuTrigger asChild>
-                            <button
-                              type="button"
-                              aria-label="Record actions"
-                              className="p-1.5 rounded-control text-ink-muted hover:text-ink hover:bg-subtle transition-colors focus:outline-none cursor-pointer"
-                              title="Actions"
-                            >
-                              <MoreHorizontal size={18} />
-                            </button>
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end" className="w-40">
-                            <DropdownMenuItem
-                              onSelect={() => setSelectedRtv(rtv)}
-                              className="cursor-pointer type-body-secondary"
-                            >
-                              View Details
-                            </DropdownMenuItem>
-                            {isPendingApproval && (
-                              <>
-                                <DropdownMenuItem
-                                  onSelect={() => {
-                                    setApprovingRtv(rtv);
-                                    setActionError(null);
-                                  }}
-                                  disabled={actionLoading}
-                                  className="cursor-pointer type-body-secondary"
-                                >
-                                  Approve
-                                </DropdownMenuItem>
-                                <DropdownMenuItem
-                                  onSelect={() => {
-                                    setRejectingRtv(rtv);
-                                    setRejectionReason("");
-                                    setRejectionError(null);
-                                    setActionError(null);
-                                  }}
-                                  disabled={actionLoading}
-                                  className="cursor-pointer type-body-secondary text-destructive focus:text-destructive"
-                                >
-                                  Reject
-                                </DropdownMenuItem>
-                              </>
-                            )}
-                            {isPendingDispatch && (
-                              <DropdownMenuItem
-                                onSelect={() => {
-                                  setDispatchingRtv(rtv);
-                                  setCreditNoteNumber("");
-                                  setActionError(null);
-                                }}
-                                disabled={actionLoading}
-                                className="cursor-pointer type-body-secondary"
-                              >
-                                Dispatch
-                              </DropdownMenuItem>
-                            )}
-                          </DropdownMenuContent>
-                        </DropdownMenu>
-                      </td>
-                    </tr>
-                  );
-                }))}
-              </tbody>
-            </table>
-          </div>
-
-          <Pagination
-            currentPage={page}
-            totalPages={totalPages}
-            totalCount={totalCount}
-            onPageChange={setPage}
-            embedded
-          />
-        </div>
-      )}
-
-      {/* VIEW RTV DETAILS MODAL */}
-      {selectedRtv && (
-        <ModalWrapper
-          open={!!selectedRtv}
-          title={selectedRtv.rtvNumber}
-          titleBadge={<StatusBadge status={selectedRtv.status} />}
-          subtitle="Supplier Return Details"
-          onClose={() => setSelectedRtv(null)}
-          size="max-w-[640px]"
-          confirmOnClose={false}
-        >
-          <div className="space-y-5 text-ink">
-            {/* Traceability */}
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-6 gap-y-3.5 pb-4 border-b border-divider">
-              <div>
-                <div className="type-caption text-ink-muted">Source Discrepancy</div>
-                <div className="type-body font-medium text-ink mt-0.5 tabular-nums">{selectedRtv.discrepancyNumber || "Direct"}</div>
-              </div>
-              <div>
-                <div className="type-caption text-ink-muted">Goods Receipt Note</div>
-                <div className="type-body font-medium text-ink mt-0.5 tabular-nums">{selectedRtv.grnNumber || "—"}</div>
-              </div>
-              <div>
-                <div className="type-caption text-ink-muted">Purchase Order</div>
-                <div className="type-body font-medium text-ink mt-0.5 tabular-nums">{selectedRtv.poNumber || "—"}</div>
-              </div>
-              <div className="col-span-2 sm:col-span-3">
-                <div className="type-caption text-ink-muted">Supplier</div>
-                <div className="type-body font-medium text-ink mt-0.5">{selectedRtv.supplierName || `Supplier #${selectedRtv.supplierId}`}</div>
-              </div>
-            </div>
-
-            {/* Item & Return Details */}
-            <div className="space-y-4">
-              <div className="grid grid-cols-2 gap-x-6 gap-y-3">
-                <div>
-                  <div className="type-caption text-ink-muted">Item</div>
-                  <div className="type-body font-medium text-ink mt-0.5">{selectedRtv.itemName || `Item #${selectedRtv.itemId}`}</div>
-                </div>
-                <div>
-                  <div className="type-caption text-ink-muted">Quantity to Return</div>
-                  <div className="type-body font-medium text-ink mt-0.5 tabular-nums">
-                    {(selectedRtv.returnedQuantity ?? selectedRtv.quantityReturned ?? 0).toLocaleString()} {selectedRtv.uomName || "Units"}
-                  </div>
-                </div>
-              </div>
-
-              <div>
-                <div className="type-caption text-ink-muted mb-1">Reason for Return</div>
-                <div className="rounded-control bg-subtle px-3.5 py-2.5 type-body text-ink">
-                  {selectedRtv.returnReason || (selectedRtv as { reason?: string }).reason || "Defective stock"}
-                </div>
-              </div>
-
-              {selectedRtv.approvalRequestNotes && (
-                <div>
-                  <div className="type-caption text-ink-muted mb-1">Request Notes</div>
-                  <div className="rounded-control bg-subtle px-3.5 py-2.5 type-body text-ink">
-                    {selectedRtv.approvalRequestNotes}
-                  </div>
-                </div>
-              )}
-
-              {(selectedRtv.creditNoteNumber || selectedRtv.dispatchedDate) && (
-                <div className="grid grid-cols-2 gap-x-6 gap-y-3">
-                  {selectedRtv.creditNoteNumber && (
-                    <div>
-                      <div className="type-caption text-ink-muted mb-0.5">Supplier Credit Note</div>
-                      <div className="type-body font-medium text-ink tabular-nums">
-                        {selectedRtv.creditNoteNumber}
-                      </div>
-                    </div>
-                  )}
-                  {selectedRtv.dispatchedDate && (
-                    <div>
-                      <div className="type-caption text-ink-muted mb-0.5">Dispatched Date</div>
-                      <div className="type-body font-medium text-ink tabular-nums">
-                        {new Date(selectedRtv.dispatchedDate).toLocaleString()}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {selectedRtv.createdBy && (
-                <div className="type-caption text-ink-muted pt-1">
-                  Requested by <span className="font-medium text-ink">{selectedRtv.createdBy}</span>
-                  {selectedRtv.createdAt && ` on ${new Date(selectedRtv.createdAt).toLocaleString()}`}
-                </div>
-              )}
-
-              {selectedRtv.approvedBy && (
-                <div className="type-caption text-ink-muted pt-1">
-                  Approved by <span className="font-medium text-ink">{selectedRtv.approvedBy}</span>
-                  {selectedRtv.approvedAt && ` on ${new Date(selectedRtv.approvedAt).toLocaleString()}`}
-                </div>
-              )}
-
-              {selectedRtv.rejectedBy && (
-                <div className="space-y-1.5 pt-1">
-                  <div className="type-caption text-ink-muted">
-                    Rejected by <span className="font-medium text-ink">{selectedRtv.rejectedBy}</span>
-                    {selectedRtv.rejectedAt && ` on ${new Date(selectedRtv.rejectedAt).toLocaleString()}`}
-                  </div>
-                  {selectedRtv.rejectionReason && (
-                    <div className="rounded-control border border-badge-danger-border bg-badge-danger-bg px-3.5 py-2.5 type-caption text-badge-danger-text">
-                      {selectedRtv.rejectionReason}
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-
-            {/* Modal Footer */}
-            <div className="flex items-center justify-end gap-2 pt-4 border-t border-divider">
-              <ModalNativeCloseButton
-                fallbackOnClose={() => setSelectedRtv(null)}
-                className="h-9 rounded-control border border-border bg-surface text-ink px-4 type-label-button hover:bg-subtle transition-colors cursor-pointer"
-              >
-                Close
-              </ModalNativeCloseButton>
-              {(selectedRtv.status === "PendingApproval" || selectedRtv.status === "Pending Approval") && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const target = selectedRtv;
-                      setRejectingRtv(target);
-                      setRejectionReason("");
-                      setRejectionError(null);
-                      setActionError(null);
-                    }}
-                    disabled={actionLoading}
-                    className="h-9 rounded-control border border-border bg-surface text-ink px-4 type-label-button hover:bg-subtle transition-colors disabled:opacity-50 cursor-pointer"
-                  >
-                    Reject
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setApprovingRtv(selectedRtv);
-                      setActionError(null);
-                    }}
-                    disabled={actionLoading}
-                    className="h-9 rounded-control bg-primary text-on-brand px-4 type-label-button hover:bg-primary-hover transition-colors disabled:opacity-50 cursor-pointer"
-                  >
-                    Approve Return
-                  </button>
-                </>
-              )}
-              {(selectedRtv.status === "Approved" ||
-                selectedRtv.status === "PendingDispatch" ||
-                selectedRtv.status === "Pending Dispatch") && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    const target = selectedRtv;
-                    setDispatchingRtv(target);
-                    setCreditNoteNumber("");
-                    setActionError(null);
-                  }}
-                  disabled={actionLoading}
-                  className="h-9 rounded-control bg-primary text-on-brand px-4 type-label-button hover:bg-primary-hover transition-colors disabled:opacity-50 cursor-pointer"
-                >
-                  Dispatch Shipment
-                </button>
-              )}
-            </div>
-          </div>
-        </ModalWrapper>
-      )}
-
+  const confirmModals = (
+    <>
       {/* APPROVE RTV MODAL */}
       <ActionConfirmModal
         open={Boolean(approvingRtv)}
@@ -654,6 +296,493 @@ export default function RtvTab({ initialReturns }: { initialReturns: RtvRecord[]
           />
         </div>
       </ActionConfirmModal>
+    </>
+  );
+
+  if (activeRtv) {
+    const isPendingApproval = activeRtv.status === "PendingApproval" || activeRtv.status === "Pending Approval";
+    const isReadyDispatch =
+      activeRtv.status === "Approved" ||
+      activeRtv.status === "PendingDispatch" ||
+      activeRtv.status === "Pending Dispatch";
+    const qty = activeRtv.returnedQuantity ?? activeRtv.quantityReturned ?? 0;
+
+    return (
+      <div className="space-y-6 pb-12 animate-page-in">
+        {/* Page Header & Top-Right Actions (matching GrnDetailsView) */}
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-3">
+              <h1 className="type-page-title text-ink tabular-nums">{activeRtv.rtvNumber}</h1>
+              <StatusBadge status={activeRtv.status} />
+            </div>
+            <p className="type-body text-ink-muted">
+              Supplier return details
+              {activeRtv.grnNumber ? ` · ${activeRtv.grnNumber}` : ""}
+              {activeRtv.supplierName ? ` · ${activeRtv.supplierName}` : ""}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {isPendingApproval && (
+              <>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    setRejectingRtv(activeRtv);
+                    setRejectionReason("");
+                    setRejectionError(null);
+                    setActionError(null);
+                  }}
+                  disabled={actionLoading}
+                  className="rounded-control border border-border bg-surface px-4 h-9 type-label-button text-destructive hover:bg-notice-danger-bg shadow-none cursor-pointer"
+                >
+                  Reject
+                </Button>
+                <Button
+                  type="button"
+                  onClick={() => {
+                    setApprovingRtv(activeRtv);
+                    setActionError(null);
+                  }}
+                  disabled={actionLoading}
+                  className="rounded-control bg-primary text-on-brand px-4 h-9 type-label-button hover:bg-primary-hover shadow-none cursor-pointer"
+                >
+                  Approve Return
+                </Button>
+              </>
+            )}
+
+            {isReadyDispatch && (
+              <Button
+                type="button"
+                onClick={() => {
+                  setDispatchingRtv(activeRtv);
+                  setCreditNoteNumber("");
+                  setActionError(null);
+                }}
+                disabled={actionLoading}
+                className="rounded-control bg-primary text-on-brand px-4 h-9 type-label-button hover:bg-primary-hover shadow-none cursor-pointer"
+              >
+                Dispatch Shipment
+              </Button>
+            )}
+
+            <Button
+              type="button"
+              variant={!isPendingApproval && !isReadyDispatch ? "default" : "outline"}
+              onClick={() => setSelectedRtv(null)}
+              disabled={actionLoading}
+              className={
+                !isPendingApproval && !isReadyDispatch
+                  ? "rounded-control bg-primary text-on-brand px-5 h-9 type-label-button hover:bg-primary-hover shadow-none cursor-pointer"
+                  : "rounded-control border border-border bg-surface px-4 h-9 type-label-button text-ink hover:bg-subtle shadow-none cursor-pointer"
+              }
+            >
+              Close
+            </Button>
+          </div>
+        </div>
+
+        {/* Main 2-Column Layout */}
+        <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_300px] 2xl:grid-cols-[minmax(0,1fr)_360px] gap-6 items-start">
+          {/* Left Column */}
+          <div className="min-w-0 space-y-6">
+            {/* Card 1: Return details */}
+            <div className="rounded-card border border-border bg-surface p-6 space-y-5">
+              <h2 className="type-subsection text-ink">Return details</h2>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-4 items-end">
+                <div>
+                  <label className="mb-1.5 block type-label-field text-ink-strong whitespace-nowrap">
+                    Return to Vendor No.
+                  </label>
+                  <div className="flex items-center h-10 px-3.5 rounded-control border border-input bg-page type-body-secondary text-ink-secondary select-all tabular-nums">
+                    {activeRtv.rtvNumber}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block type-label-field text-ink-strong whitespace-nowrap">
+                    Source Discrepancy
+                  </label>
+                  <div className="flex items-center h-10 px-3.5 rounded-control border border-input bg-page type-body-secondary text-ink-secondary tabular-nums">
+                    {activeRtv.discrepancyNumber || "Direct"}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block type-label-field text-ink-strong whitespace-nowrap">
+                    Goods Receipt Note No.
+                  </label>
+                  <div className="flex items-center h-10 px-3.5 rounded-control border border-input bg-page type-body-secondary text-ink-secondary tabular-nums">
+                    {activeRtv.grnNumber || "—"}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block type-label-field text-ink-strong whitespace-nowrap">
+                    Purchase Order No.
+                  </label>
+                  <div className="flex items-center h-10 px-3.5 rounded-control border border-input bg-page type-body-secondary text-ink-secondary tabular-nums">
+                    {activeRtv.poNumber || "—"}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block type-label-field text-ink-strong whitespace-nowrap">
+                    Supplier
+                  </label>
+                  <div className="flex items-center h-10 px-3.5 rounded-control border border-input bg-page type-body-secondary text-ink-secondary truncate">
+                    {activeRtv.supplierName || `Supplier #${activeRtv.supplierId}`}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block type-label-field text-ink-strong whitespace-nowrap">
+                    Supplier Credit Note
+                  </label>
+                  <div className="flex items-center h-10 px-3.5 rounded-control border border-input bg-page type-body-secondary text-ink-secondary tabular-nums">
+                    {activeRtv.creditNoteNumber || "—"}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Card 2: Returned item */}
+            <div className="rounded-card border border-border bg-surface p-6 space-y-4">
+              <h2 className="type-subsection text-ink">Returned item</h2>
+
+              <div className="overflow-x-auto custom-scrollbar">
+                <table className="w-full border-collapse type-body-secondary">
+                  <thead>
+                    <tr className="border-b border-divider">
+                      <th className="pb-2.5 pt-1 pr-2 text-left type-table-header text-ink-muted font-medium whitespace-nowrap">
+                        Item
+                      </th>
+                      <th className="pb-2.5 pt-1 px-2 text-left type-table-header text-ink-muted font-medium whitespace-nowrap">
+                        Unit
+                      </th>
+                      <th className="pb-2.5 pt-1 pl-2 text-right type-table-header text-ink-muted font-medium whitespace-nowrap">
+                        Return Qty
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr className="hover:bg-page transition-colors">
+                      <td className="py-3 pr-2 font-medium text-ink">
+                        {activeRtv.itemName || `Item #${activeRtv.itemId}`}
+                      </td>
+                      <td className="py-3 px-2 text-ink-secondary whitespace-nowrap">
+                        {activeRtv.uomName || "Units"}
+                      </td>
+                      <td className="py-3 pl-2 text-right font-semibold text-ink tabular-nums whitespace-nowrap">
+                        {qty.toLocaleString()}
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            {/* Card 3: Return reason & rejection notes */}
+            <div className="rounded-card border border-border bg-surface p-6 space-y-4">
+              <h2 className="type-subsection text-ink">Reason for return</h2>
+              <div className="w-full rounded-control border border-input bg-page px-3.5 py-2.5 type-body-secondary text-ink leading-relaxed whitespace-pre-wrap">
+                {activeRtv.returnReason || (activeRtv as { reason?: string }).reason || "Defective stock"}
+              </div>
+
+              {activeRtv.rejectionReason && (
+                <div className="space-y-1.5 pt-2">
+                  <div className="type-label-field text-destructive">Rejection reason</div>
+                  <div className="rounded-control border border-notice-danger-border bg-notice-danger-bg px-3.5 py-2.5 type-body-secondary text-notice-danger-text">
+                    {activeRtv.rejectionReason}
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Right Column: Sticky Summary + Request Notes */}
+          <div className="space-y-6 xl:sticky xl:top-5">
+            <div className="rounded-card border border-border bg-surface p-6 space-y-4">
+              <h2 className="type-subsection text-ink">Return summary</h2>
+
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-3 type-body-secondary">
+                  <span className="text-ink-muted">RTV No.</span>
+                  <span className="font-medium text-ink tabular-nums">{activeRtv.rtvNumber}</span>
+                </div>
+                <div className="flex items-center justify-between gap-3 type-body-secondary">
+                  <span className="text-ink-muted">Status</span>
+                  <span className="font-medium text-ink">{activeRtv.status}</span>
+                </div>
+                <div className="flex items-center justify-between gap-3 type-body-secondary">
+                  <span className="text-ink-muted">Created Date</span>
+                  <span className="font-medium text-ink tabular-nums">{formatDisplayDate(activeRtv.createdAt)}</span>
+                </div>
+                <div className="flex items-center justify-between gap-3 type-body-secondary">
+                  <span className="text-ink-muted">Requested By</span>
+                  <span className="font-medium text-ink">{activeRtv.createdBy || "—"}</span>
+                </div>
+                {activeRtv.approvedBy && (
+                  <div className="flex items-center justify-between gap-3 type-body-secondary">
+                    <span className="text-ink-muted">Approved By</span>
+                    <span className="font-medium text-ink">{activeRtv.approvedBy}</span>
+                  </div>
+                )}
+                {activeRtv.rejectedBy && (
+                  <div className="flex items-center justify-between gap-3 type-body-secondary">
+                    <span className="text-ink-muted">Rejected By</span>
+                    <span className="font-medium text-ink">{activeRtv.rejectedBy}</span>
+                  </div>
+                )}
+                {activeRtv.dispatchedDate && (
+                  <div className="flex items-center justify-between gap-3 type-body-secondary">
+                    <span className="text-ink-muted">Dispatched</span>
+                    <span className="font-medium text-ink tabular-nums">
+                      {new Date(activeRtv.dispatchedDate).toLocaleDateString()}
+                    </span>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="rounded-card border border-border bg-surface p-6 space-y-3">
+              <h2 className="type-subsection text-ink">Request notes</h2>
+              <div
+                className={`w-full rounded-control border border-input bg-page px-3.5 py-2.5 type-body-secondary leading-relaxed whitespace-pre-wrap ${
+                  activeRtv.approvalRequestNotes?.trim() ? "text-ink" : "text-ink-muted"
+                }`}
+              >
+                {activeRtv.approvalRequestNotes?.trim() || "No additional request notes provided."}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {confirmModals}
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-5 animate-page-in">
+      {/* Top Header */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h2 className="type-page-title text-ink">Supplier Returns</h2>
+          <p className="mt-1 type-body text-ink-muted">
+            Track and authorize return-to-vendor shipments for rejected goods.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={fetchRtvs}
+            disabled={loading}
+            className="h-9 rounded-control border border-border bg-surface px-3.5 py-2 type-label-button text-ink hover:bg-subtle cursor-pointer shadow-none"
+          >
+            Refresh
+          </Button>
+          {isAdmin && (
+            <Button
+              asChild
+              variant="outline"
+              size="sm"
+              className="h-9 rounded-control border border-border bg-surface px-3.5 py-2 type-label-button text-ink hover:bg-subtle cursor-pointer shadow-none"
+            >
+              <Link href="/inbound-processing/logs">
+                Transaction History
+              </Link>
+            </Button>
+          )}
+        </div>
+      </div>
+
+      {/* Records tab with the search & filter row */}
+      <StatusTabs
+        label="Records"
+        active="records"
+        tabs={[{ key: "records", label: "Return to Vendor Records", count: rtvs.length }]}
+      >
+        <FilterRow>
+          <SearchInput
+            aria-label="Search records"
+            placeholder="Search RTV No., supplier, or item..."
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(1);
+            }}
+          />
+          <FilterSelect
+            label="Supplier"
+            prefix="Supplier:"
+            value={supplierFilter}
+            onChange={(val) => {
+              setSupplierFilter(val);
+              setPage(1);
+            }}
+            options={[{ value: "All", label: "All suppliers" }, ...uniqueSuppliers.map((supp) => ({ value: supp, label: supp }))]}
+          />
+        </FilterRow>
+      </StatusTabs>
+
+      {/* Padded Table Card */}
+      {loading ? (
+        <ReceivingSkeleton />
+      ) : (
+        <div className="rounded-card border border-border bg-surface p-5">
+          <div className="overflow-x-auto custom-scrollbar">
+            <table className="w-full min-w-[980px] border-collapse">
+              <thead>
+                <tr className="border-b border-divider">
+                  <th className="sticky left-0 z-20 bg-surface pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap min-w-[160px]">Return to vendor No.</th>
+                  <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">Date</th>
+                  <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">GRN No.</th>
+                  <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">Supplier</th>
+                  <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">Item</th>
+                  <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-right whitespace-nowrap">Return qty</th>
+                  <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">Reason</th>
+                  <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">Credit Note</th>
+                  <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">Status</th>
+                  <th className="w-16 pb-2.5 pt-1 pl-4 type-table-header text-ink-muted text-right whitespace-nowrap">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-divider">
+                {paginatedList.length === 0 ? (
+                  <tr>
+                    <td colSpan={10} className="py-12 text-center type-body text-ink-muted">
+                      No supplier returns found
+                    </td>
+                  </tr>
+                ) : (
+                  paginatedList.map((rtv) => {
+                  const isPendingApproval = rtv.status === "PendingApproval" || rtv.status === "Pending Approval";
+                  const isPendingDispatch =
+                    rtv.status === "Approved" ||
+                    rtv.status === "PendingDispatch" ||
+                    rtv.status === "Pending Dispatch";
+
+                  return (
+                    <tr
+                      key={rtv.rtvId}
+                      onClick={() => setSelectedRtv(rtv)}
+                      className="group hover:bg-page transition-colors cursor-pointer"
+                    >
+                      <td className="sticky left-0 z-10 bg-surface group-hover:bg-page transition-colors py-3 pr-4 type-body font-medium text-primary whitespace-nowrap tabular-nums min-w-[160px]">
+                        {rtv.rtvNumber}
+                      </td>
+                      <td className="py-3 pr-4 type-body text-ink whitespace-nowrap tabular-nums">
+                        {new Date(rtv.createdAt).toLocaleDateString()}
+                      </td>
+                      <td className="py-3 pr-4 type-body text-ink whitespace-nowrap tabular-nums">
+                        {rtv.grnNumber || "—"}
+                      </td>
+                      <td className="py-3 pr-4 type-body text-ink max-w-[160px] truncate" title={rtv.supplierName}>
+                        {rtv.supplierName || `Supplier #${rtv.supplierId}`}
+                      </td>
+                      <td className="py-3 pr-4 type-body text-ink max-w-[160px] truncate" title={rtv.itemName}>
+                        {rtv.itemName || `Item #${rtv.itemId}`}
+                      </td>
+                      <td className="py-3 pr-4 type-body font-medium text-ink text-right whitespace-nowrap tabular-nums">
+                        {(rtv.returnedQuantity ?? rtv.quantityReturned ?? 0).toLocaleString()} {rtv.uomName || "Units"}
+                      </td>
+                      <td className="py-3 pr-4 type-body text-ink-muted max-w-[180px] truncate" title={rtv.returnReason || (rtv as { reason?: string }).reason}>
+                        {rtv.returnReason || (rtv as { reason?: string }).reason || "Defective stock"}
+                      </td>
+                      <td className="py-3 pr-4 type-body text-ink-muted whitespace-nowrap tabular-nums">
+                        {rtv.creditNoteNumber || "—"}
+                      </td>
+                      <td className="py-3 pr-4 whitespace-nowrap">
+                        <StatusBadge status={rtv.status} />
+                      </td>
+                      <td
+                        className="w-16 py-3 pl-4 text-right whitespace-nowrap"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <button
+                              type="button"
+                              aria-label="Record actions"
+                              className="p-1.5 rounded-control text-ink-muted hover:text-ink hover:bg-subtle transition-colors focus:outline-none cursor-pointer"
+                              title="Actions"
+                            >
+                              <MoreHorizontal size={18} />
+                            </button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end" className="w-40">
+                            <DropdownMenuItem
+                              onSelect={() => setSelectedRtv(rtv)}
+                              className="cursor-pointer type-body-secondary"
+                            >
+                              View Details
+                            </DropdownMenuItem>
+                            {isPendingApproval && (
+                              <>
+                                <DropdownMenuItem
+                                  onSelect={() => {
+                                    setApprovingRtv(rtv);
+                                    setActionError(null);
+                                  }}
+                                  disabled={actionLoading}
+                                  className="cursor-pointer type-body-secondary"
+                                >
+                                  Approve
+                                </DropdownMenuItem>
+                                <DropdownMenuItem
+                                  onSelect={() => {
+                                    setRejectingRtv(rtv);
+                                    setRejectionReason("");
+                                    setRejectionError(null);
+                                    setActionError(null);
+                                  }}
+                                  disabled={actionLoading}
+                                  className="cursor-pointer type-body-secondary text-destructive focus:text-destructive"
+                                >
+                                  Reject
+                                </DropdownMenuItem>
+                              </>
+                            )}
+                            {isPendingDispatch && (
+                              <DropdownMenuItem
+                                onSelect={() => {
+                                  setDispatchingRtv(rtv);
+                                  setCreditNoteNumber("");
+                                  setActionError(null);
+                                }}
+                                disabled={actionLoading}
+                                className="cursor-pointer type-body-secondary"
+                              >
+                                Dispatch
+                              </DropdownMenuItem>
+                            )}
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </td>
+                    </tr>
+                  );
+                }))}
+              </tbody>
+            </table>
+          </div>
+
+          <Pagination
+            currentPage={page}
+            totalPages={totalPages}
+            totalCount={totalCount}
+            onPageChange={setPage}
+            embedded
+          />
+        </div>
+      )}
+
+      {confirmModals}
     </div>
   );
 }

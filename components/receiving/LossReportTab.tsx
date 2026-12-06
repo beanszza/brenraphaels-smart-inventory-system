@@ -8,7 +8,7 @@ import { ReceivingSkeleton } from "./ReceivingSkeleton";
 
 import { receiving } from "@/lib/receiving/client";
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import { MoreHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SearchInput } from "@/components/shared/SearchInput";
@@ -19,12 +19,22 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import Pagination from "@/components/Pagination";
-import ModalWrapper from "@/components/resources-suppliers/ModalWrapper";
-import { ModalNativeCloseButton } from "@/components/shared/ModalCloseContext";
 import ActionConfirmModal from "@/components/shared/ActionConfirmModal";
+import { useReceivingFullPage } from "./ReceivingFullPageContext";
 import { useStaff } from "@/context/StaffContext";
 import { isAdminStaff } from "@/lib/auth-roles";
 import { LossReport } from "./types";
+
+function formatDisplayDate(raw?: string | null): string {
+  if (!raw) return "—";
+  const d = new Date(raw);
+  if (isNaN(d.getTime())) return raw;
+  return d.toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+}
 
 export default function LossReportTab({ initialLossReports }: { initialLossReports: LossReport[] }) {
   const router = useRouter();
@@ -37,11 +47,16 @@ export default function LossReportTab({ initialLossReports }: { initialLossRepor
   const [page, setPage] = useState(1);
   const pageSize = 10;
 
+  const { setFullPageActive } = useReceivingFullPage();
   const [selectedReport, setSelectedReport] = useState<LossReport | null>(null);
-  const [modalOpen, setModalOpen] = useState(false);
   const [confirmAckReport, setConfirmAckReport] = useState<LossReport | null>(null);
   const [actionLoadingId, setActionLoadingId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setFullPageActive(!!selectedReport);
+    return () => setFullPageActive(false);
+  }, [selectedReport, setFullPageActive]);
 
   const fetchLossReports = () => startRefresh(() => router.refresh());
 
@@ -119,8 +134,269 @@ export default function LossReportTab({ initialLossReports }: { initialLossRepor
 
   const handleSelectReport = (report: LossReport) => {
     setSelectedReport(report);
-    setModalOpen(true);
   };
+
+  const activeReport = selectedReport
+    ? lossReports.find((r) => r.lossReportId === selectedReport.lossReportId) || selectedReport
+    : null;
+
+  const confirmAckModal = (
+    <ActionConfirmModal
+      open={Boolean(confirmAckReport)}
+      title="Acknowledge Loss Report"
+      subtitle={confirmAckReport ? `Loss Report No: ${confirmAckReport.lossReportNumber}` : undefined}
+      description={
+        confirmAckReport
+          ? `Are you sure you want to acknowledge Loss & Disposal Report ${confirmAckReport.lossReportNumber} for ${confirmAckReport.lostQuantity.toLocaleString()} ${confirmAckReport.uomName || "Units"} of ${confirmAckReport.itemName}?`
+          : ""
+      }
+      confirmText="Confirm & Acknowledge"
+      loading={Boolean(confirmAckReport && actionLoadingId === confirmAckReport.lossReportId)}
+      loadingText="Acknowledging..."
+      onConfirm={async () => {
+        if (!confirmAckReport) return;
+        await handleAcknowledge(confirmAckReport.lossReportId);
+        setConfirmAckReport(null);
+      }}
+      onClose={() => setConfirmAckReport(null)}
+    />
+  );
+
+  if (activeReport) {
+    const isAck = !!activeReport.isAcknowledged;
+    return (
+      <div className="space-y-6 pb-12 animate-page-in">
+        {/* Page Header & Top-Right Actions (matching GrnDetailsView) */}
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-3">
+              <h1 className="type-page-title text-ink tabular-nums">{activeReport.lossReportNumber}</h1>
+              {isAck ? (
+                <span className="inline-flex h-[22px] items-center rounded-pill px-2.5 py-[3px] type-badge bg-status-green-bg text-status-green-fg">
+                  Acknowledged
+                </span>
+              ) : (
+                <span className="inline-flex h-[22px] items-center rounded-pill px-2.5 py-[3px] type-badge bg-status-gray-bg text-status-gray-fg">
+                  Awaiting Ack
+                </span>
+              )}
+            </div>
+            <p className="type-body text-ink-muted">
+              Loss &amp; disposal report details
+              {activeReport.grnNumber ? ` · ${activeReport.grnNumber}` : ""}
+              {activeReport.supplierName ? ` · ${activeReport.supplierName}` : ""}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {!isAck && (
+              <Button
+                type="button"
+                onClick={() => setConfirmAckReport(activeReport)}
+                disabled={actionLoadingId !== null}
+                className="rounded-control bg-primary text-on-brand px-4 h-9 type-label-button hover:bg-primary-hover shadow-none cursor-pointer"
+              >
+                {actionLoadingId === activeReport.lossReportId ? "Acknowledging..." : "Acknowledge Report"}
+              </Button>
+            )}
+            <Button
+              type="button"
+              variant={isAck ? "default" : "outline"}
+              onClick={() => setSelectedReport(null)}
+              disabled={actionLoadingId !== null}
+              className={
+                isAck
+                  ? "rounded-control bg-primary text-on-brand px-5 h-9 type-label-button hover:bg-primary-hover shadow-none cursor-pointer"
+                  : "rounded-control border border-border bg-surface px-4 h-9 type-label-button text-ink hover:bg-subtle shadow-none cursor-pointer"
+              }
+            >
+              Close
+            </Button>
+          </div>
+        </div>
+
+        {error && (
+          <div
+            role="alert"
+            className="rounded-control border border-notice-danger-border bg-notice-danger-bg text-notice-danger-text type-body p-3 flex items-center justify-between"
+          >
+            <span>{error}</span>
+            <button
+              type="button"
+              onClick={() => setError(null)}
+              className="type-caption font-medium underline ml-2 shrink-0 cursor-pointer"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
+
+        {/* Main 2-Column Layout */}
+        <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_300px] 2xl:grid-cols-[minmax(0,1fr)_360px] gap-6 items-start">
+          {/* Left Column */}
+          <div className="min-w-0 space-y-6">
+            {/* Card 1: Loss report details */}
+            <div className="rounded-card border border-border bg-surface p-6 space-y-5">
+              <h2 className="type-subsection text-ink">Loss report details</h2>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-4 items-end">
+                <div>
+                  <label className="mb-1.5 block type-label-field text-ink-strong whitespace-nowrap">
+                    Report No.
+                  </label>
+                  <div className="flex items-center h-10 px-3.5 rounded-control border border-input bg-page type-body-secondary text-ink-secondary select-all tabular-nums">
+                    {activeReport.lossReportNumber}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block type-label-field text-ink-strong whitespace-nowrap">
+                    Source Discrepancy
+                  </label>
+                  <div className="flex items-center h-10 px-3.5 rounded-control border border-input bg-page type-body-secondary text-ink-secondary tabular-nums">
+                    {activeReport.discrepancyNumber || "Direct"}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block type-label-field text-ink-strong whitespace-nowrap">
+                    Goods Receipt Note No.
+                  </label>
+                  <div className="flex items-center h-10 px-3.5 rounded-control border border-input bg-page type-body-secondary text-ink-secondary tabular-nums">
+                    {activeReport.grnNumber || "—"}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block type-label-field text-ink-strong whitespace-nowrap">
+                    Purchase Order No.
+                  </label>
+                  <div className="flex items-center h-10 px-3.5 rounded-control border border-input bg-page type-body-secondary text-ink-secondary tabular-nums">
+                    {activeReport.poNumber || "—"}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block type-label-field text-ink-strong whitespace-nowrap">
+                    Supplier
+                  </label>
+                  <div className="flex items-center h-10 px-3.5 rounded-control border border-input bg-page type-body-secondary text-ink-secondary truncate">
+                    {activeReport.supplierName || "—"}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block type-label-field text-ink-strong whitespace-nowrap">
+                    Authorised By
+                  </label>
+                  <div className="flex items-center h-10 px-3.5 rounded-control border border-input bg-page type-body-secondary text-ink-secondary">
+                    {activeReport.authorisedBy || "System Admin"}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Card 2: Written-off item */}
+            <div className="rounded-card border border-border bg-surface p-6 space-y-4">
+              <h2 className="type-subsection text-ink">Written-off item</h2>
+
+              <div className="overflow-x-auto custom-scrollbar">
+                <table className="w-full border-collapse type-body-secondary">
+                  <thead>
+                    <tr className="border-b border-divider">
+                      <th className="pb-2.5 pt-1 pr-2 text-left type-table-header text-ink-muted font-medium whitespace-nowrap">
+                        Item
+                      </th>
+                      <th className="pb-2.5 pt-1 px-2 text-left type-table-header text-ink-muted font-medium whitespace-nowrap">
+                        Unit
+                      </th>
+                      <th className="pb-2.5 pt-1 pl-2 text-right type-table-header text-ink-muted font-medium whitespace-nowrap">
+                        Lost Qty
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr className="hover:bg-page transition-colors">
+                      <td className="py-3 pr-2 font-medium text-ink">{activeReport.itemName}</td>
+                      <td className="py-3 px-2 text-ink-secondary whitespace-nowrap">
+                        {activeReport.uomName || "Units"}
+                      </td>
+                      <td className="py-3 pl-2 text-right font-semibold text-ink tabular-nums whitespace-nowrap">
+                        {activeReport.lostQuantity.toLocaleString()}
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            {/* Card 3: Reason */}
+            <div className="rounded-card border border-border bg-surface p-6 space-y-4">
+              <h2 className="type-subsection text-ink">Reason for loss / disposal</h2>
+              <div className="w-full rounded-control border border-input bg-page px-3.5 py-2.5 type-body-secondary text-ink leading-relaxed whitespace-pre-wrap">
+                {activeReport.reason}
+              </div>
+            </div>
+          </div>
+
+          {/* Right Column: Sticky Summary + Audit Notes */}
+          <div className="space-y-6 xl:sticky xl:top-5">
+            <div className="rounded-card border border-border bg-surface p-6 space-y-4">
+              <h2 className="type-subsection text-ink">Loss summary</h2>
+
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-3 type-body-secondary">
+                  <span className="text-ink-muted">Report No.</span>
+                  <span className="font-medium text-ink tabular-nums">{activeReport.lossReportNumber}</span>
+                </div>
+                <div className="flex items-center justify-between gap-3 type-body-secondary">
+                  <span className="text-ink-muted">Status</span>
+                  <span className="font-medium text-ink">{isAck ? "Acknowledged" : "Awaiting Ack"}</span>
+                </div>
+                <div className="flex items-center justify-between gap-3 type-body-secondary">
+                  <span className="text-ink-muted">Recorded Date</span>
+                  <span className="font-medium text-ink tabular-nums">{formatDisplayDate(activeReport.createdAt)}</span>
+                </div>
+                <div className="flex items-center justify-between gap-3 type-body-secondary">
+                  <span className="text-ink-muted">Recorded By</span>
+                  <span className="font-medium text-ink">{activeReport.createdBy || "—"}</span>
+                </div>
+                <div className="flex items-center justify-between gap-3 type-body-secondary">
+                  <span className="text-ink-muted">Authorised By</span>
+                  <span className="font-medium text-ink">{activeReport.authorisedBy || "System Admin"}</span>
+                </div>
+                <div className="flex items-center justify-between gap-3 type-body-secondary">
+                  <span className="text-ink-muted">Acknowledged By</span>
+                  <span className="font-medium text-ink">{activeReport.acknowledgedBy || "—"}</span>
+                </div>
+                {activeReport.acknowledgedAt && (
+                  <div className="flex items-center justify-between gap-3 type-body-secondary">
+                    <span className="text-ink-muted">Acknowledged At</span>
+                    <span className="font-medium text-ink tabular-nums">
+                      {new Date(activeReport.acknowledgedAt).toLocaleDateString()}
+                    </span>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="rounded-card border border-border bg-surface p-6 space-y-3">
+              <h2 className="type-subsection text-ink">Audit notes</h2>
+              <div
+                className={`w-full rounded-control border border-input bg-page px-3.5 py-2.5 type-body-secondary leading-relaxed whitespace-pre-wrap ${
+                  activeReport.notes?.trim() ? "text-ink" : "text-ink-muted"
+                }`}
+              >
+                {activeReport.notes?.trim() || "No additional audit notes provided."}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {confirmAckModal}
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-5 animate-page-in">
@@ -218,7 +494,11 @@ export default function LossReportTab({ initialLossReports }: { initialLossRepor
                   paginatedList.map((r) => {
                   const isAck = !!r.isAcknowledged;
                   return (
-                    <tr key={r.lossReportId} className="group hover:bg-page transition-colors">
+                    <tr
+                      key={r.lossReportId}
+                      onClick={() => handleSelectReport(r)}
+                      className="group hover:bg-page transition-colors cursor-pointer"
+                    >
                       <td className="sticky left-0 z-10 bg-surface group-hover:bg-page transition-colors py-3 pr-4 type-body font-medium text-primary whitespace-nowrap tabular-nums min-w-[150px]">
                         {r.lossReportNumber}
                       </td>
@@ -251,7 +531,10 @@ export default function LossReportTab({ initialLossReports }: { initialLossRepor
                           </span>
                         )}
                       </td>
-                      <td className="w-16 py-3 pl-4 text-right whitespace-nowrap">
+                      <td
+                        className="w-16 py-3 pl-4 text-right whitespace-nowrap"
+                        onClick={(e) => e.stopPropagation()}
+                      >
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
                             <button
@@ -299,159 +582,7 @@ export default function LossReportTab({ initialLossReports }: { initialLossRepor
         </div>
       )}
 
-      {/* View Loss Report Details Modal */}
-      {selectedReport && (
-        <ModalWrapper
-          open={modalOpen}
-          title={selectedReport.lossReportNumber}
-          titleBadge={
-            selectedReport.isAcknowledged ? (
-              <span className="inline-flex h-[22px] items-center rounded-pill px-2.5 py-[3px] type-badge bg-status-green-bg text-status-green-fg">
-                Acknowledged
-              </span>
-            ) : (
-              <span className="inline-flex h-[22px] items-center rounded-pill px-2.5 py-[3px] type-badge bg-status-gray-bg text-status-gray-fg">
-                Awaiting Ack
-              </span>
-            )
-          }
-          subtitle="Loss & Disposal Report"
-          onClose={() => setModalOpen(false)}
-          size="max-w-[640px]"
-          confirmOnClose={false}
-        >
-          <div className="space-y-5 text-ink">
-            {error && (
-              <div className="rounded-control border border-badge-danger-border bg-badge-danger-bg px-3.5 py-2.5 type-caption text-badge-danger-text flex items-center justify-between">
-                <span>{error}</span>
-                <button
-                  type="button"
-                  onClick={() => setError(null)}
-                  className="font-medium underline ml-2 shrink-0 cursor-pointer"
-                >
-                  Dismiss
-                </button>
-              </div>
-            )}
-
-            {/* Traceability */}
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-6 gap-y-3.5 pb-4 border-b border-divider">
-              <div>
-                <div className="type-caption text-ink-muted">Source Discrepancy</div>
-                <div className="type-body font-medium text-ink mt-0.5 tabular-nums">{selectedReport.discrepancyNumber || "Direct"}</div>
-              </div>
-              <div>
-                <div className="type-caption text-ink-muted">Goods Receipt Note</div>
-                <div className="type-body font-medium text-ink mt-0.5 tabular-nums">{selectedReport.grnNumber || "—"}</div>
-              </div>
-              <div>
-                <div className="type-caption text-ink-muted">Purchase Order</div>
-                <div className="type-body font-medium text-ink mt-0.5 tabular-nums">{selectedReport.poNumber || "—"}</div>
-              </div>
-              {selectedReport.supplierName && selectedReport.supplierName !== "—" && (
-                <div className="col-span-2 sm:col-span-3">
-                  <div className="type-caption text-ink-muted">Supplier</div>
-                  <div className="type-body font-medium text-ink mt-0.5">{selectedReport.supplierName}</div>
-                </div>
-              )}
-            </div>
-
-            {/* Item & Loss Detail */}
-            <div className="space-y-4">
-              <div className="grid grid-cols-2 gap-x-6 gap-y-3">
-                <div>
-                  <div className="type-caption text-ink-muted">Item</div>
-                  <div className="type-body font-medium text-ink mt-0.5">{selectedReport.itemName}</div>
-                </div>
-                <div>
-                  <div className="type-caption text-ink-muted">Quantity Written Off</div>
-                  <div className="type-body font-medium text-ink mt-0.5 tabular-nums">
-                    {selectedReport.lostQuantity.toLocaleString()} {selectedReport.uomName || "Units"}
-                  </div>
-                </div>
-              </div>
-
-              <div>
-                <div className="type-caption text-ink-muted mb-1">Reason for Loss / Disposal</div>
-                <div className="rounded-control bg-subtle px-3.5 py-2.5 type-body text-ink">
-                  {selectedReport.reason}
-                </div>
-              </div>
-
-              {selectedReport.notes && (
-                <div>
-                  <div className="type-caption text-ink-muted mb-1">Audit Notes</div>
-                  <div className="rounded-control bg-subtle px-3.5 py-2.5 type-body text-ink-muted">
-                    {selectedReport.notes}
-                  </div>
-                </div>
-              )}
-
-              <div className="pt-1 space-y-1 type-caption text-ink-muted">
-                {selectedReport.createdBy && (
-                  <div>
-                    Recorded by <span className="font-medium text-ink">{selectedReport.createdBy}</span>
-                    {selectedReport.createdAt && ` on ${new Date(selectedReport.createdAt).toLocaleString()}`}
-                  </div>
-                )}
-                <div>
-                  Authorised by <span className="font-medium text-ink">{selectedReport.authorisedBy || "System Admin"}</span>
-                </div>
-                {selectedReport.acknowledgedBy ? (
-                  <div>
-                    Acknowledged by <span className="font-medium text-ink">{selectedReport.acknowledgedBy}</span>
-                    {selectedReport.acknowledgedAt && ` on ${new Date(selectedReport.acknowledgedAt).toLocaleString()}`}
-                  </div>
-                ) : (
-                  <div>Not yet acknowledged.</div>
-                )}
-              </div>
-            </div>
-
-            {/* Modal Footer */}
-            <div className="flex items-center justify-end gap-2 pt-4 border-t border-divider">
-              <ModalNativeCloseButton
-                fallbackOnClose={() => setModalOpen(false)}
-                disabled={actionLoadingId !== null}
-                className="h-9 rounded-control border border-border bg-surface text-ink px-4 type-label-button hover:bg-subtle transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
-              >
-                Close
-              </ModalNativeCloseButton>
-              {!selectedReport.isAcknowledged && (
-                <button
-                  type="button"
-                  onClick={() => setConfirmAckReport(selectedReport)}
-                  disabled={actionLoadingId !== null}
-                  className="h-9 rounded-control bg-primary text-on-brand px-4 type-label-button hover:bg-primary-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
-                >
-                  {actionLoadingId === selectedReport.lossReportId ? "Acknowledging..." : "Acknowledge Report"}
-                </button>
-              )}
-            </div>
-          </div>
-        </ModalWrapper>
-      )}
-
-      {/* Acknowledge Loss Report Confirmation Modal */}
-      <ActionConfirmModal
-        open={Boolean(confirmAckReport)}
-        title="Acknowledge Loss Report"
-        subtitle={confirmAckReport ? `Loss Report No: ${confirmAckReport.lossReportNumber}` : undefined}
-        description={
-          confirmAckReport
-            ? `Are you sure you want to acknowledge Loss & Disposal Report ${confirmAckReport.lossReportNumber} for ${confirmAckReport.lostQuantity.toLocaleString()} ${confirmAckReport.uomName || "Units"} of ${confirmAckReport.itemName}?`
-            : ""
-        }
-        confirmText="Confirm & Acknowledge"
-        loading={Boolean(confirmAckReport && actionLoadingId === confirmAckReport.lossReportId)}
-        loadingText="Acknowledging..."
-        onConfirm={async () => {
-          if (!confirmAckReport) return;
-          await handleAcknowledge(confirmAckReport.lossReportId);
-          setConfirmAckReport(null);
-        }}
-        onClose={() => setConfirmAckReport(null)}
-      />
+      {confirmAckModal}
     </div>
   );
 }

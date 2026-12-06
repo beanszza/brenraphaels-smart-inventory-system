@@ -7,11 +7,12 @@ import { useRouter } from "next/navigation";
 import { useStaff } from "@/context/StaffContext";
 import { isAdminStaff } from "@/lib/auth-roles";
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import { SearchInput } from "@/components/shared/SearchInput";
 import DiscrepancyTable from "./DiscrepancyTable";
-import DiscrepancyDetailsModal from "./DiscrepancyDetailsModal";
+import { DiscrepancyDetailsView } from "./DiscrepancyDetailsModal";
+import { useReceivingFullPage } from "./ReceivingFullPageContext";
 import Pagination from "@/components/Pagination";
 import { Discrepancy } from "./types";
 
@@ -29,8 +30,13 @@ export default function DiscrepancyTab({ initialDiscrepancies }: { initialDiscre
   const [page, setPage] = useState(1);
   const pageSize = 10;
 
+  const { setFullPageActive } = useReceivingFullPage();
   const [selectedDiscrepancy, setSelectedDiscrepancy] = useState<Discrepancy | null>(null);
-  const [modalOpen, setModalOpen] = useState(false);
+
+  useEffect(() => {
+    setFullPageActive(!!selectedDiscrepancy);
+    return () => setFullPageActive(false);
+  }, [selectedDiscrepancy, setFullPageActive]);
 
   const fetchDiscrepancies = () => startRefresh(() => router.refresh());
 
@@ -102,8 +108,22 @@ export default function DiscrepancyTab({ initialDiscrepancies }: { initialDiscre
 
   const handleSelect = (item: Discrepancy) => {
     setSelectedDiscrepancy(item);
-    setModalOpen(true);
   };
+
+  if (selectedDiscrepancy) {
+    const latest =
+      discrepancies.find((d) => d.discrepancyId === selectedDiscrepancy.discrepancyId) ||
+      selectedDiscrepancy;
+    return (
+      <DiscrepancyDetailsView
+        discrepancy={latest}
+        onClose={() => setSelectedDiscrepancy(null)}
+        onResolved={() => {
+          fetchDiscrepancies();
+        }}
+      />
+    );
+  }
 
   const tabs = [
     { id: "short" as DiscrepancySubTab, label: "Partial / Short", count: counts.short },
@@ -197,16 +217,6 @@ export default function DiscrepancyTab({ initialDiscrepancies }: { initialDiscre
           embedded
         />
       </div>
-
-      {/* Details / Resolution Modal */}
-      <DiscrepancyDetailsModal
-        discrepancy={selectedDiscrepancy}
-        open={modalOpen}
-        onClose={() => setModalOpen(false)}
-        onResolved={() => {
-          fetchDiscrepancies();
-        }}
-      />
     </div>
   );
 }
