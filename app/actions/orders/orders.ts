@@ -178,7 +178,7 @@ export async function createOrder(body: OrderInput) {
       } satisfies AuditAction,
       after: statusNotice(staff, order.PoNumber, order.RequestedBy, order.Status),
     };
-  }, { module: "Orders & Procurement", action: "purchase_order.created", target: { type: "operation", id: "createOrder", name: "createOrder" }, description: "Validation refused for createOrder", version: auditVersion([body]) });
+  }, { module: "Orders & Procurement", action: "purchase_order.created", target: { type: "operation", id: "createOrder", name: "createOrder" }, description: "Validation refused for createOrder", version: auditVersion([body]) }, { skipRevalidate: body.emailConfirmed === false });
 }
 
 export async function updateOrder(idInput: string | number, body: OrderInput) {
@@ -224,7 +224,7 @@ export async function updateOrder(idInput: string | number, body: OrderInput) {
       } satisfies AuditAction,
       after: statusNotice(staff, updated.PoNumber, updated.RequestedBy, status),
     };
-  }, { module: "Orders & Procurement", action: "record.updated", target: { type: "operation", id: String(idInput), name: "updateOrder" }, description: "Validation refused for updateOrder", version: auditVersion([idInput, body]) });
+  }, { module: "Orders & Procurement", action: "record.updated", target: { type: "operation", id: String(idInput), name: "updateOrder" }, description: "Validation refused for updateOrder", version: auditVersion([idInput, body]) }, { skipRevalidate: body.emailConfirmed === false });
 }
 
 /** Approving, rejecting and the other status moves, plus the quality-check notes that come with receiving. */

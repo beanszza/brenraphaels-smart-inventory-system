@@ -9,21 +9,37 @@ export type Saved = { result: ResourceResult; audit?: AuditAction; after?: () =>
 
 export const fail = (message: string): Saved => ({ result: resourceResult({ success: false, message }) });
 
+export type MutateOptions = {
+  /** Skip Next.js revalidatePath() when the caller stays in a multi-step wizard and refreshes on completion. */
+  skipRevalidate?: boolean;
+};
+
 /**
  * Runs one state-changing action: the work commits first, then its audit event and any
  * notifications follow. Both are best effort and never reach the caller. Validation
  * refusals emit failure events; transaction errors never emit success events.
  */
-export async function mutate(staff: Staff, work: (tx: Prisma.TransactionClient) => Promise<Saved>, attempt?: AuditAction): Promise<ResourceResult> {
+export async function mutate(
+  staff: Staff,
+  work: (tx: Prisma.TransactionClient) => Promise<Saved>,
+  attempt?: AuditAction,
+  options?: MutateOptions,
+): Promise<ResourceResult> {
   try {
     const saved = await prisma.$transaction(work, {
       maxWait: 15000,
       timeout: 30000,
     });
     if (!saved.result.success && attempt) await recordAudit(staff, { ...attempt, outcome: "failure" });
-    if (saved.audit) await recordAudit(staff, { ...saved.audit, version: saved.audit.version ?? auditVersion(saved.result) });
-    if (saved.audit && saved.after) await saved.after().catch((error) => console.error("Notification could not be sent", error));
-    if (saved.result.success) {
+    if (saved.audit) {
+      await Promise.all([
+        recordAudit(staff, { ...saved.audit, version: saved.audit.version ?? auditVersion(saved.result) }),
+        saved.after
+          ? saved.after().catch((error) => console.error("Notification could not be sent", error))
+          : Promise.resolve(),
+      ]);
+    }
+    if (saved.result.success && !options?.skipRevalidate) {
       revalidatePath("/orders-procurement", "layout");
       revalidatePath("/mrp");
     }
