@@ -560,6 +560,10 @@ describe("Inventory status badges and Category HasExpiry UI", () => {
     expect(fgHtml).toContain(">Actions<");
     expect(fgHtml).toContain("Produce Now");
 
+    // Finished Products hide Reserved (owner's decision, 2026-12-06); other categories keep it
+    expect(fgHtml).not.toMatch(/>\s*Reserved\s*</);
+    expect(ingHtml).toMatch(/>\s*Reserved\s*</);
+
     // Admin and Head Cook accounts have showActions={false} so Actions column and buttons are hidden
     const readOnlyIngHtml = renderToStaticMarkup(
       <InventoryTable items={baseItems} currentPage={1} pageSize={10} showActions={false} />

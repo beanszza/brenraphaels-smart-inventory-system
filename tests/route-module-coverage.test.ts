@@ -23,7 +23,9 @@ it("only Portal plumbing remains as route handlers", () => {
     "../app/api/scms/locations/sync/route.ts",
     "../app/api/scms/transfers/[transferId]/receive-confirmation/route.ts",
     "../app/api/shop/inventory/route.ts",
+    "../app/api/shop/lots/route.ts",
     "../app/api/shop/products/route.ts",
     "../app/api/shop/stock/route.ts",
+    "../app/api/shop/write-offs/route.ts",
   ]);
 });
