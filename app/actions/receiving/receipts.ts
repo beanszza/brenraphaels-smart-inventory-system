@@ -8,7 +8,7 @@ import { resourceResult } from "@/lib/resources/result";
 import { mutate, read, refuse, positiveId, validateInput } from "@/lib/receiving/mutate";
 import { notifyRequester } from "@/lib/receiving/notify";
 import { syncRequisitionLifecycleByPoId } from "@/lib/orders/requisition-lifecycle";
-import type { ReceiptInput } from "@/lib/receiving/inputs";
+import type { ReceiptInput, SignOffReceiptInput } from "@/lib/receiving/inputs";
 
 const MODULE = "Goods Receiving";
 // Inbound Processing reads GRNs to create Stock-Ins; only Goods Receiving may change them.
@@ -1035,4 +1035,490 @@ export async function proceedToQa(idInput: string | number) {
     return { result: resourceResult({ success: true, message: "GRN moved to QA Pending.", data: updatedGrn }), audit: { module: MODULE, action: "record.updated", target: { type: "goods-receipt", id: updatedGrn.GrnId, name: updatedGrn.GrnNumber }, description: `${staff.name} moved goods receipt to QA ${updatedGrn.GrnNumber}` } };
 
   }, { module: "Goods Receiving", action: "record.updated", target: { type: "operation", id: String(idInput), name: "proceedToQa" }, description: "Validation refused for proceedToQa", version: auditVersion([idInput]) });
+}
+
+/**
+ * Single-step GRN creation + QA sign-off: saves the Goods Receipt Note directly as
+ * QaCompleted (or Rejected), records the completed Quality Inspection, and logs any
+ * variance / QA-rejection discrepancies in one transaction with one revalidation.
+ */
+export async function signOffReceipt(body: SignOffReceiptInput) {
+  const staff = await requireModule(MODULE);
+  return mutate(staff, async (tx) => {
+    validateInput(body);
+
+    const delivery = await tx.deliveries.findUnique({
+      where: { DeliveryId: body.deliveryId },
+      include: {
+        PurchaseOrders: { include: { PurchaseOrderItems: true, Suppliers: true } },
+        DeliveryItems: true,
+      },
+    });
+
+    if (!delivery) {
+      return refuse(`Delivery ${body.deliveryId} not found.`);
+    }
+
+    if (delivery.Status !== "Arrived") {
+      return refuse(`Only Arrived deliveries can have a Goods Receipt Note created. Current status: ${delivery.Status}.`);
+    }
+
+    const existing = await tx.goodsReceipts.findFirst({
+      where: { DeliveryId: body.deliveryId, Status: { notIn: ["Cancelled", "Rejected"] } },
+    });
+    if (existing && existing.Status !== "Draft") {
+      return refuse("An active GRN already exists for this delivery.");
+    }
+
+    if (!body.items || body.items.length === 0) {
+      return refuse("GRN must contain at least one item.");
+    }
+
+    const now = new Date();
+    const year = now.getFullYear();
+
+    // Generate next GRN number (O(1) lookup via prefix + desc order instead of full table scan)
+    let grnNumber = existing?.GrnNumber;
+    if (!grnNumber) {
+      const [seq, latestGrn] = await Promise.all([
+        tx.documentSequences.upsert({
+          where: { DocType_Year: { DocType: "GoodsReceiptNote", Year: year } },
+          update: { LastNumber: { increment: 1 } },
+          create: { DocType: "GoodsReceiptNote", Year: year, LastNumber: 1 },
+        }),
+        tx.goodsReceipts.findFirst({
+          where: { GrnNumber: { startsWith: `GRN-${year}-` } },
+          orderBy: { GrnNumber: "desc" },
+          select: { GrnNumber: true },
+        }),
+      ]);
+      let nextGrnSeq = Number(seq.LastNumber || 1);
+      const match = latestGrn?.GrnNumber?.match(new RegExp(`^GRN-${year}-(\\d+)$`));
+      if (match) {
+        const maxNum = parseInt(match[1], 10);
+        if (maxNum >= nextGrnSeq) {
+          nextGrnSeq = maxNum + 1;
+          await tx.documentSequences.update({
+            where: { DocType_Year: { DocType: "GoodsReceiptNote", Year: year } },
+            data: { LastNumber: nextGrnSeq },
+          });
+        }
+      }
+      grnNumber = `GRN-${year}-${String(nextGrnSeq).padStart(4, "0")}`;
+    }
+
+    // Resolve receiving location & item expiry metadata in parallel
+    const [foundLocation, itemHasExpiryMap] = await Promise.all([
+      tx.locations.findFirst({
+        where: {
+          IsActive: true,
+          OR: [
+            { LocationName: { equals: "Factory", mode: "insensitive" } },
+            { IsSystemLocation: true, LocationType: "Warehouse" },
+            { LocationType: "Warehouse" },
+            { IsSystemLocation: true },
+          ],
+        },
+        orderBy: { IsSystemLocation: "desc" },
+      }),
+      loadItemHasExpiryMap(tx, [...new Set(delivery.DeliveryItems.map((i) => i.ItemId))]),
+    ]);
+
+    let receivingLocation = foundLocation;
+    if (!receivingLocation) {
+      const latestLoc = await tx.locations.findFirst({
+        orderBy: { LocationId: "desc" },
+        select: { LocationId: true },
+      });
+      receivingLocation = await tx.locations.create({
+        data: {
+          ...(latestLoc?.LocationId ? { LocationId: latestLoc.LocationId + 1 } : {}),
+          LocationName: "Factory",
+          LocationType: "Warehouse",
+          Status: "Active",
+          Address: "Central Factory",
+          IsActive: true,
+          IsSystemLocation: true,
+        },
+      });
+    }
+
+    // Aggregate raw delivered per delivery item (supports multi-batch splits)
+    const totalDeliveredByDeliveryItem = new Map<number, number>();
+    for (const itemReq of body.items) {
+      const delItem = delivery.DeliveryItems.find((i) =>
+        itemReq.deliveryItemId ? i.DeliveryItemId === itemReq.deliveryItemId : i.ItemId === itemReq.itemId
+      );
+      if (delItem) {
+        const qty = Number(itemReq.deliveredQuantity ?? itemReq.actualReceivedQuantity ?? 0);
+        totalDeliveredByDeliveryItem.set(
+          delItem.DeliveryItemId,
+          (totalDeliveredByDeliveryItem.get(delItem.DeliveryItemId) || 0) + qty
+        );
+      }
+    }
+
+    const grnItemsToCreate: Array<{
+      PoItemId: number;
+      ItemId: number;
+      OrderedQuantity: import("@prisma/client").Prisma.Decimal | number;
+      PreviouslyReceivedQuantity: number;
+      DeclaredQuantity: number;
+      DeliveredQuantity: number;
+      VarianceQuantity: number;
+      VarianceType: string;
+      DeliveryItemId: number;
+      PurchaseUomId: number;
+      SupplierLotCode: string | null;
+      ManufactureDate: Date | null;
+      ExpiryDate: Date | null;
+      Notes: string | null;
+    }> = [];
+    const qaItemsToCreate: Array<{
+      ItemId: number;
+      DeliveredQuantity: number;
+      AcceptedQuantity: number;
+      RejectedQuantity: number;
+      ConcessionQuantity: number;
+      DefectReason: string | null;
+      Notes: string | null;
+    }> = [];
+
+    // Track per-item totals (using raw delivered qty before QA splits) for variance discrepancies
+    const byItem = new Map<number, { ordered: number; declared: number; received: number }>();
+    let totalReceived = 0;
+    let totalAccepted = 0;
+    let totalRejected = 0;
+
+    for (const itemReq of body.items) {
+      const delItem = delivery.DeliveryItems.find((i) =>
+        itemReq.deliveryItemId ? i.DeliveryItemId === itemReq.deliveryItemId : i.ItemId === itemReq.itemId
+      );
+      if (!delItem) {
+        return refuse(`Item ${itemReq.itemId} was not in the delivery shipment.`);
+      }
+      const poItem = delivery.PurchaseOrders.PurchaseOrderItems.find((i) => i.PoItemId === delItem.PoItemId);
+      if (!poItem || (itemReq.poItemId && itemReq.poItemId !== poItem.PoItemId)) {
+        return refuse("Every GRN line must match its delivery and purchase-order line.");
+      }
+
+      const declared = Number(delItem.DeclaredQuantity);
+      const delivered = Number(itemReq.deliveredQuantity ?? itemReq.actualReceivedQuantity ?? 0);
+      if (delivered < 0) {
+        return refuse("Actual received quantity cannot be negative.");
+      }
+
+      const accepted = Number(itemReq.acceptedQuantity ?? delivered);
+      const rejected = Number(itemReq.rejectedQuantity ?? 0);
+      const concession = Number(itemReq.concessionQuantity ?? 0);
+      if (accepted + rejected + concession > delivered + 1e-6) {
+        return refuse("Inspection quantities exceed the delivered quantity.");
+      }
+
+      totalReceived += delivered;
+      totalAccepted += accepted;
+      totalRejected += rejected;
+
+      const prevTotals = byItem.get(delItem.ItemId) || {
+        ordered: Number(poItem.PoItemQuantity),
+        declared,
+        received: 0,
+      };
+      prevTotals.received += delivered;
+      byItem.set(delItem.ItemId, prevTotals);
+
+      const totalDeliveredForItem = totalDeliveredByDeliveryItem.get(delItem.DeliveryItemId) ?? delivered;
+      const netVariance = totalDeliveredForItem - declared;
+      const categoryHasExpiry = itemHasExpiryMap.get(delItem.ItemId) ?? true;
+      const combinedNotes = [itemReq.notes?.trim(), itemReq.qaNotes?.trim()].filter(Boolean).join(" | ") || null;
+
+      grnItemsToCreate.push({
+        PoItemId: poItem.PoItemId,
+        ItemId: delItem.ItemId,
+        OrderedQuantity: poItem.PoItemQuantity,
+        PreviouslyReceivedQuantity: 0,
+        DeclaredQuantity: declared,
+        DeliveredQuantity: accepted,
+        VarianceQuantity: Math.abs(netVariance),
+        VarianceType: netVariance < 0 ? "Short" : netVariance > 0 ? "Over" : "Exact",
+        DeliveryItemId: delItem.DeliveryItemId,
+        PurchaseUomId: poItem.PurchaseUomId,
+        SupplierLotCode: itemReq.supplierLotCode?.trim() || null,
+        ManufactureDate: itemReq.manufactureDate ? new Date(itemReq.manufactureDate) : null,
+        ExpiryDate: categoryHasExpiry && itemReq.expiryDate ? new Date(itemReq.expiryDate) : null,
+        Notes: combinedNotes,
+      });
+
+      qaItemsToCreate.push({
+        ItemId: delItem.ItemId,
+        DeliveredQuantity: delivered,
+        AcceptedQuantity: accepted,
+        RejectedQuantity: rejected,
+        ConcessionQuantity: concession,
+        DefectReason: itemReq.defectReason?.trim() || null,
+        Notes: itemReq.qaNotes?.trim() || null,
+      });
+    }
+
+    const finalGrnStatus = totalAccepted === 0 && totalRejected > 0 ? "Rejected" : "QaCompleted";
+
+    // 1. Create (or replace legacy draft) GRN directly in final QA-completed / Rejected status
+    const savedGrn = existing
+      ? (await tx.goodsReceiptItems.deleteMany({ where: { GrnId: existing.GrnId } }),
+        await tx.goodsReceipts.update({
+          where: { GrnId: existing.GrnId },
+          data: {
+            ReceivingLocationId: receivingLocation.LocationId,
+            Status: finalGrnStatus,
+            ReceivedDate: now,
+            PostedBy: staff.username,
+            PostedAt: now,
+            DeliveryNoteNumber: body.deliveryNoteNumber?.trim() || delivery.DeliveryNoteNumber || grnNumber,
+            SupplierDrNumber: body.supplierDrNumber?.trim() || null,
+            SupplierInvoiceNumber: body.supplierInvoiceNumber?.trim() || null,
+            ReceivingBay: body.receivingBay?.trim() || null,
+            Carrier: body.carrier?.trim() || delivery.Carrier,
+            ReceivedBy: staff.username,
+            Notes: body.notes?.trim() || null,
+            GoodsReceiptItems: { create: grnItemsToCreate },
+          },
+          include: {
+            Deliveries: { include: { PurchaseOrders: { include: { Suppliers: true } } } },
+            GoodsReceiptItems: {
+              orderBy: { GrnItemId: "asc" },
+              include: { Items: { include: { UnitOfMeasures_Items_StockUomIdToUnitOfMeasures: true } }, UnitOfMeasures: true },
+            },
+          },
+        }))
+      : await tx.goodsReceipts.create({
+          data: {
+            GrnNumber: grnNumber,
+            PoId: delivery.PoId,
+            DeliveryId: delivery.DeliveryId,
+            SupplierId: delivery.SupplierId,
+            ReceivingLocationId: receivingLocation.LocationId,
+            Status: finalGrnStatus,
+            ReceivedDate: now,
+            PostedBy: staff.username,
+            PostedAt: now,
+            DeliveryNoteNumber: body.deliveryNoteNumber?.trim() || delivery.DeliveryNoteNumber || grnNumber,
+            SupplierDrNumber: body.supplierDrNumber?.trim() || null,
+            SupplierInvoiceNumber: body.supplierInvoiceNumber?.trim() || null,
+            ReceivingBay: body.receivingBay?.trim() || null,
+            Carrier: body.carrier?.trim() || delivery.Carrier,
+            ReceivedBy: staff.username,
+            CreatedBy: staff.username,
+            Notes: body.notes?.trim() || null,
+            CreatedAt: now,
+            GoodsReceiptItems: { create: grnItemsToCreate },
+          },
+          include: {
+            Deliveries: { include: { PurchaseOrders: { include: { Suppliers: true } } } },
+            GoodsReceiptItems: {
+              orderBy: { GrnItemId: "asc" },
+              include: { Items: { include: { UnitOfMeasures_Items_StockUomIdToUnitOfMeasures: true } }, UnitOfMeasures: true },
+            },
+          },
+        });
+
+    // 2. Create completed Quality Inspection directly
+    const existingInspection = await tx.qualityInspections.findFirst({
+      where: { ReferenceType: "GRN", ReferenceId: savedGrn.GrnId },
+      select: { InspectionId: true },
+    });
+    if (existingInspection) {
+      await tx.qualityInspectionItems.deleteMany({ where: { InspectionId: existingInspection.InspectionId } });
+      await tx.qualityInspections.update({
+        where: { InspectionId: existingInspection.InspectionId },
+        data: {
+          Status: "Completed",
+          InspectorId: staff.username,
+          InspectorName: staff.name,
+          InspectionDate: now,
+          CompletedAt: now,
+          CompletedBy: staff.username,
+          OverallNotes: body.overallNotes?.trim() || null,
+          TotalReceivedQuantity: totalReceived,
+          TotalAcceptedQuantity: totalAccepted,
+          TotalRejectedQuantity: totalRejected,
+          QualityInspectionItems: { create: qaItemsToCreate },
+        },
+      });
+    } else {
+      let inspectionNumber = savedGrn.GrnNumber;
+      const collision = await tx.qualityInspections.findUnique({
+        where: { InspectionNumber: inspectionNumber },
+        select: { InspectionId: true },
+      });
+      if (collision) {
+        inspectionNumber = `${savedGrn.GrnNumber}-${savedGrn.GrnId}`;
+      }
+      await tx.qualityInspections.create({
+        data: {
+          InspectionNumber: inspectionNumber,
+          InspectionType: "Receiving",
+          ReferenceType: "GRN",
+          ReferenceId: savedGrn.GrnId,
+          ReferenceNumber: savedGrn.GrnNumber,
+          InspectorId: staff.username,
+          InspectorName: staff.name,
+          InspectionDate: now,
+          CompletedAt: now,
+          CompletedBy: staff.username,
+          Status: "Completed",
+          OverallNotes: body.overallNotes?.trim() || null,
+          TotalReceivedQuantity: totalReceived,
+          TotalAcceptedQuantity: totalAccepted,
+          TotalRejectedQuantity: totalRejected,
+          QualityInspectionItems: { create: qaItemsToCreate },
+        },
+      });
+    }
+
+    // 3. Batch-create any variance (Short/Over) and QA Rejection discrepancies
+    const poNumber = delivery.PurchaseOrders?.PoNumber || "";
+    const deliveryNumber = delivery.DeliveryNumber || null;
+    const pendingDiscrepancies: Array<{
+      DiscrepancyType: string;
+      ItemId: number;
+      OrderedQuantity: number;
+      CurrentReceivedQty: number;
+      DiscrepancyQuantity: number;
+      ResolutionNotes: string;
+    }> = [];
+
+    for (const [itemId, totals] of byItem.entries()) {
+      const diff = totals.received - totals.declared;
+      if (diff !== 0) {
+        pendingDiscrepancies.push({
+          DiscrepancyType: diff < 0 ? "PartialShort" : "OverSupply",
+          ItemId: itemId,
+          OrderedQuantity: totals.ordered,
+          CurrentReceivedQty: totals.received,
+          DiscrepancyQuantity: Math.abs(diff),
+          ResolutionNotes:
+            diff < 0
+              ? `Receiving count shortage (${totals.received} received vs ${totals.declared} declared)`
+              : `Receiving over-supply (${totals.received} received vs ${totals.declared} declared)`,
+        });
+      }
+    }
+
+    for (const qaLine of qaItemsToCreate) {
+      if (qaLine.RejectedQuantity > 0) {
+        const itemTotals = byItem.get(qaLine.ItemId);
+        pendingDiscrepancies.push({
+          DiscrepancyType: "Rejected",
+          ItemId: qaLine.ItemId,
+          OrderedQuantity: itemTotals?.ordered ?? qaLine.DeliveredQuantity,
+          CurrentReceivedQty: qaLine.AcceptedQuantity,
+          DiscrepancyQuantity: qaLine.RejectedQuantity,
+          ResolutionNotes: qaLine.DefectReason ? `QA Rejected: ${qaLine.DefectReason}` : "Rejected during receiving QA",
+        });
+      }
+    }
+
+    if (pendingDiscrepancies.length > 0) {
+      const count = pendingDiscrepancies.length;
+      const [dscSeq, latestDsc] = await Promise.all([
+        tx.documentSequences.upsert({
+          where: { DocType_Year: { DocType: "Discrepancy", Year: year } },
+          update: { LastNumber: { increment: count } },
+          create: { DocType: "Discrepancy", Year: year, LastNumber: count },
+        }),
+        tx.discrepancies.findFirst({
+          where: { DiscrepancyNumber: { startsWith: `DSC-${year}-` } },
+          orderBy: { DiscrepancyNumber: "desc" },
+          select: { DiscrepancyNumber: true },
+        }),
+      ]);
+      let startSeq = Number(dscSeq.LastNumber || count) - count + 1;
+      const dscMatch = latestDsc?.DiscrepancyNumber?.match(new RegExp(`^DSC-${year}-(\\d+)$`));
+      if (dscMatch) {
+        const maxFound = parseInt(dscMatch[1], 10);
+        if (startSeq <= maxFound) {
+          startSeq = maxFound + 1;
+          await tx.documentSequences.update({
+            where: { DocType_Year: { DocType: "Discrepancy", Year: year } },
+            data: { LastNumber: startSeq + count - 1 },
+          });
+        }
+      }
+
+      await tx.discrepancies.createMany({
+        data: pendingDiscrepancies.map((d, idx) => ({
+          DiscrepancyNumber: `DSC-${year}-${String(startSeq + idx).padStart(4, "0")}`,
+          DiscrepancyType: d.DiscrepancyType,
+          GrnId: savedGrn.GrnId,
+          GrnNumber: savedGrn.GrnNumber,
+          PoId: savedGrn.PoId,
+          PoNumber: poNumber,
+          DeliveryId: savedGrn.DeliveryId,
+          DeliveryNumber: deliveryNumber,
+          ItemId: d.ItemId,
+          OrderedQuantity: d.OrderedQuantity,
+          PreviouslyReceivedQty: 0,
+          CurrentReceivedQty: d.CurrentReceivedQty,
+          DiscrepancyQuantity: d.DiscrepancyQuantity,
+          Status: "Open",
+          ResolutionNotes: d.ResolutionNotes,
+          CreatedAt: now,
+        })),
+      });
+    }
+
+    await syncRequisitionLifecycleByPoId(tx, savedGrn.PoId);
+
+    const response = {
+      grnId: savedGrn.GrnId,
+      grnNumber: savedGrn.GrnNumber,
+      poId: savedGrn.PoId,
+      poNumber: savedGrn.Deliveries?.PurchaseOrders?.PoNumber,
+      deliveryId: savedGrn.DeliveryId,
+      deliveryNumber: savedGrn.Deliveries?.DeliveryNumber,
+      supplierId: savedGrn.Deliveries?.PurchaseOrders?.SupplierId,
+      supplierName: savedGrn.Deliveries?.PurchaseOrders?.Suppliers?.CompanyName || "",
+      status: savedGrn.Status,
+      receivedDate: savedGrn.ReceivedDate,
+      receivedBy: savedGrn.ReceivedBy,
+      notes: savedGrn.Notes,
+      createdAt: savedGrn.CreatedAt,
+      items: savedGrn.GoodsReceiptItems.map((i) => ({
+        grnItemId: i.GrnItemId,
+        itemId: i.ItemId,
+        itemName: i.Items?.ItemName || "",
+        poItemId: i.PoItemId,
+        orderedQuantity: Number(i.OrderedQuantity),
+        previouslyReceivedQuantity: Number(i.PreviouslyReceivedQuantity),
+        declaredQuantity: i.DeclaredQuantity == null ? null : Number(i.DeclaredQuantity),
+        deliveredQuantity: Number(i.DeliveredQuantity),
+        varianceQuantity: Number(i.VarianceQuantity),
+        varianceType: i.VarianceType,
+        deliveryItemId: i.DeliveryItemId,
+        purchaseUomId: i.PurchaseUomId,
+        purchaseUomName:
+          i.UnitOfMeasures?.Abbreviation ||
+          i.Items?.UnitOfMeasures_Items_StockUomIdToUnitOfMeasures?.Abbreviation ||
+          "Unit",
+        supplierLotCode: i.SupplierLotCode || undefined,
+        manufactureDate: i.ManufactureDate ? i.ManufactureDate.toISOString() : undefined,
+        expiryDate: i.ExpiryDate ? i.ExpiryDate.toISOString() : undefined,
+        notes: i.Notes || undefined,
+      })),
+    };
+
+    return {
+      result: resourceResult({
+        success: true,
+        message: `Goods Receipt Note ${savedGrn.GrnNumber} signed off and QA completed.`,
+        data: response,
+      }),
+      audit: {
+        module: MODULE,
+        action: "goods_receipt.inspected",
+        target: { type: "goods-receipt", id: savedGrn.GrnId, name: savedGrn.GrnNumber },
+        description: `${staff.name} signed off goods receipt and quality inspection ${savedGrn.GrnNumber}`,
+      },
+    };
+  }, { module: "Goods Receiving", action: "goods_receipt.inspected", target: { type: "operation", id: "signOffReceipt", name: "signOffReceipt" }, description: "Validation refused for signOffReceipt", version: auditVersion([body]) });
 }

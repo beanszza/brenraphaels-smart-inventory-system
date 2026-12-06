@@ -59,8 +59,12 @@ export async function mutate(staff: Staff, work: (tx: Prisma.TransactionClient) 
     if (error instanceof Error && error.name === "Refusal" && attempt) await recordAudit(staff, { ...attempt, outcome: "failure" });
     return failed(error);
   }
-  await recordAudit(staff, { ...saved.audit, version: saved.audit.version ?? auditVersion(saved.result) });
-  if (saved.after) await saved.after().catch(error => console.error("Notification could not be sent", error));
+  await Promise.all([
+    recordAudit(staff, { ...saved.audit, version: saved.audit.version ?? auditVersion(saved.result) }),
+    saved.after
+      ? saved.after().catch(error => console.error("Notification could not be sent", error))
+      : Promise.resolve(),
+  ]);
   revalidatePath("/goods-receiving");
   revalidatePath("/inbound-processing");
   revalidatePath("/orders-procurement");

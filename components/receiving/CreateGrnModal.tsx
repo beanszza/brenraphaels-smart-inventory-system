@@ -1037,71 +1037,87 @@ function CreateGrnBody({
           (g.status === "QaPending" || g.status === "Received")
       );
 
-      const requestItems = items.flatMap((i) =>
-        i.batches.map((b) => ({
-          poItemId: i.poItemId,
-          deliveryItemId: i.deliveryItemId,
-          itemId: i.itemId,
-          deliveredQuantity: Number(b.deliveredQuantity) || 0,
-          expiryDate: i.hasExpiry && b.expiryDate ? b.expiryDate.split("T")[0] : undefined,
-        }))
-      );
+      // Fast single-step path: create GRN + complete QA + log discrepancies in ONE server round-trip
+      if (!postedGrn) {
+        const qaByBatchId = new Map<string, UnifiedQaRow>(
+          qaRows.map((r) => [r.batchId, r])
+        );
+        const signOffItems = items.flatMap((i) =>
+          i.batches.map((b) => {
+            const deliveredQty = Number(b.deliveredQuantity) || 0;
+            const matchedRow = qaByBatchId.get(b.id);
+            const accQty = matchedRow ? Number(matchedRow.acceptedQuantity) : deliveredQty;
+            const rejQty = matchedRow ? Number(matchedRow.rejectedQuantity) : 0;
+            const concQty = matchedRow ? Number(matchedRow.concessionQuantity) : 0;
+            const qaNoteStr = matchedRow
+              ? [
+                  accQty > 0 && matchedRow.acceptedReason
+                    ? `[ACCEPTED: ${matchedRow.acceptedReason}]`
+                    : "",
+                  rejQty > 0 && matchedRow.defectReason
+                    ? `[REJECTED: ${matchedRow.defectReason}]`
+                    : "",
+                  `[CHECKS: ${
+                    getQaChecks(matchedRow)
+                      .filter((check) => matchedRow.checks[check.id])
+                      .map((check) => check.id)
+                      .join(", ") || "none recorded"
+                  }]`,
+                  matchedRow.notes.trim(),
+                ]
+                  .filter(Boolean)
+                  .join(" ")
+              : "";
 
-      if (postedGrn) {
-        resolvedGrn = postedGrn;
-        setActiveGrn(postedGrn);
-      } else {
-        const draftGrn = existingGrns.find(
-          (g) => g.deliveryId === selected.deliveryId && g.status === "Draft"
+            return {
+              poItemId: i.poItemId,
+              deliveryItemId: i.deliveryItemId,
+              itemId: i.itemId,
+              deliveredQuantity: deliveredQty,
+              acceptedQuantity: accQty,
+              rejectedQuantity: rejQty,
+              concessionQuantity: concQty,
+              expiryDate: i.hasExpiry && b.expiryDate ? b.expiryDate.split("T")[0] : undefined,
+              defectReason:
+                rejQty > 0 && matchedRow?.defectReason.trim()
+                  ? matchedRow.defectReason.trim()
+                  : undefined,
+              qaNotes: qaNoteStr || undefined,
+            };
+          })
         );
 
-        let createdGrn: GRN;
-        if (draftGrn) {
-          const { data: updateData } = await receiving.updateReceipt(draftGrn.grnId, {
-            deliveryId: selected.deliveryId,
-            notes: notes.trim() || undefined,
-            items: requestItems,
-          });
-          createdGrn = updateData?.data || draftGrn;
-        } else {
-          const { data: createData } = await receiving.createReceipt({
-            deliveryId: selected.deliveryId,
-            notes: notes.trim() || undefined,
-            ...verified,
-            items: requestItems,
-          });
+        const signOffRes = await receiving.signOffReceipt({
+          deliveryId: selected.deliveryId,
+          notes: notes.trim() || undefined,
+          overallNotes: [
+            `GRN: ${previewGrnNo}`,
+            `Outcome: ${qaVerificationChoice || "Completed"}`,
+          ]
+            .filter(Boolean)
+            .join(" | "),
+          ...verified,
+          items: signOffItems,
+        });
 
-          if (!createData?.success) {
-            throw new Error(createData?.message || "Failed to create draft GRN.");
-          }
-          createdGrn = createData.data;
+        if (!signOffRes.data?.success || !signOffRes.data?.data) {
+          throw new Error(
+            signOffRes.data?.message || "Failed to sign off Goods Receipt Note."
+          );
         }
 
-        setActiveGrn(createdGrn);
-        if (createdGrn.grnNumber) setPreviewGrnNo(createdGrn.grnNumber);
-
-        // Post the draft GRN to generate the QA inspection
-        const postResult = await receiving.postReceipt(createdGrn.grnId);
-        if (!postResult.data?.success) {
-          throw new Error(postResult.data?.message || "GRN saved as draft but failed to advance.");
-        }
-
-        const rawData = postResult.data?.data;
-        resolvedGrn = {
-          ...createdGrn,
-          ...rawData,
-          grnId: rawData?.grnId ?? rawData?.GrnId ?? createdGrn.grnId,
-          grnNumber: rawData?.grnNumber ?? rawData?.GrnNumber ?? createdGrn.grnNumber,
-          status: rawData?.status ?? rawData?.Status ?? "QaPending",
-        };
-        setActiveGrn(resolvedGrn);
-
-        // Use inspection returned directly by postReceipt (eliminates redundant listInspections round-trip)
-        if (rawData?.inspection?.inspectionId && Array.isArray(rawData.inspection.items)) {
-          inspection = rawData.inspection as QAInspection;
-          setQaInspection(inspection);
-        }
+        const signedOffGrn = signOffRes.data.data as GRN;
+        setActiveGrn(signedOffGrn);
+        if (signedOffGrn.grnNumber) setPreviewGrnNo(signedOffGrn.grnNumber);
+        setConfirmFinishGrnOpen(false);
+        onSuccess(signedOffGrn);
+        onClose();
+        return;
       }
+
+      // Legacy fallback when resuming an already-posted QaPending GRN
+      resolvedGrn = postedGrn;
+      setActiveGrn(postedGrn);
 
       const targetGrnId = resolvedGrn?.grnId ?? (resolvedGrn as any)?.GrnId;
       const targetGrnNumber = resolvedGrn?.grnNumber ?? (resolvedGrn as any)?.GrnNumber;
@@ -1904,10 +1920,10 @@ function CreateGrnBody({
                           <button
                             type="button"
                             onClick={() => toggleExpandQaBatch(qaRow.batchId)}
-                            className="w-full flex flex-wrap items-center justify-between gap-2 px-4 py-3 bg-page border-b border-divider text-left cursor-pointer hover:bg-subtle/60 transition-colors"
+                            className="w-full flex flex-wrap items-center justify-between gap-3 px-4 py-3 bg-page border-b border-divider text-left cursor-pointer hover:bg-subtle/60 transition-colors"
                           >
                             <div className="flex items-center gap-2 flex-wrap min-w-0">
-                              <span className="type-body-secondary font-semibold text-ink">
+                              <span className="type-body-secondary font-medium text-ink">
                                 {qaRow.itemName}
                               </span>
                               <span className="inline-flex items-center rounded-pill bg-status-gray-bg px-2 py-0.5 type-badge-compact text-status-gray-fg">
@@ -1928,17 +1944,17 @@ function CreateGrnBody({
                             <div className="flex items-center gap-3.5 shrink-0">
                               <span className="type-caption text-ink-muted tabular-nums">
                                 Received:{" "}
-                                <strong className="font-semibold text-ink">
+                                <strong className="font-medium text-ink">
                                   {qaRow.deliveredQuantity}
                                 </strong>
                               </span>
                               {hasDelivered && (
-                                <span className="type-caption font-semibold text-status-green-fg tabular-nums">
+                                <span className="type-caption font-medium text-status-green-fg tabular-nums">
                                   Good: {accNum}
                                 </span>
                               )}
                               {rejNum > 0 && (
-                                <span className="type-caption font-semibold text-destructive tabular-nums">
+                                <span className="type-caption font-medium text-destructive tabular-nums">
                                   Bad: {rejNum}
                                 </span>
                               )}
@@ -1952,9 +1968,9 @@ function CreateGrnBody({
 
                           {/* Item QA Accordion Body */}
                           {isExpanded && (
-                            <div className="p-5 space-y-5">
+                            <div className="p-4 sm:p-5 space-y-4">
                               {!hasDelivered ? (
-                                <div className="rounded-control border border-dashed border-border bg-page px-4 py-3.5 type-caption text-ink-muted">
+                                <div className="rounded-control border border-dashed border-border bg-page px-4 py-3.5 type-body-secondary text-ink-muted">
                                   Enter the{" "}
                                   <strong className="font-medium text-ink">Actual Received</strong>{" "}
                                   quantity for {qaRow.itemName}
@@ -1966,9 +1982,9 @@ function CreateGrnBody({
                                   {/* 1. Accepted (Good) & Rejected (Bad) Split */}
                                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                     {/* Accepted Box */}
-                                    <div className="space-y-3 p-4 rounded-control border border-border bg-page">
-                                      <div>
-                                        <label className="mb-1.5 block type-label-field text-ink">
+                                    <div className="space-y-3.5 p-4 rounded-control border border-border bg-page">
+                                      <div className="space-y-1.5">
+                                        <label className="block type-label-field text-ink-strong">
                                           Accepted / Good (units){" "}
                                           <span className="text-destructive">*</span>
                                         </label>
@@ -1985,13 +2001,13 @@ function CreateGrnBody({
                                               e.target.value
                                             )
                                           }
-                                          className="w-full h-9 rounded-control border border-border bg-surface px-3 type-body-secondary font-semibold text-ink tabular-nums focus:border-primary focus:outline-none focus:ring-1 focus:ring-ring"
+                                          className="w-full h-9 rounded-control border border-input bg-surface px-3 type-body-secondary font-medium text-ink tabular-nums focus:border-primary focus:outline-none focus:ring-1 focus:ring-ring"
                                         />
                                       </div>
 
                                       {accNum > 0 && (
-                                        <div>
-                                          <label className="mb-1.5 block type-caption font-medium text-ink-muted">
+                                        <div className="space-y-1.5">
+                                          <label className="block type-label-field text-ink-strong">
                                             Acceptance Reason{" "}
                                             <span className="text-destructive">*</span>
                                           </label>
@@ -2007,13 +2023,17 @@ function CreateGrnBody({
                                           >
                                             <SelectTrigger
                                               aria-label={`Acceptance reason for ${qaRow.itemName}`}
-                                              className="w-full h-9 rounded-control border border-border bg-surface px-3 type-caption text-ink shadow-none cursor-pointer"
+                                              className="w-full h-9 rounded-control border border-input bg-surface px-3 type-body-secondary text-ink shadow-none cursor-pointer"
                                             >
                                               <SelectValue placeholder="Select acceptance reason" />
                                             </SelectTrigger>
-                                            <SelectContent className="bg-surface border-border text-ink type-caption">
+                                            <SelectContent className="bg-surface border-border text-ink type-body-secondary">
                                               {acceptanceReasons.map((r) => (
-                                                <SelectItem key={r} value={r} className="type-caption">
+                                                <SelectItem
+                                                  key={r}
+                                                  value={r}
+                                                  className="type-body-secondary"
+                                                >
                                                   {r}
                                                 </SelectItem>
                                               ))}
@@ -2024,9 +2044,9 @@ function CreateGrnBody({
                                     </div>
 
                                     {/* Rejected Box */}
-                                    <div className="space-y-2.5 p-3.5 rounded-control border border-border bg-page">
-                                      <div>
-                                        <label className="mb-1.5 block type-label-field text-ink">
+                                    <div className="space-y-3.5 p-4 rounded-control border border-border bg-page">
+                                      <div className="space-y-1.5">
+                                        <label className="block type-label-field text-ink-strong">
                                           Rejected / Bad (units){" "}
                                           <span className="text-destructive">*</span>
                                         </label>
@@ -2043,13 +2063,15 @@ function CreateGrnBody({
                                               e.target.value
                                             )
                                           }
-                                          className="w-full h-9 rounded-control border border-border bg-surface px-3 type-body-secondary font-semibold text-destructive tabular-nums focus:border-primary focus:outline-none focus:ring-1 focus:ring-ring"
+                                          className={`w-full h-9 rounded-control border border-input bg-surface px-3 type-body-secondary font-medium tabular-nums focus:border-primary focus:outline-none focus:ring-1 focus:ring-ring ${
+                                            rejNum > 0 ? "text-destructive" : "text-ink"
+                                          }`}
                                         />
                                       </div>
 
                                       {rejNum > 0 ? (
                                         <div className="space-y-1.5">
-                                          <label className="block type-caption font-medium text-ink-muted">
+                                          <label className="block type-label-field text-ink-strong">
                                             Rejection Reason{" "}
                                             <span className="text-destructive">*</span>
                                           </label>
@@ -2068,20 +2090,24 @@ function CreateGrnBody({
                                               className={`w-full h-9 rounded-control border ${
                                                 !qaRow.defectReason
                                                   ? "!border-destructive"
-                                                  : "border-border"
-                                              } bg-surface px-3 type-caption text-ink shadow-none cursor-pointer`}
+                                                  : "border-input"
+                                              } bg-surface px-3 type-body-secondary text-ink shadow-none cursor-pointer`}
                                             >
                                               <SelectValue placeholder="Select defect reason" />
                                             </SelectTrigger>
-                                            <SelectContent className="bg-surface border-border text-ink type-caption">
+                                            <SelectContent className="bg-surface border-border text-ink type-body-secondary">
                                               {defectReasons.map((r) => (
-                                                <SelectItem key={r} value={r} className="type-caption">
+                                                <SelectItem
+                                                  key={r}
+                                                  value={r}
+                                                  className="type-body-secondary"
+                                                >
                                                   {r}
                                                 </SelectItem>
                                               ))}
                                             </SelectContent>
                                           </Select>
-                                          <p className="type-caption text-destructive">
+                                          <p className="type-caption text-destructive leading-relaxed">
                                             Notice: Rejected units will automatically log a
                                             Discrepancy record for resolution.
                                           </p>
@@ -2096,24 +2122,24 @@ function CreateGrnBody({
                                   </div>
 
                                   {/* 2. Quality Assurance Checklist */}
-                                  <div className="p-3.5 rounded-control border border-border bg-surface space-y-2.5">
+                                  <div className="p-4 rounded-control border border-border bg-surface space-y-3">
                                     <div className="flex items-center justify-between gap-2">
-                                      <p className="type-nav-group text-ink">
+                                      <p className="type-label-field text-ink-strong">
                                         Quality Assurance Checklist
                                       </p>
                                       <button
                                         type="button"
                                         onClick={() => toggleCheckAll(qaRow)}
-                                        className="type-caption font-medium text-primary hover:underline cursor-pointer"
+                                        className="type-body-secondary font-medium text-primary hover:underline cursor-pointer"
                                       >
                                         {allChecked ? "Uncheck All" : "Check All"}
                                       </button>
                                     </div>
-                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2.5">
                                       {checksList.map((check) => (
                                         <label
                                           key={check.id}
-                                          className="flex items-start gap-2 type-caption text-ink cursor-pointer"
+                                          className="flex items-start gap-2.5 type-body-secondary text-ink cursor-pointer"
                                         >
                                           <input
                                             type="checkbox"
@@ -2129,7 +2155,7 @@ function CreateGrnBody({
 
                                   {/* 3. Optional Item Remarks */}
                                   <div className="space-y-1.5">
-                                    <label className="block type-label-field text-ink">
+                                    <label className="block type-label-field text-ink-strong">
                                       Item Remarks{" "}
                                       <span className="type-caption font-normal text-ink-muted">
                                         (Optional)
@@ -2146,7 +2172,7 @@ function CreateGrnBody({
                                         )
                                       }
                                       placeholder="Add sensory findings, packaging observations, or batch notes..."
-                                      className="w-full h-9 rounded-control border border-border bg-surface px-3 type-body-secondary text-ink focus:border-primary focus:outline-none focus:ring-1 focus:ring-ring"
+                                      className="w-full h-9 rounded-control border border-input bg-surface px-3 type-body-secondary text-ink focus:border-primary focus:outline-none focus:ring-1 focus:ring-ring"
                                     />
                                   </div>
                                 </>

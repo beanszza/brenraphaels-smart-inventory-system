@@ -22,6 +22,7 @@ export const receiving = {
   listEligibleReceiptsForStockIn: () => actionResponse(receipts.listEligibleReceiptsForStockIn()),
   getReceipt: (...args: Parameters<typeof receipts.getReceipt>) => actionResponse(receipts.getReceipt(...args)),
   createReceipt: (...args: Parameters<typeof receipts.createReceipt>) => receivingMutation(receipts.createReceipt(...args)),
+  signOffReceipt: (...args: Parameters<typeof receipts.signOffReceipt>) => receivingMutation(receipts.signOffReceipt(...args)),
   updateReceipt: (...args: Parameters<typeof receipts.updateReceipt>) => receivingMutation(receipts.updateReceipt(...args)),
   postReceipt: (...args: Parameters<typeof receipts.postReceipt>) => receivingMutation(receipts.postReceipt(...args)),
   cancelReceipt: (...args: Parameters<typeof receipts.cancelReceipt>) => receivingMutation(receipts.cancelReceipt(...args)),

@@ -8,6 +8,21 @@ export type ReceiptInput = NotesInput & {
   deliveryId?: number; items?: ReceiptLine[]; deliveryNoteNumber?: string;
   supplierDrNumber?: string; supplierInvoiceNumber?: string; receivingBay?: string; carrier?: string;
 };
+export type SignOffReceiptLine = ReceiptLine & {
+  acceptedQuantity?: number;
+  rejectedQuantity?: number;
+  concessionQuantity?: number;
+  defectReason?: string;
+  qaNotes?: string;
+};
+export type SignOffReceiptInput = ReceiptInput & {
+  overallNotes?: string;
+  items?: SignOffReceiptLine[];
+  physicalQuantityVerified?: boolean;
+  itemsMatchPurchaseOrder?: boolean;
+  supplierDocumentsChecked?: boolean;
+  packagingConditionChecked?: boolean;
+};
 export type InspectionInput = {
   overallNotes?: string;
   items?: { inspectionItemId: number; acceptedQuantity?: number; rejectedQuantity?: number;
