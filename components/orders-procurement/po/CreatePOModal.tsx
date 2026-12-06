@@ -2,21 +2,20 @@
 
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import {
-  ArrowLeft,
-  CheckCircle2,
-  ChevronDown,
-  ExternalLink,
-  FileDown,
-  Loader2,
-  Mail,
   RotateCcw,
-  Send,
   Trash2,
   AlertCircle,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { ModalCloseButton } from "@/components/shared/ModalCloseContext";
 import { ActionConfirmModal } from "@/components/shared/ActionConfirmModal";
 import ModalWrapper from "@/components/resources-suppliers/ModalWrapper";
@@ -861,17 +860,17 @@ function POFormBody({
   const containerClasses =
     variant === "page"
       ? embedded
-        ? "space-y-5 pb-10 animate-page-in"
-        : "page-container px-4 sm:px-8 w-full space-y-5 pb-10 animate-page-in"
+        ? "space-y-6 pb-12 animate-page-in"
+        : "page-container px-4 sm:px-8 w-full space-y-6 pb-12 animate-page-in"
       : "w-full min-w-0 space-y-5";
 
   return (
     <div className={containerClasses}>
-      {/* Page Header & Top-Right Action Bar (Page Mode — matching CreatePRForm) */}
+      {/* Page Header & Top-Right Action Bar (Page Mode — matching CreateGrnForm) */}
       {variant === "page" && (
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div className="space-y-1">
-            <div className="flex flex-wrap items-center gap-2.5">
+            <div className="flex flex-wrap items-center gap-3">
               <h1 className="type-page-title text-ink">
                 {createdOrder
                   ? "Confirm purchase order sent"
@@ -882,15 +881,14 @@ function POFormBody({
                   : "New purchase order"}
               </h1>
               {createdOrder && (
-                <span className="inline-flex items-center gap-1.5 rounded-pill border border-status-amber-border bg-status-amber-bg px-2.5 py-0.5 type-caption font-medium text-status-amber-fg">
-                  <span className="h-1.5 w-1.5 rounded-pill bg-status-amber-fg" />
+                <span className="inline-flex items-center rounded-pill bg-status-amber-bg px-2.5 py-0.5 type-badge text-status-amber-fg">
                   Awaiting Gmail confirmation
                 </span>
               )}
             </div>
             <p className="type-body text-ink-muted">
               {createdOrder
-                ? `Attach ${createdOrder.poNumber}.pdf in Gmail, send the email to ${resolvedSupplierName}, then confirm below.`
+                ? `Attach ${createdOrder.poNumber}.pdf in Gmail, send the email to ${resolvedSupplierName}, then confirm sent.`
                 : isReviewing
                 ? "Verify the supplier, recipient email, and order quantities before preparing the Gmail draft and PDF."
                 : "Order ingredients, packaging or tools from a supplier."}
@@ -905,7 +903,7 @@ function POFormBody({
                   variant="outline"
                   disabled={submitting}
                   onClick={() => setConfirmDiscardWaitingOpen(true)}
-                  className="rounded-control border border-border bg-surface px-3.5 h-9 type-label-button text-ink-secondary hover:bg-subtle shadow-none cursor-pointer"
+                  className="rounded-control border border-border bg-surface px-3.5 h-9 type-label-button-sm text-ink hover:bg-subtle shadow-none cursor-pointer"
                 >
                   Leave for Now
                 </Button>
@@ -914,36 +912,24 @@ function POFormBody({
                   variant="outline"
                   disabled={downloadingPdf}
                   onClick={() => void handleDownloadCreatedPdf(createdOrder)}
-                  className="rounded-control border border-border bg-surface px-3.5 h-9 type-label-button text-ink hover:bg-subtle shadow-none cursor-pointer inline-flex items-center gap-1.5"
+                  className="rounded-control border border-border bg-surface px-3.5 h-9 type-label-button-sm text-ink hover:bg-subtle shadow-none cursor-pointer"
                 >
-                  {downloadingPdf ? (
-                    <Loader2 className="w-4 h-4 animate-spin text-ink-muted" />
-                  ) : (
-                    <FileDown className="w-4 h-4 text-ink-muted" />
-                  )}
-                  Download PDF
+                  {downloadingPdf ? "Downloading..." : "Download PDF"}
                 </Button>
                 <a
                   href={gmailComposeUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center justify-center gap-1.5 rounded-control border border-border bg-surface px-3.5 h-9 type-label-button text-ink hover:bg-subtle transition-colors cursor-pointer"
+                  className="inline-flex items-center justify-center rounded-control border border-border bg-surface px-3.5 h-9 type-label-button-sm text-ink hover:bg-subtle transition-colors cursor-pointer"
                 >
-                  <Mail className="w-4 h-4 text-primary" />
                   Open Gmail Draft
-                  <ExternalLink className="w-3.5 h-3.5 text-ink-muted" />
                 </a>
                 <Button
                   type="button"
                   disabled={submitting}
                   onClick={() => setConfirmDoneOpen(true)}
-                  className="rounded-control bg-primary text-on-brand px-4 h-9 type-label-button hover:bg-primary-hover shadow-none cursor-pointer disabled:opacity-50 inline-flex items-center gap-1.5"
+                  className="rounded-control bg-primary text-on-brand px-4 h-9 type-label-button-sm hover:bg-primary-hover shadow-none cursor-pointer disabled:opacity-50"
                 >
-                  {submitting ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                  ) : (
-                    <CheckCircle2 className="w-4 h-4" />
-                  )}
                   {submitting ? "Confirming..." : "Confirm Sent"}
                 </Button>
               </>
@@ -954,22 +940,16 @@ function POFormBody({
                   variant="outline"
                   onClick={() => setIsReviewing(false)}
                   disabled={submitting}
-                  className="rounded-control border border-border bg-surface px-4 h-9 type-label-button text-ink hover:bg-subtle shadow-none cursor-pointer inline-flex items-center gap-1.5"
+                  className="rounded-control border border-border bg-surface px-3.5 h-9 type-label-button-sm text-ink hover:bg-subtle shadow-none cursor-pointer"
                 >
-                  <ArrowLeft className="w-4 h-4" />
                   Back to Edit
                 </Button>
                 <Button
                   type="button"
                   disabled={submitting}
                   onClick={() => setConfirmSendOpen(true)}
-                  className="rounded-control bg-primary text-on-brand px-4 h-9 type-label-button hover:bg-primary-hover shadow-none cursor-pointer disabled:opacity-50 inline-flex items-center gap-1.5"
+                  className="rounded-control bg-primary text-on-brand px-4 h-9 type-label-button-sm hover:bg-primary-hover shadow-none cursor-pointer disabled:opacity-50"
                 >
-                  {submitting ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                  ) : (
-                    <Send className="w-4 h-4" />
-                  )}
                   {submitting ? "Preparing Gmail Draft..." : "Confirm & Send to Supplier"}
                 </Button>
               </>
@@ -980,7 +960,7 @@ function POFormBody({
                   variant="outline"
                   onClick={handleCloseAction}
                   disabled={submitting}
-                  className="rounded-control border border-border bg-surface px-4 h-9 type-label-button text-ink hover:bg-subtle shadow-none cursor-pointer"
+                  className="rounded-control border border-border bg-surface px-3.5 h-9 type-label-button-sm text-ink hover:bg-subtle shadow-none cursor-pointer"
                 >
                   Cancel
                 </Button>
@@ -992,7 +972,7 @@ function POFormBody({
                       setIsReviewing(true);
                     }
                   }}
-                  className="rounded-control bg-primary text-on-brand px-4 h-9 type-label-button hover:bg-primary-hover shadow-none cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="rounded-control bg-primary text-on-brand px-4 h-9 type-label-button-sm hover:bg-primary-hover shadow-none cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   Send order
                 </Button>
@@ -1006,7 +986,7 @@ function POFormBody({
       {errors.general && (
         <div
           role="alert"
-          className="rounded-inner border border-notice-danger-border bg-notice-danger-bg p-3 type-caption text-notice-danger-text flex items-center justify-between"
+          className="rounded-control border border-notice-danger-border bg-notice-danger-bg px-4 py-3 type-caption text-notice-danger-text flex items-center justify-between gap-3"
         >
           <span className="font-medium">{errors.general}</span>
           <button
@@ -1026,50 +1006,43 @@ function POFormBody({
       )}
 
       {createdOrder ? (
-        /* Post-Submit Waiting for Gmail Send Confirmation View (Full-width 2-column layout) */
+        /* Post-Submit Waiting for Gmail Send Confirmation View */
         <div
           className={
             variant === "page"
-              ? "grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_360px] gap-5 items-start"
-              : "space-y-4"
+              ? "grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_300px] 2xl:grid-cols-[minmax(0,1fr)_360px] gap-6 items-start"
+              : "space-y-5"
           }
         >
-          {/* Left Column: Action Checklist + Ordered Items */}
-          <div className="min-w-0 space-y-5">
-            {/* Step-by-Step Gmail Send Confirmation Card */}
-            <div className="rounded-card border border-border bg-surface p-5 space-y-4">
-              <div className="flex items-start gap-3">
-                <div className="size-10 rounded-inner bg-primary/10 text-primary flex items-center justify-center shrink-0">
-                  <Mail className="w-5 h-5" />
-                </div>
-                <div className="min-w-0 space-y-0.5">
-                  <h2 className="type-subsection text-ink">
-                    Complete sending {createdOrder.poNumber} in Gmail
-                  </h2>
-                  <p className="type-body-secondary text-ink-muted">
-                    Your Purchase Order has been saved and Gmail has opened in a new tab. Finish
-                    these steps before confirming below.
-                  </p>
-                </div>
+          {/* Left Column: Checklist + Ordered Items */}
+          <div className="min-w-0 space-y-6">
+            {/* Gmail Send Steps Card */}
+            <div className="rounded-card border border-border bg-surface p-6 space-y-4">
+              <div>
+                <h2 className="type-subsection text-ink">
+                  Complete sending {createdOrder.poNumber} in Gmail
+                </h2>
+                <p className="mt-1 type-caption text-ink-muted">
+                  Your purchase order has been saved and Gmail has opened in a new tab. Complete
+                  these steps before clicking Confirm Sent.
+                </p>
               </div>
 
-              <ol className="space-y-2.5">
-                <li className="flex items-start gap-3 rounded-inner border border-divider bg-page p-3.5">
-                  <span className="size-6 rounded-pill bg-primary/10 text-primary type-caption font-semibold flex items-center justify-center shrink-0 mt-0.5 tabular-nums">
-                    1
-                  </span>
-                  <div className="min-w-0 flex-1 space-y-1">
+              <ol className="divide-y divide-divider">
+                <li className="flex items-start gap-3 py-3 first:pt-1 last:pb-1">
+                  <span className="type-body-secondary text-ink-muted shrink-0 w-5">1.</span>
+                  <div className="min-w-0 flex-1 space-y-0.5">
                     <p className="type-body-secondary font-medium text-ink">
                       Attach the official Purchase Order PDF
                     </p>
-                    <p className="type-caption text-ink-secondary">
-                      Attach <strong className="text-ink">{createdOrder.poNumber}.pdf</strong>{" "}
-                      from your downloads folder to the Gmail draft.{" "}
+                    <p className="type-caption text-ink-muted">
+                      Attach {createdOrder.poNumber}.pdf from your downloads folder to the Gmail
+                      draft.{" "}
                       <button
                         type="button"
                         disabled={downloadingPdf}
                         onClick={() => void handleDownloadCreatedPdf(createdOrder)}
-                        className="font-semibold text-primary hover:underline cursor-pointer disabled:opacity-50"
+                        className="font-medium text-primary hover:underline cursor-pointer disabled:opacity-50"
                       >
                         {downloadingPdf ? "Downloading..." : "Download PDF again"}
                       </button>
@@ -1077,95 +1050,68 @@ function POFormBody({
                   </div>
                 </li>
 
-                <li className="flex items-start gap-3 rounded-inner border border-divider bg-page p-3.5">
-                  <span className="size-6 rounded-pill bg-primary/10 text-primary type-caption font-semibold flex items-center justify-center shrink-0 mt-0.5 tabular-nums">
-                    2
-                  </span>
-                  <div className="min-w-0 flex-1 space-y-1">
+                <li className="flex items-start gap-3 py-3 first:pt-1 last:pb-1">
+                  <span className="type-body-secondary text-ink-muted shrink-0 w-5">2.</span>
+                  <div className="min-w-0 flex-1 space-y-0.5">
                     <p className="type-body-secondary font-medium text-ink">
                       Review and send the email in Gmail
                     </p>
-                    <p className="type-caption text-ink-secondary">
+                    <p className="type-caption text-ink-muted">
                       Check the pre-filled message and supplier questionnaire for{" "}
-                      <strong className="text-ink">{resolvedSupplierName}</strong>, then click{" "}
-                      <strong className="text-ink">Send</strong> in Gmail.
+                      {resolvedSupplierName}, then click Send in Gmail.
                     </p>
                   </div>
                 </li>
 
-                <li className="flex items-start gap-3 rounded-inner border border-divider bg-page p-3.5">
-                  <span className="size-6 rounded-pill bg-primary/10 text-primary type-caption font-semibold flex items-center justify-center shrink-0 mt-0.5 tabular-nums">
-                    3
-                  </span>
-                  <div className="min-w-0 flex-1 space-y-1">
+                <li className="flex items-start gap-3 py-3 first:pt-1 last:pb-1">
+                  <span className="type-body-secondary text-ink-muted shrink-0 w-5">3.</span>
+                  <div className="min-w-0 flex-1 space-y-0.5">
                     <p className="type-body-secondary font-medium text-ink">
                       Confirm that the email has been sent
                     </p>
-                    <p className="type-caption text-ink-secondary">
-                      Once sent in Gmail, click{" "}
-                      <strong className="text-ink">Confirm Sent</strong> below to unlock order
-                      approval when the supplier replies.
+                    <p className="type-caption text-ink-muted">
+                      Once sent in Gmail, click Confirm Sent above to unlock order approval when
+                      the supplier replies.
                     </p>
                   </div>
                 </li>
               </ol>
-
-              {/* Inline Confirmation Action Bar */}
-              <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-divider">
-                <p className="type-caption text-ink-muted">
-                  Already clicked Send in Gmail? Confirm to finish.
-                </p>
-                <div className="flex flex-wrap items-center gap-2">
-                  <a
-                    href={gmailComposeUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center justify-center gap-1.5 rounded-control border border-border bg-surface px-3.5 h-9 type-label-button text-ink hover:bg-subtle transition-colors cursor-pointer"
-                  >
-                    <Mail className="w-4 h-4 text-primary" />
-                    Open Gmail Draft
-                  </a>
-                  <Button
-                    type="button"
-                    disabled={submitting}
-                    onClick={() => setConfirmDoneOpen(true)}
-                    className="rounded-control bg-primary text-on-brand px-4 h-9 type-label-button hover:bg-primary-hover shadow-none cursor-pointer disabled:opacity-50 inline-flex items-center gap-1.5"
-                  >
-                    {submitting ? (
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                    ) : (
-                      <CheckCircle2 className="w-4 h-4" />
-                    )}
-                    {submitting ? "Confirming..." : "Confirm Sent"}
-                  </Button>
-                </div>
-              </div>
             </div>
 
             {/* Ordered Items Card */}
-            <div className="rounded-card border border-border bg-surface p-5 space-y-4">
+            <div className="rounded-card border border-border bg-surface p-6 space-y-4">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="type-subsection text-ink">Ordered items</h2>
-                <span className="rounded-pill bg-page border border-divider px-2.5 py-0.5 type-caption text-ink-muted tabular-nums">
+                <span className="type-caption font-medium text-ink-muted">
                   {sentOrderItems.length} {sentOrderItems.length === 1 ? "item" : "items"}
                 </span>
               </div>
 
-              <div className="table-card">
-                <table className="w-full type-table-cell">
-                  <thead className="table-head-row border-b border-divider">
-                    <tr>
-                      <th className="table-th text-left">Item</th>
-                      <th className="table-th text-left">Unit</th>
-                      <th className="table-th text-right">Order quantity</th>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-divider">
+                      <th className="pb-2.5 pt-1 pr-3 type-table-header text-ink-muted font-medium">
+                        Item
+                      </th>
+                      <th className="pb-2.5 pt-1 px-3 type-table-header text-ink-muted font-medium">
+                        Unit
+                      </th>
+                      <th className="pb-2.5 pt-1 pl-3 type-table-header text-ink-muted font-medium text-right">
+                        Order quantity
+                      </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-divider">
                     {sentOrderItems.map((row, idx) => (
-                      <tr key={idx} className="hover:bg-page table-row">
-                        <td className="table-td font-medium text-ink">{row.itemName}</td>
-                        <td className="table-td text-ink-muted">{row.uomName}</td>
-                        <td className="table-td text-right font-semibold text-ink tabular-nums">
+                      <tr key={idx} className="hover:bg-page transition-colors">
+                        <td className="py-3 pr-3 type-body-secondary font-medium text-ink">
+                          {row.itemName}
+                        </td>
+                        <td className="py-3 px-3 type-body-secondary text-ink-muted">
+                          {row.uomName}
+                        </td>
+                        <td className="py-3 pl-3 text-right type-body-secondary font-medium text-ink">
                           {Number(row.orderQty).toLocaleString()}
                         </td>
                       </tr>
@@ -1176,33 +1122,33 @@ function POFormBody({
             </div>
           </div>
 
-          {/* Right Column: Order & Recipient Summary */}
-          <div className="space-y-5">
-            <div className="rounded-card border border-border bg-surface p-5 space-y-3.5">
+          {/* Right Column: Order Summary + Supplier Recipient */}
+          <div className="space-y-6 xl:sticky xl:top-5">
+            <div className="rounded-card border border-border bg-surface p-6 space-y-4">
               <h2 className="type-subsection text-ink">Order summary</h2>
-              <div className="space-y-2.5">
-                <div className="flex items-start justify-between gap-3 type-body-secondary">
-                  <span className="text-ink-muted shrink-0">Purchase Order Number</span>
-                  <span className="font-semibold text-ink text-right tabular-nums select-all">
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-3 type-body-secondary">
+                  <span className="text-ink-muted">Purchase Order No.</span>
+                  <span className="font-medium text-ink text-right select-all">
                     {createdOrder.poNumber}
                   </span>
                 </div>
-                <div className="flex items-start justify-between gap-3 type-body-secondary">
-                  <span className="text-ink-muted shrink-0">Purchase Requisition</span>
-                  <span className="font-medium text-ink text-right tabular-nums">
+                <div className="flex items-center justify-between gap-3 type-body-secondary">
+                  <span className="text-ink-muted">Purchase Requisition</span>
+                  <span className="font-medium text-ink text-right">
                     {createdOrder.prNumber || selectedPR?.prNumber || initialPo?.prNumber || "—"}
                   </span>
                 </div>
-                <div className="flex items-start justify-between gap-3 type-body-secondary">
-                  <span className="text-ink-muted shrink-0">Status</span>
+                <div className="flex items-center justify-between gap-3 type-body-secondary">
+                  <span className="text-ink-muted">Status</span>
                   <span className="font-medium text-ink text-right">Pending Approval</span>
                 </div>
               </div>
+            </div>
 
-              <div className="border-t border-divider pt-3.5 space-y-2.5">
-                <span className="type-caption font-semibold text-ink-muted block">
-                  Supplier recipient
-                </span>
+            <div className="rounded-card border border-border bg-surface p-6 space-y-4">
+              <h2 className="type-subsection text-ink">Supplier recipient</h2>
+              <div className="space-y-3">
                 <div className="flex items-start justify-between gap-3 type-body-secondary">
                   <span className="text-ink-muted shrink-0">Supplier</span>
                   <span className="font-medium text-ink text-right break-words">
@@ -1224,7 +1170,7 @@ function POFormBody({
                 {resolvedSupplierPhone && (
                   <div className="flex items-start justify-between gap-3 type-body-secondary">
                     <span className="text-ink-muted shrink-0">Phone</span>
-                    <span className="font-medium text-ink text-right tabular-nums">
+                    <span className="font-medium text-ink text-right">
                       {resolvedSupplierPhone}
                     </span>
                   </div>
@@ -1235,13 +1181,13 @@ function POFormBody({
 
           {/* Modal Mode Footer */}
           {variant === "modal" && (
-            <div className="flex flex-wrap items-center justify-end gap-2.5 pt-4 border-t border-divider">
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-4 border-t border-divider">
               <Button
                 type="button"
                 variant="outline"
                 disabled={submitting}
                 onClick={() => setConfirmDiscardWaitingOpen(true)}
-                className="rounded-control border border-border bg-surface px-4 h-9 type-label-button text-ink-secondary hover:bg-subtle shadow-none cursor-pointer"
+                className="rounded-control border border-border bg-surface px-3.5 h-9 type-label-button-sm text-ink hover:bg-subtle shadow-none cursor-pointer"
               >
                 Leave for Now
               </Button>
@@ -1249,43 +1195,41 @@ function POFormBody({
                 href={gmailComposeUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center justify-center gap-1.5 rounded-control border border-border bg-surface px-4 h-9 type-label-button text-ink hover:bg-subtle transition-colors cursor-pointer"
+                className="inline-flex items-center justify-center rounded-control border border-border bg-surface px-3.5 h-9 type-label-button-sm text-ink hover:bg-subtle transition-colors cursor-pointer"
               >
-                <Mail className="w-4 h-4 text-primary" />
                 Open Gmail Draft
               </a>
               <Button
                 type="button"
                 disabled={submitting}
                 onClick={() => setConfirmDoneOpen(true)}
-                className="rounded-control bg-primary text-on-brand px-5 h-9 type-label-button hover:bg-primary-hover shadow-none cursor-pointer disabled:opacity-50 inline-flex items-center gap-1.5"
+                className="rounded-control bg-primary text-on-brand px-4 h-9 type-label-button-sm hover:bg-primary-hover shadow-none cursor-pointer disabled:opacity-50"
               >
-                <CheckCircle2 className="w-4 h-4" />
                 {submitting ? "Confirming..." : "Confirm Sent"}
               </Button>
             </div>
           )}
         </div>
       ) : isReviewing ? (
-        /* Review Purchase Order Step (Full-width 2-column layout matching New Purchase Order & PODetailsView) */
+        /* Review Purchase Order Step */
         <div
           className={
             variant === "page"
-              ? "grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_360px] gap-5 items-start"
-              : "space-y-4"
+              ? "grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_300px] 2xl:grid-cols-[minmax(0,1fr)_360px] gap-6 items-start"
+              : "space-y-5"
           }
         >
           {/* Left Column: Order Summary + Items to Order */}
-          <div className="min-w-0 space-y-5">
+          <div className="min-w-0 space-y-6">
             {/* Card 1: Order Details Summary */}
-            <div className="rounded-card border border-border bg-surface p-5 space-y-4">
+            <div className="rounded-card border border-border bg-surface p-6 space-y-5">
               <h2 className="type-subsection text-ink">Purchase order summary</h2>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div>
                   <span className="mb-1.5 block type-label-field text-ink-strong">
                     Purchase Order Number
                   </span>
-                  <div className="flex items-center h-9 px-3 rounded-control border border-border bg-page type-body-secondary font-semibold text-ink tabular-nums select-all">
+                  <div className="flex items-center h-10 px-3.5 rounded-control border border-input bg-page type-body-secondary text-ink select-all">
                     {nextPoNumber || "Auto-assigned"}
                   </div>
                 </div>
@@ -1293,7 +1237,7 @@ function POFormBody({
                   <span className="mb-1.5 block type-label-field text-ink-strong">
                     Purchase Requisition
                   </span>
-                  <div className="flex items-center h-9 px-3 rounded-control border border-border bg-page type-body-secondary font-medium text-primary tabular-nums">
+                  <div className="flex items-center h-10 px-3.5 rounded-control border border-input bg-page type-body-secondary text-ink">
                     {selectedPR?.prNumber || initialPo?.prNumber || "—"}
                   </div>
                 </div>
@@ -1301,18 +1245,18 @@ function POFormBody({
                   <span className="mb-1.5 block type-label-field text-ink-strong">
                     Prepared by
                   </span>
-                  <div className="flex items-center h-9 px-3 rounded-control border border-border bg-page type-body-secondary text-ink-secondary truncate">
+                  <div className="flex items-center h-10 px-3.5 rounded-control border border-input bg-page type-body-secondary text-ink truncate">
                     {staff.name || "—"}
                   </div>
                 </div>
               </div>
 
               {notes.trim() && (
-                <div className="pt-1">
+                <div>
                   <span className="mb-1.5 block type-label-field text-ink-strong">
                     Notes for supplier
                   </span>
-                  <div className="rounded-control border border-border bg-page px-3 py-2.5 type-body-secondary text-ink whitespace-pre-wrap">
+                  <div className="rounded-control border border-input bg-page px-3.5 py-2.5 type-body-secondary text-ink whitespace-pre-wrap">
                     {notes.trim()}
                   </div>
                 </div>
@@ -1320,34 +1264,44 @@ function POFormBody({
             </div>
 
             {/* Card 2: Items to Order */}
-            <div className="rounded-card border border-border bg-surface p-5 space-y-4">
-              <div className="flex items-center justify-between gap-2">
+            <div className="rounded-card border border-border bg-surface p-6 space-y-4">
+              <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
                   <h2 className="type-subsection text-ink">Items to order</h2>
-                  <p className="mt-0.5 type-caption text-ink-muted">
+                  <p className="mt-1 type-caption text-ink-muted">
                     Confirm the item list and quantities before generating the PDF and Gmail draft.
                   </p>
                 </div>
-                <span className="rounded-pill bg-page border border-divider px-2.5 py-0.5 type-caption text-ink-muted tabular-nums shrink-0">
+                <span className="type-caption font-medium text-ink-muted shrink-0">
                   {reviewItems.length} {reviewItems.length === 1 ? "item" : "items"}
                 </span>
               </div>
 
-              <div className="table-card">
-                <table className="w-full type-table-cell">
-                  <thead className="table-head-row border-b border-divider">
-                    <tr>
-                      <th className="table-th text-left">Item</th>
-                      <th className="table-th text-left">Unit</th>
-                      <th className="table-th text-right">Order quantity</th>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-divider">
+                      <th className="pb-2.5 pt-1 pr-3 type-table-header text-ink-muted font-medium">
+                        Item
+                      </th>
+                      <th className="pb-2.5 pt-1 px-3 type-table-header text-ink-muted font-medium">
+                        Unit
+                      </th>
+                      <th className="pb-2.5 pt-1 pl-3 type-table-header text-ink-muted font-medium text-right">
+                        Order quantity
+                      </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-divider">
                     {reviewItems.map((row, idx) => (
-                      <tr key={row.itemId ?? idx} className="hover:bg-page table-row">
-                        <td className="table-td font-medium text-ink">{row.itemName}</td>
-                        <td className="table-td text-ink-muted">{row.uomName}</td>
-                        <td className="table-td text-right font-semibold text-ink tabular-nums">
+                      <tr key={row.itemId ?? idx} className="hover:bg-page transition-colors">
+                        <td className="py-3 pr-3 type-body-secondary font-medium text-ink">
+                          {row.itemName}
+                        </td>
+                        <td className="py-3 px-3 type-body-secondary text-ink-muted">
+                          {row.uomName}
+                        </td>
+                        <td className="py-3 pl-3 text-right type-body-secondary font-medium text-ink">
                           {Number(row.orderQty).toLocaleString()}
                         </td>
                       </tr>
@@ -1359,12 +1313,12 @@ function POFormBody({
           </div>
 
           {/* Right Column: Supplier Recipient + What Happens Next */}
-          <div className="space-y-5">
+          <div className="space-y-6 xl:sticky xl:top-5">
             {/* Card 1: Supplier & Email Recipient */}
-            <div className="rounded-card border border-border bg-surface p-5 space-y-3.5">
+            <div className="rounded-card border border-border bg-surface p-6 space-y-4">
               <h2 className="type-subsection text-ink">Supplier recipient</h2>
 
-              <div className="space-y-2.5">
+              <div className="space-y-3">
                 <div className="flex items-start justify-between gap-3 type-body-secondary">
                   <span className="text-ink-muted shrink-0">Supplier</span>
                   <span className="font-medium text-ink text-right break-words">
@@ -1383,6 +1337,12 @@ function POFormBody({
                     {resolvedSupplierEmail || "No email registered"}
                   </span>
                 </div>
+                <div className="flex items-start justify-between gap-3 type-body-secondary">
+                  <span className="text-ink-muted shrink-0">Phone</span>
+                  <span className="font-medium text-ink text-right">
+                    {resolvedSupplierPhone || "—"}
+                  </span>
+                </div>
                 {resolvedSupplierAddress && (
                   <div className="flex items-start justify-between gap-3 type-body-secondary">
                     <span className="text-ink-muted shrink-0">Address</span>
@@ -1394,110 +1354,89 @@ function POFormBody({
               </div>
 
               {!resolvedSupplierEmail && (
-                <div className="flex items-start gap-2 rounded-inner border border-status-amber-border bg-status-amber-bg p-3 type-caption text-status-amber-fg">
+                <div className="flex items-start gap-2 rounded-control border border-status-amber-border bg-status-amber-bg p-3 type-caption text-status-amber-fg">
                   <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                   <span>
-                    No supplier email is on file. You will need to type the recipient email
+                    No supplier email is on file. You will need to enter the recipient email
                     manually in Gmail.
                   </span>
                 </div>
               )}
-
-              <div className="border-t border-divider pt-3 flex items-center justify-between gap-3">
-                <span className="type-subsection text-ink">Phone</span>
-                <span className="type-body-strong text-ink tabular-nums">
-                  {resolvedSupplierPhone || "—"}
-                </span>
-              </div>
             </div>
 
             {/* Card 2: What Happens Next */}
-            <div className="rounded-card border border-border bg-surface p-5 space-y-3">
-              <div className="flex items-center gap-2">
-                <Mail className="w-4 h-4 text-primary shrink-0" />
-                <h2 className="type-subsection text-ink">What happens next</h2>
-              </div>
-              <ul className="space-y-2 type-caption text-ink-secondary leading-relaxed">
+            <div className="rounded-card border border-border bg-surface p-6 space-y-3.5">
+              <h2 className="type-subsection text-ink">What happens next</h2>
+              <ol className="space-y-2.5 type-caption text-ink-secondary leading-relaxed">
                 <li className="flex items-start gap-2">
-                  <span className="mt-1.5 h-1.5 w-1.5 rounded-pill bg-primary shrink-0" />
-                  <span>
-                    Saves this Purchase Order as <strong className="text-ink">Pending Approval</strong>.
-                  </span>
+                  <span className="text-ink-muted shrink-0">1.</span>
+                  <span>Saves this purchase order as Pending Approval.</span>
                 </li>
                 <li className="flex items-start gap-2">
-                  <span className="mt-1.5 h-1.5 w-1.5 rounded-pill bg-primary shrink-0" />
-                  <span>
-                    Downloads <strong className="text-ink">{nextPoNumber || "the official"}.pdf</strong>{" "}
-                    for you to attach.
-                  </span>
+                  <span className="text-ink-muted shrink-0">2.</span>
+                  <span>Downloads {nextPoNumber || "the official"}.pdf for you to attach.</span>
                 </li>
                 <li className="flex items-start gap-2">
-                  <span className="mt-1.5 h-1.5 w-1.5 rounded-pill bg-primary shrink-0" />
+                  <span className="text-ink-muted shrink-0">3.</span>
                   <span>
-                    Opens Gmail in a new tab with the formal email and supplier questionnaire
-                    ready to send.
+                    Opens Gmail in a new tab with the formal email and supplier questionnaire ready
+                    to send.
                   </span>
                 </li>
-              </ul>
+              </ol>
             </div>
           </div>
 
           {variant === "modal" && (
-            <div className="flex justify-end gap-2.5 pt-4 border-t border-divider">
+            <div className="flex justify-end gap-2 pt-4 border-t border-divider">
               <Button
                 type="button"
                 variant="outline"
                 onClick={() => setIsReviewing(false)}
                 disabled={submitting}
-                className="rounded-control border border-border bg-surface px-4 h-9 type-label-button text-ink hover:bg-subtle shadow-none cursor-pointer inline-flex items-center gap-1.5"
+                className="rounded-control border border-border bg-surface px-3.5 h-9 type-label-button-sm text-ink hover:bg-subtle shadow-none cursor-pointer"
               >
-                <ArrowLeft className="w-4 h-4" />
                 Back to Edit
               </Button>
               <Button
                 type="button"
                 disabled={submitting}
                 onClick={() => setConfirmSendOpen(true)}
-                className="rounded-control bg-primary text-on-brand px-5 h-9 type-label-button hover:bg-primary-hover shadow-none cursor-pointer disabled:opacity-50 inline-flex items-center gap-1.5"
+                className="rounded-control bg-primary text-on-brand px-4 h-9 type-label-button-sm hover:bg-primary-hover shadow-none cursor-pointer disabled:opacity-50"
               >
-                {submitting ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                ) : (
-                  <Send className="w-4 h-4" />
-                )}
                 {submitting ? "Preparing Gmail Draft..." : "Confirm & Send to Supplier"}
               </Button>
             </div>
           )}
         </div>
       ) : (
-        /* Main Single-Page Figma Layout (Form · New purchase order) */
+        /* Main Single-Page Layout (Form · New purchase order) */
         <>
           <div
             className={
               variant === "page"
-                ? "grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_360px] gap-5 items-start"
-                : "space-y-4"
+                ? "grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_300px] 2xl:grid-cols-[minmax(0,1fr)_360px] gap-6 items-start"
+                : "space-y-5"
             }
           >
             {/* Main Column: Purchase order details + Items */}
-            <div className="min-w-0 space-y-5">
+            <div className="min-w-0 space-y-6">
               {/* Card 1: Purchase order details */}
-              <div className="rounded-card border border-border bg-surface p-5 space-y-4">
+              <div className="rounded-card border border-border bg-surface p-6 space-y-5">
                 <h2 className="type-subsection text-ink">Purchase order details</h2>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  {/* Purchase Order Number (read-only, no dropdown chevron) */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-4">
+                  {/* Purchase Order Number (read-only) */}
                   <div>
                     <label className="mb-1.5 block type-label-field text-ink-strong">
                       Purchase Order Number
                     </label>
-                    <div className="flex items-center h-9 px-3 rounded-control border border-input bg-page type-body-secondary text-ink-secondary tabular-nums select-all">
+                    <div className="flex items-center h-10 px-3.5 rounded-control border border-input bg-page type-body-secondary text-ink-secondary select-all">
                       {nextPoNumber || "Assigned on save"}
                     </div>
                   </div>
 
-                  {/* Select Purchase Requisition * (PR number only, no abbreviations) */}
+                  {/* Select Purchase Requisition * */}
                   <div>
                     <label
                       htmlFor="po-select-pr"
@@ -1507,42 +1446,56 @@ function POFormBody({
                     >
                       Select Purchase Requisition <span className="text-destructive">*</span>
                     </label>
-                    <div className="relative">
-                      <select
+                    <Select
+                      disabled={isEdit || loadingPRs || (approvedPRs.length === 0 && !isEdit)}
+                      value={selectedPR ? String(selectedPR.prId) : ""}
+                      onValueChange={(value) => handleSelectPR(value)}
+                    >
+                      <SelectTrigger
                         id="po-select-pr"
-                        disabled={isEdit || loadingPRs}
-                        value={selectedPR?.prId || ""}
-                        onChange={(e) => handleSelectPR(e.target.value)}
-                        className={`w-full h-9 appearance-none rounded-control border ${
-                          errors.pr ? "border-destructive" : "border-input"
-                        } bg-surface pl-3 pr-9 type-body-secondary ${
-                          selectedPR ? "text-ink" : "text-ink-muted"
-                        } transition-colors cursor-pointer focus:border-primary focus:ring-1 focus:ring-ring focus:outline-none disabled:bg-page disabled:text-ink-muted disabled:cursor-not-allowed`}
+                        aria-label="Select Purchase Requisition"
+                        className={`w-full h-10 rounded-control border ${
+                          errors.pr ? "!border-destructive" : "border-input"
+                        } bg-surface px-3.5 type-body-secondary text-ink shadow-none cursor-pointer`}
                       >
-                        <option value="">
-                          {loadingPRs
-                            ? "Loading requisitions..."
-                            : approvedPRs.length === 0 && !isEdit
-                            ? "No approved requisitions available"
-                            : "Select purchase requisition"}
-                        </option>
-                        {isEdit && selectedPR && !approvedPRs.some((p) => p.prId === selectedPR.prId) && (
-                          <option value={selectedPR.prId}>{selectedPR.prNumber}</option>
-                        )}
+                        <SelectValue
+                          placeholder={
+                            loadingPRs
+                              ? "Loading requisitions..."
+                              : approvedPRs.length === 0 && !isEdit
+                              ? "No approved requisitions available"
+                              : "Select purchase requisition"
+                          }
+                        />
+                      </SelectTrigger>
+                      <SelectContent className="bg-surface border-border text-ink type-body-secondary">
+                        {isEdit &&
+                          selectedPR &&
+                          !approvedPRs.some((p) => p.prId === selectedPR.prId) && (
+                            <SelectItem
+                              value={String(selectedPR.prId)}
+                              className="type-body-secondary"
+                            >
+                              {selectedPR.prNumber}
+                            </SelectItem>
+                          )}
                         {approvedPRs.map((pr) => (
-                          <option key={pr.prId} value={pr.prId}>
+                          <SelectItem
+                            key={pr.prId}
+                            value={String(pr.prId)}
+                            className="type-body-secondary"
+                          >
                             {pr.prNumber}
-                          </option>
+                          </SelectItem>
                         ))}
-                      </select>
-                      <ChevronDown className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-ink-muted" />
-                    </div>
+                      </SelectContent>
+                    </Select>
                     {errors.pr && (
                       <p className="mt-1 type-caption text-destructive">{errors.pr}</p>
                     )}
                   </div>
 
-                  {/* Supplier * (full width, dropdown with chevron-down icon) */}
+                  {/* Supplier * */}
                   <div className="sm:col-span-2">
                     <label
                       htmlFor="po-select-supplier"
@@ -1552,35 +1505,47 @@ function POFormBody({
                     >
                       Supplier <span className="text-destructive">*</span>
                     </label>
-                    <div className="relative">
-                      <select
+                    <Select
+                      disabled={
+                        isEdit ||
+                        !selectedPR ||
+                        loadingSuppliers ||
+                        eligibleSuppliers.length === 0
+                      }
+                      value={selectedSupplierId ? String(selectedSupplierId) : ""}
+                      onValueChange={(value) => void handleSelectSupplier(value)}
+                    >
+                      <SelectTrigger
                         id="po-select-supplier"
-                        disabled={isEdit || !selectedPR || loadingSuppliers}
-                        value={selectedSupplierId || ""}
-                        onChange={(e) => void handleSelectSupplier(e.target.value)}
-                        className={`w-full h-9 appearance-none rounded-control border ${
-                          errors.supplier ? "border-destructive" : "border-input"
-                        } bg-surface pl-3 pr-9 type-body-secondary ${
-                          selectedSupplierId ? "text-ink" : "text-ink-muted"
-                        } transition-colors cursor-pointer focus:border-primary focus:ring-1 focus:ring-ring focus:outline-none disabled:bg-page disabled:text-ink-muted disabled:cursor-not-allowed`}
+                        aria-label="Supplier"
+                        className={`w-full h-10 rounded-control border ${
+                          errors.supplier ? "!border-destructive" : "border-input"
+                        } bg-surface px-3.5 type-body-secondary text-ink shadow-none cursor-pointer`}
                       >
-                        <option value="">
-                          {!selectedPR && !isEdit
-                            ? "Select a purchase requisition first"
-                            : loadingSuppliers
-                            ? "Loading suppliers..."
-                            : eligibleSuppliers.length === 0
-                            ? "No active suppliers found for this requisition"
-                            : "Select supplier"}
-                        </option>
+                        <SelectValue
+                          placeholder={
+                            !selectedPR && !isEdit
+                              ? "Select a purchase requisition first"
+                              : loadingSuppliers
+                              ? "Loading suppliers..."
+                              : eligibleSuppliers.length === 0
+                              ? "No active suppliers found for this requisition"
+                              : "Select supplier"
+                          }
+                        />
+                      </SelectTrigger>
+                      <SelectContent className="bg-surface border-border text-ink type-body-secondary">
                         {eligibleSuppliers.map((sup) => (
-                          <option key={sup.supplierId} value={sup.supplierId}>
+                          <SelectItem
+                            key={sup.supplierId}
+                            value={String(sup.supplierId)}
+                            className="type-body-secondary"
+                          >
                             {sup.supplierName}
-                          </option>
+                          </SelectItem>
                         ))}
-                      </select>
-                      <ChevronDown className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-ink-muted" />
-                    </div>
+                      </SelectContent>
+                    </Select>
                     {errors.supplier && (
                       <p className="mt-1 type-caption text-destructive">{errors.supplier}</p>
                     )}
@@ -1589,11 +1554,11 @@ function POFormBody({
               </div>
 
               {/* Card 2: Items (Loaded from PR — no Add Item, only remove via trash icon) */}
-              <div className="rounded-card border border-border bg-surface p-5 space-y-4">
+              <div className="rounded-card border border-border bg-surface p-6 space-y-5">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
                     <h2 className="type-subsection text-ink">Items</h2>
-                    <p className="mt-0.5 type-caption text-ink-muted">
+                    <p className="mt-1 type-caption text-ink-muted">
                       Items loaded from the selected Purchase Requisition. Remove items not included
                       in this order.
                     </p>
@@ -1611,17 +1576,17 @@ function POFormBody({
                 </div>
 
                 {errors.items && (
-                  <div className="p-2.5 rounded-inner bg-notice-danger-bg border border-notice-danger-border type-caption text-notice-danger-text">
+                  <div className="p-3 rounded-control bg-notice-danger-bg border border-notice-danger-border type-caption text-notice-danger-text">
                     {errors.items}
                   </div>
                 )}
 
                 {!selectedPR && !isEdit ? (
-                  <div className="rounded-inner border border-dashed border-border bg-page px-4 py-8 text-center type-body-secondary text-ink-muted">
+                  <div className="rounded-control border border-dashed border-border bg-page px-4 py-8 text-center type-body-secondary text-ink-muted">
                     Select a Purchase Requisition and Supplier above to load items.
                   </div>
                 ) : !selectedSupplierId && !isEdit ? (
-                  <div className="rounded-inner border border-dashed border-border bg-page px-4 py-8 text-center type-body-secondary text-ink-muted">
+                  <div className="rounded-control border border-dashed border-border bg-page px-4 py-8 text-center type-body-secondary text-ink-muted">
                     Select a Supplier to load items and remaining quantities for{" "}
                     <span className="font-medium text-ink">{selectedPR?.prNumber}</span>.
                   </div>
@@ -1630,21 +1595,23 @@ function POFormBody({
                     Loading items...
                   </div>
                 ) : itemRows.length === 0 ? (
-                  <div className="rounded-inner border border-dashed border-border bg-page px-4 py-8 text-center type-body-secondary text-ink-muted">
+                  <div className="rounded-control border border-dashed border-border bg-page px-4 py-8 text-center type-body-secondary text-ink-muted">
                     No items remaining in this order.
                   </div>
                 ) : (
                   <div className="overflow-x-auto">
                     <div className="min-w-[560px] space-y-2.5">
                       {/* Column Headers: Items, Unit, Requested, Already Ordered, Order Quantity */}
-                      <div className="grid grid-cols-[minmax(0,2.4fr)_minmax(0,0.75fr)_minmax(0,0.9fr)_minmax(0,1.1fr)_minmax(0,1.15fr)_32px] gap-3 items-center pb-1 border-b border-divider">
-                        <div className="type-table-header text-ink-muted">Items</div>
-                        <div className="type-table-header text-ink-muted">Unit</div>
-                        <div className="type-table-header text-ink-muted text-right">Requested</div>
-                        <div className="type-table-header text-ink-muted text-right">
+                      <div className="grid grid-cols-[minmax(0,2.4fr)_minmax(0,0.75fr)_minmax(0,0.9fr)_minmax(0,1.1fr)_minmax(0,1.15fr)_32px] gap-3 items-center pb-2 border-b border-divider">
+                        <div className="type-table-header text-ink-muted font-medium">Items</div>
+                        <div className="type-table-header text-ink-muted font-medium">Unit</div>
+                        <div className="type-table-header text-ink-muted font-medium text-right">
+                          Requested
+                        </div>
+                        <div className="type-table-header text-ink-muted font-medium text-right">
                           Already Ordered
                         </div>
-                        <div className="type-table-header text-ink-muted text-right">
+                        <div className="type-table-header text-ink-muted font-medium text-right">
                           Order Quantity
                         </div>
                         <div />
@@ -1682,12 +1649,12 @@ function POFormBody({
                               </div>
 
                               {/* Requested */}
-                              <div className="flex items-center justify-end h-9 px-3 rounded-control border border-input bg-page type-body-secondary text-ink-secondary tabular-nums">
+                              <div className="flex items-center justify-end h-9 px-3 rounded-control border border-input bg-page type-body-secondary text-ink-secondary">
                                 {Number(row.requestedQty).toLocaleString()}
                               </div>
 
                               {/* Already Ordered */}
-                              <div className="flex items-center justify-end h-9 px-3 rounded-control border border-input bg-page type-body-secondary text-ink-secondary tabular-nums">
+                              <div className="flex items-center justify-end h-9 px-3 rounded-control border border-input bg-page type-body-secondary text-ink-secondary">
                                 {Number(row.alreadyOrdered).toLocaleString()}
                               </div>
 
@@ -1703,7 +1670,7 @@ function POFormBody({
                                   value={row.orderQty}
                                   disabled={isFullyOrdered}
                                   onChange={(e) => updateRow(idx, e.target.value)}
-                                  className={`h-9 w-full text-right font-semibold type-body-secondary bg-surface rounded-control text-ink shadow-none tabular-nums ${
+                                  className={`h-9 w-full text-right font-medium type-body-secondary bg-surface rounded-control text-ink shadow-none ${
                                     liveRowError
                                       ? "!border-destructive focus-visible:!ring-destructive"
                                       : "border-input"
@@ -1742,12 +1709,12 @@ function POFormBody({
             </div>
 
             {/* Side Column: Supplier information + Notes */}
-            <div className="space-y-5">
+            <div className="space-y-6 xl:sticky xl:top-5">
               {/* Card 1: Supplier information */}
-              <div className="rounded-card border border-border bg-surface p-5 space-y-3.5">
+              <div className="rounded-card border border-border bg-surface p-6 space-y-4">
                 <h2 className="type-subsection text-ink">Supplier information</h2>
 
-                <div className="space-y-2.5">
+                <div className="space-y-3">
                   <div className="flex items-start justify-between gap-3 type-body-secondary">
                     <span className="text-ink-muted shrink-0">Supplier</span>
                     <span className="font-medium text-ink text-right break-words">
@@ -1766,6 +1733,12 @@ function POFormBody({
                       {selectedSupplier?.email || "—"}
                     </span>
                   </div>
+                  <div className="flex items-start justify-between gap-3 type-body-secondary">
+                    <span className="text-ink-muted shrink-0">Phone</span>
+                    <span className="font-medium text-ink text-right">
+                      {selectedSupplier?.phone || "—"}
+                    </span>
+                  </div>
                   {selectedSupplier?.address && (
                     <div className="flex items-start justify-between gap-3 type-body-secondary">
                       <span className="text-ink-muted shrink-0">Address</span>
@@ -1775,30 +1748,24 @@ function POFormBody({
                     </div>
                   )}
                 </div>
-
-                <div className="border-t border-divider pt-3 flex items-center justify-between gap-3">
-                  <span className="type-subsection text-ink">Phone</span>
-                  <span className="type-body-strong text-ink tabular-nums">
-                    {selectedSupplier?.phone || "—"}
-                  </span>
-                </div>
               </div>
 
               {/* Card 2: Notes */}
-              <div className="rounded-card border border-border bg-surface p-5 space-y-3">
+              <div className="rounded-card border border-border bg-surface p-6 space-y-3.5">
                 <div className="flex items-center justify-between">
-                  <h2 className="type-subsection text-ink">Notes</h2>
-                  <span className="type-caption text-ink-muted tabular-nums">
-                    {notes.length}/300
-                  </span>
+                  <h2 className="type-subsection text-ink">
+                    Notes{" "}
+                    <span className="type-caption font-normal text-ink-muted">(Optional)</span>
+                  </h2>
+                  <span className="type-caption text-ink-muted">{notes.length}/300</span>
                 </div>
                 <Textarea
-                  rows={3}
+                  rows={4}
                   maxLength={300}
                   placeholder="Add delivery instructions or notes for the supplier..."
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
-                  className="w-full rounded-control border border-input bg-surface px-3 py-2.5 type-body-secondary text-ink shadow-none focus:ring-1 focus:ring-ring resize-none"
+                  className="w-full rounded-control border border-input bg-surface px-3.5 py-2.5 type-body-secondary text-ink shadow-none focus:ring-1 focus:ring-ring resize-none"
                 />
               </div>
             </div>
@@ -1806,13 +1773,13 @@ function POFormBody({
 
           {/* Bottom Action Bar (Modal Mode only; Page Mode renders actions in the top-right header) */}
           {variant === "modal" && (
-            <div className="flex flex-wrap justify-end gap-2.5 pt-4 border-t border-divider mt-4">
-              <div className="flex flex-wrap items-center gap-2.5 ml-auto">
+            <div className="flex flex-wrap justify-end gap-2 pt-4 border-t border-divider mt-4">
+              <div className="flex flex-wrap items-center gap-2 ml-auto">
                 <ModalCloseButton
                   type="button"
                   variant="outline"
                   fallbackOnClose={handleCloseAction}
-                  className="rounded-control border border-border bg-surface px-4 h-9 type-label-button text-ink hover:bg-subtle shadow-none cursor-pointer"
+                  className="rounded-control border border-border bg-surface px-3.5 h-9 type-label-button-sm text-ink hover:bg-subtle shadow-none cursor-pointer"
                 >
                   Cancel
                 </ModalCloseButton>
@@ -1824,7 +1791,7 @@ function POFormBody({
                       setIsReviewing(true);
                     }
                   }}
-                  className="rounded-control bg-primary text-on-brand px-5 h-9 type-label-button hover:bg-primary-hover shadow-none cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="rounded-control bg-primary text-on-brand px-4 h-9 type-label-button-sm hover:bg-primary-hover shadow-none cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   Send order
                 </Button>
