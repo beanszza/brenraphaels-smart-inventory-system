@@ -92,6 +92,8 @@ const DDL_STATEMENTS = [
   `ALTER TABLE "StockWriteOffs" ADD COLUMN IF NOT EXISTS "RemovedAt" timestamptz(6);`,
   `ALTER TABLE "StockWriteOffs" ADD COLUMN IF NOT EXISTS "TotalValue" decimal(18, 4) NOT NULL DEFAULT 0;`,
   `ALTER TABLE "StockWriteOffs" ADD COLUMN IF NOT EXISTS "UpdatedAt" timestamptz(6) NOT NULL DEFAULT NOW();`,
+  `ALTER TABLE "StockWriteOffs" ADD COLUMN IF NOT EXISTS "SourceRef" varchar(160);`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "UX_StockWriteOffs_SourceRef" ON "StockWriteOffs"("SourceRef");`,
   `ALTER TABLE "StockWriteOffItems" ADD COLUMN IF NOT EXISTS "ItemType" varchar(128) NOT NULL DEFAULT '';`,
   `ALTER TABLE "StockWriteOffItems" ADD COLUMN IF NOT EXISTS "ItemName" varchar(256) NOT NULL DEFAULT '';`,
   `ALTER TABLE "StockWriteOffItems" ADD COLUMN IF NOT EXISTS "ItemCode" varchar(128) NOT NULL DEFAULT '';`,

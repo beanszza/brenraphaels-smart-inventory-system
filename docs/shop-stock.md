@@ -36,7 +36,7 @@ reserve → reserved → release → released
                    → deduct  → deducted → add_back → added_back
 ```
 
-Reserve at placement; release on cancellation/expiry before packing; deduct when packed; add back a whole line after an approved sellable return. Write-offs do not call add_back. Each line has one lifetime per unique `(orderId, lineId)`. A replacement uses its own Order reference and reservation. Partial returns, quantity changes and re-reserving a released line are outside this interface.
+Reserve at placement; release on cancellation/expiry before packing; deduct when packed; add back a whole line after an approved sellable return. Write-offs do not call add_back (a refunded Return's write-off goes through `/api/shop/write-offs`, below). Each line has one lifetime per unique `(orderId, lineId)`. A replacement uses its own Order reference and reservation. Partial returns, quantity changes and re-reserving a released line are outside this interface.
 
 Successful mutations return HTTP 200:
 
@@ -79,3 +79,11 @@ Live checks belong in the separate production-verification ticket: configure the
 When a Size's available stock, image, name, price or active state changes, or a new Size appears, IMS publishes one `{ "sizeId": 123 }` event to the notifications service (`POST /notifications/stock/changed`, IMS gateway credential), which relays it to Staff with the Orders Module. Nothing else is sent, stored or replayed.
 
 IMS watches every write to stock, product and item rows (`lib/prisma.ts`), waits one second for the writer to commit, then compares each Size with the last state it published (`ShopStockSnapshots`). Unchanged Sizes publish nothing. The first run only records a baseline. A failed publish is logged and retried on the next change; it never blocks or fails the stock change. Apply `prisma/sql/shop-stock.sql` (it adds `ShopStockSnapshots`) before deploying. Needs `IMS_GATEWAY_URL` and `IMS_GATEWAY_CALLER_KEY`; without them nothing is published.
+
+## Refunded Returns: lot check and Stock Write-Off (owner's decision, 2026-12-06)
+
+The Customer gives the lot code of each returned product. Both routes use the shop key and are read or written only through the storefront, which CREOMS calls.
+
+- `GET /api/shop/lots?code=UBE-261205-02&productId=12` → `{ lotCode, found, matchesProduct, itemName?, variant?, productionDate?, expiryDate?, quantityRemaining?, status? }`. Only the shop Warehouse is searched; the code is matched without regard to case. `matchesProduct` uses the same rule as selling: a lot its production batch made, or an unlinked lot of a one-Size Item.
+- `POST /api/shop/write-offs` with `{ sourceRef: "creoms-return:42", requestedByName, remarks (5–500), lines: [{ productId, lotCode, quantity, reason, orderLineId }] }` (1–5 lines). After a Manager refunds a product that cannot come back, it opens one **Pending Approval** Stock Write-Off. The sold unit already left its lot when the Order was deducted, so each line first adds the quantity back to the lot and `CurrentStock` (ledger `IN`, `ReferenceType "ShopReturn"`), then holds it as every write-off does. IMS then approves, rejects or removes it as usual; on Removed the stock drops and the ledger shows `WRITE_OFF`. Reasons map `damaged → Damaged`, `defective → Defective`, `spoiled → Spoiled`, anything else `→ Quality Rejection`; disposition is `Disposal / Destruction`. `RequestedBy` is `service/creoms` and `RequestedByName` the CREOMS person.
+- The same `sourceRef` returns the existing write-off (`200`, `created: false`) instead of a second one (unique `StockWriteOffs.SourceRef`; apply `prisma/sql/add-write-off-source-ref.sql`, or let `ensureStockWriteOffTables` add it). `409 lot_not_found` and `409 lot_other_product` change nothing.

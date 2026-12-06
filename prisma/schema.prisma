@@ -1375,6 +1375,8 @@ model StockWriteOffs {
   RemovedAt          DateTime?            @db.Timestamptz(6)
   TotalValue         Decimal              @default(0) @db.Decimal(18, 4)
   UpdatedAt          DateTime             @default(now()) @db.Timestamptz(6)
+  /// Set when another system opened the write-off (e.g. "creoms-return:42"), so a repeat call returns the same one.
+  SourceRef          String?              @unique(map: "UX_StockWriteOffs_SourceRef") @db.VarChar(160)
   StockWriteOffItems StockWriteOffItems[]
 
   @@index([Status], map: "IX_StockWriteOffs_Status")

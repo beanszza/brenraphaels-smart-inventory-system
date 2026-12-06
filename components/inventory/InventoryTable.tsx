@@ -81,7 +81,9 @@ export default function InventoryTable({
   const [loadingLots, setLoadingLots] = useState<Record<string, boolean>>({});
 
   const canShowActions = showActions;
-  const totalColumns = canShowActions ? 9 : 8;
+  // Finished Products hide Reserved (owner's decision, 2026-12-06).
+  const showReserved = !isFinishedGoods;
+  const totalColumns = (canShowActions ? 9 : 8) - (showReserved ? 0 : 1);
 
   const toggleRow = async (item: InventoryItem) => {
     const key = item.productId ? `fp-${item.productId}` : String(item.itemId);
@@ -131,9 +133,11 @@ export default function InventoryTable({
             <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">
               Current stock
             </th>
-            <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">
-              Reserved
-            </th>
+            {showReserved && (
+              <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">
+                Reserved
+              </th>
+            )}
             <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap min-w-[180px]">
               Stock level
             </th>
@@ -244,12 +248,14 @@ export default function InventoryTable({
                         maximumFractionDigits: 2,
                       })}
                     </td>
-                    <td className="py-3 pr-4 type-body text-ink tabular-nums whitespace-nowrap">
-                      {Number(item.reservedStock || 0).toLocaleString(undefined, {
-                        minimumFractionDigits: 0,
-                        maximumFractionDigits: 2,
-                      })}
-                    </td>
+                    {showReserved && (
+                      <td className="py-3 pr-4 type-body text-ink tabular-nums whitespace-nowrap">
+                        {Number(item.reservedStock || 0).toLocaleString(undefined, {
+                          minimumFractionDigits: 0,
+                          maximumFractionDigits: 2,
+                        })}
+                      </td>
+                    )}
                     <td className="py-3 pr-4">
                       <div className="w-36 space-y-1">
                         <div className="flex items-center justify-between type-caption">
@@ -352,9 +358,11 @@ export default function InventoryTable({
                                     <th className="pb-2 pt-1 pr-3 text-right type-table-header text-ink-muted">
                                       Qty remaining
                                     </th>
-                                    <th className="pb-2 pt-1 pr-3 text-right type-table-header text-ink-muted">
-                                      Reserved
-                                    </th>
+                                    {showReserved && (
+                                      <th className="pb-2 pt-1 pr-3 text-right type-table-header text-ink-muted">
+                                        Reserved
+                                      </th>
+                                    )}
                                     <th className="pb-2 pt-1 pr-3 text-left type-table-header text-ink-muted">
                                       % Share
                                     </th>
@@ -408,12 +416,14 @@ export default function InventoryTable({
                                             </span>
                                           )}
                                         </td>
-                                        <td className="py-2.5 pr-3 text-right type-table-cell text-ink tabular-nums">
-                                          {resQty.toLocaleString(undefined, {
-                                            minimumFractionDigits: 0,
-                                            maximumFractionDigits: 2,
-                                          })}
-                                        </td>
+                                        {showReserved && (
+                                          <td className="py-2.5 pr-3 text-right type-table-cell text-ink tabular-nums">
+                                            {resQty.toLocaleString(undefined, {
+                                              minimumFractionDigits: 0,
+                                              maximumFractionDigits: 2,
+                                            })}
+                                          </td>
+                                        )}
                                         <td className="py-2.5 pr-3">
                                           <div className="space-y-1 w-24">
                                             <div className="flex justify-between type-caption text-ink-muted tabular-nums">
