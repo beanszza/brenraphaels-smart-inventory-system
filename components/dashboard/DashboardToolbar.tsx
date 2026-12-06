@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useTrackedTransition } from "@/hooks/use-loading-bar";
 import {
   Calendar,
   ChevronDown,
@@ -128,7 +129,7 @@ const QUICK_PRESETS = PRESETS.filter((p) => p.quick);
 
 export function DashboardToolbar({ analytics }: { analytics: DashboardAnalytics }) {
   const router = useRouter();
-  const [isPending, startTransition] = useTransition();
+  const [isPending, startTransition] = useTrackedTransition();
   const activeRange = analytics.dateRange ?? null;
   const isLive = !activeRange;
 
