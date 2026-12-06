@@ -16,7 +16,8 @@ import { belongsToSize, productId, StockRefusal, warehouse } from "./stock";
 
 const LOT_CODE = /^[A-Za-z0-9][A-Za-z0-9 ./#-]{0,59}$/;
 const SOURCE_REF = /^[a-z][a-z0-9-]{0,31}:[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/;
-const REASONS: Record<string, string> = { damaged: "Damaged", defective: "Defective", spoiled: "Spoiled" };
+const REASONS: Record<string, string> = { damaged: "Damaged", defective: "Defective", spoiled: "Spoiled", lost: "Lost / Missing" };
+const REFERENCE = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/;
 const DISPOSITION = "Disposal / Destruction";
 
 export function lotCode(value: unknown): string {
@@ -56,7 +57,12 @@ export async function checkLot(code: unknown, size: unknown) {
   };
 }
 
-type Line = { productId: number; lotCode: string; quantity: number; reason: string; orderLineId: string };
+/**
+ * A line names its lot one of two ways: the lot code a Customer read off a returned product, or the shop Order line whose
+ * reserved lots IMS already knows (`shopLine`), for goods that never come back or are written off after a cancellation
+ * (company loss, owner's decision 2026-12-07). Exactly one of the two.
+ */
+type Line = { productId: number; lotCode: string | null; shopLine: { orderId: string; lineId: string } | null; quantity: number; reason: string; orderLineId: string };
 type Input = { sourceRef: string; requestedByName: string; remarks: string; lines: Line[] };
 
 const text = (value: unknown, field: string, max: number, min = 1) => {
@@ -79,11 +85,19 @@ export function writeOffInput(body: unknown): Input {
     if (typeof line.quantity !== "number" || !Number.isSafeInteger(line.quantity) || line.quantity <= 0 || line.quantity > 100000) {
       throw new StockRefusal(400, "invalid_quantity", "Enter a positive whole quantity.");
     }
-    if (typeof line.orderLineId !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(line.orderLineId)) {
+    if (typeof line.orderLineId !== "string" || !REFERENCE.test(line.orderLineId)) {
       throw new StockRefusal(400, "invalid_reference", "Enter a valid Order line reference.");
     }
+    const shop = line.shopLine as Record<string, unknown> | undefined | null;
+    if ((shop === undefined || shop === null) === (line.lotCode === undefined || line.lotCode === null)) {
+      throw new StockRefusal(400, "invalid_request", "Send either a lot code or a shop Order line.");
+    }
+    if (shop && (typeof shop !== "object" || typeof shop.orderId !== "string" || !REFERENCE.test(shop.orderId) || typeof shop.lineId !== "string" || !REFERENCE.test(shop.lineId))) {
+      throw new StockRefusal(400, "invalid_reference", "Enter a valid shop Order line reference.");
+    }
     return {
-      productId: productId(line.productId), lotCode: lotCode(line.lotCode), quantity: line.quantity,
+      productId: productId(line.productId), lotCode: shop ? null : lotCode(line.lotCode),
+      shopLine: shop ? { orderId: shop.orderId as string, lineId: shop.lineId as string } : null, quantity: line.quantity,
       reason: typeof line.reason === "string" ? line.reason : "other", orderLineId: line.orderLineId,
     };
   });
@@ -93,6 +107,34 @@ export function writeOffInput(body: unknown): Input {
     remarks: text(input.remarks, "remark", 500, 5),
     lines,
   };
+}
+
+/**
+ * The lots a shop Order line was deducted from, for a company loss. Only a deducted line qualifies (one added back is in
+ * stock again), and a line is written off once: another source reference for it is refused, so stock never counts twice.
+ */
+async function shopLineLots(tx: Prisma.TransactionClient, line: Line) {
+  const { orderId, lineId } = line.shopLine!;
+  const shop = await tx.shopStockLines.findUnique({ where: { OrderId_LineId: { OrderId: orderId, LineId: lineId } } });
+  if (!shop) throw new StockRefusal(404, "line_not_found", "This shop Order line has no stock in IMS.");
+  if (shop.ProductId !== line.productId || !shop.Quantity.equals(line.quantity)) {
+    throw new StockRefusal(409, "line_conflict", "This shop Order line has different stock details.");
+  }
+  if (shop.State !== "deducted") throw new StockRefusal(409, "line_not_deducted", "Only a packed shop Order line that was not added back can be written off.");
+  const earlier = await tx.stockLedgers.findFirst({ where: { ReferenceType: "ShopLoss", ReferenceId: JSON.stringify([orderId, lineId]) } });
+  if (earlier) throw new StockRefusal(409, "already_written_off", "This shop Order line was already written off.");
+  const product = await tx.finishedProducts.findUnique({ where: { ProductId: shop.ProductId }, include: { Items: true } });
+  if (!product) throw new StockRefusal(404, "product_not_found", "This product Size is unavailable.");
+  const lots = [] as { lot: LotRow; quantity: Prisma.Decimal }[];
+  for (const allocation of shop.Allocations as { lotId: number; quantity: string }[]) {
+    const lot = await tx.inventoryLots.findUnique({
+      where: { LotId: allocation.lotId }, include: { ProductionBatches: { select: { ProductId: true } }, UnitOfMeasures: true },
+    });
+    if (!lot) throw new StockRefusal(409, "lot_not_found", "A lot this Order line was sold from no longer exists. Ask IMS Staff to check it.");
+    lots.push({ lot, quantity: new Prisma.Decimal(allocation.quantity) });
+  }
+  if (!lots.length) throw new StockRefusal(409, "line_conflict", "This shop Order line has no lots.");
+  return { line, product, locationId: shop.WarehouseId, lots };
 }
 
 const swoNumber = (year: number, sequence: number) => `SWO-${year}-${String(sequence).padStart(4, "0")}`;
@@ -108,7 +150,7 @@ function auditEvent(input: Input, number: string): AuditEventInput {
   };
 }
 
-/** Puts each returned unit back into its lot and opens one Pending Approval Stock Write-Off that holds them. */
+/** Puts each returned or lost unit back into its lot and opens one Pending Approval Stock Write-Off that holds them. */
 export async function writeOffReturn(input: Input) {
   await ensureStockWriteOffTables();
   for (let attempt = 0; ; attempt++) {
@@ -118,14 +160,21 @@ export async function writeOffReturn(input: Input) {
         if (existing) return { created: false, number: existing.SwoNumber, status: existing.Status };
         const warehouseId = await warehouse(tx);
         const now = new Date();
-        const found = [] as { line: Line; lot: LotRow; product: Awaited<ReturnType<typeof findLot>>["product"] }[];
+        type Product = Awaited<ReturnType<typeof findLot>>["product"];
+        const found = [] as { line: Line; product: Product; locationId: number; lots: { lot: LotRow; quantity: Prisma.Decimal }[] }[];
         for (const line of input.lines) {
-          const { product, lot, matchesProduct } = await findLot(tx, line.lotCode, line.productId, warehouseId);
+          if (line.shopLine) {
+            found.push(await shopLineLots(tx, line));
+            continue;
+          }
+          const { product, lot, matchesProduct } = await findLot(tx, line.lotCode!, line.productId, warehouseId);
           if (!lot) throw new StockRefusal(409, "lot_not_found", `Lot ${line.lotCode} is not in the shop Warehouse.`);
           if (!matchesProduct) throw new StockRefusal(409, "lot_other_product", `Lot ${line.lotCode} is not ${product.Items.ItemName} ${product.Variant}.`.trim());
-          if (found.some(other => other.lot.LotId === lot.LotId)) throw new StockRefusal(400, "duplicate_lot", `Lot ${line.lotCode} is listed twice.`);
-          found.push({ line, lot, product });
+          if (found.some(other => other.lots.some(({ lot: listed }) => listed.LotId === lot.LotId))) throw new StockRefusal(400, "duplicate_lot", `Lot ${line.lotCode} is listed twice.`);
+          found.push({ line, product, locationId: warehouseId, lots: [{ lot, quantity: new Prisma.Decimal(line.quantity) }] });
         }
+        const shopLines = found.flatMap(({ line }) => line.shopLine ? [JSON.stringify(line.shopLine)] : []);
+        if (new Set(shopLines).size !== shopLines.length) throw new StockRefusal(400, "duplicate_line", "A shop Order line is listed twice.");
 
         const sequence = await tx.documentSequences.upsert({
           where: { DocType_Year: { DocType: "StockWriteOff", Year: now.getFullYear() } },
@@ -134,44 +183,50 @@ export async function writeOffReturn(input: Input) {
         });
         const number = swoNumber(now.getFullYear(), sequence.LastNumber);
 
-        for (const { line, lot, product } of found) {
-          // The return: the unit sold from this lot is counted back in, then held below for the write-off.
-          await tx.inventoryLots.update({
-            where: { LotId: lot.LotId },
-            data: {
-              QuantityRemaining: { increment: line.quantity }, ReservedQuantity: { increment: line.quantity },
-              ...(lot.Status === "Depleted" ? { Status: "Active" } : {}),
-            },
-          });
+        for (const { line, lots, product, locationId } of found) {
+          for (const { lot, quantity } of lots) {
+            // The sold unit is counted back into the lot it left, then held below for the write-off.
+            await tx.inventoryLots.update({
+              where: { LotId: lot.LotId },
+              data: {
+                QuantityRemaining: { increment: quantity }, ReservedQuantity: { increment: quantity },
+                ...(lot.Status === "Depleted" ? { Status: "Active" } : {}),
+              },
+            });
+            await tx.stockLedgers.create({ data: {
+              LotId: lot.LotId, ItemId: product.ItemId, LocationId: locationId, MovementType: "IN",
+              Quantity: quantity, UomId: lot.UomId, UnitCost: lot.UnitCost,
+              ...(line.shopLine
+                ? { ReferenceType: "ShopLoss", ReferenceId: JSON.stringify([line.shopLine.orderId, line.shopLine.lineId]),
+                  Notes: `Company loss held for Stock Write-Off ${number}` }
+                : { ReferenceType: "ShopReturn", ReferenceId: JSON.stringify([input.sourceRef, line.orderLineId]),
+                  Notes: `Customer return held for Stock Write-Off ${number}` }),
+              UserId: "creoms", UserName: input.requestedByName, PostedAt: now,
+            } });
+          }
           const stock = await tx.inventories.updateMany({
-            where: { ItemId: product.ItemId, LocationId: warehouseId },
+            where: { ItemId: product.ItemId, LocationId: locationId },
             data: { CurrentStock: { increment: line.quantity } },
           });
           if (stock.count !== 1) throw new StockRefusal(409, "stock_changed", "Warehouse stock has changed. Ask IMS Staff to check it.");
-          await tx.stockLedgers.create({ data: {
-            LotId: lot.LotId, ItemId: product.ItemId, LocationId: warehouseId, MovementType: "IN",
-            Quantity: line.quantity, UomId: lot.UomId, UnitCost: lot.UnitCost,
-            ReferenceType: "ShopReturn", ReferenceId: JSON.stringify([input.sourceRef, line.orderLineId]),
-            UserId: "creoms", UserName: input.requestedByName, PostedAt: now,
-            Notes: `Customer return held for Stock Write-Off ${number}`,
-          } });
         }
 
         const created = await tx.stockWriteOffs.create({ data: {
           SwoNumber: number, Status: "Pending Approval", SourceRef: input.sourceRef,
           RequestedBy: "service/creoms", RequestedByName: input.requestedByName, RequestedAt: now,
           GeneralRemarks: input.remarks, TotalValue: 0, UpdatedAt: now,
-          StockWriteOffItems: { create: found.map(({ line, lot, product }) => ({
+          StockWriteOffItems: { create: found.map(({ line, lots, product }) => ({
             Items: { connect: { ItemId: product.ItemId } },
             FinishedProducts: { connect: { ProductId: product.ProductId } },
             ItemType: "Finished Goods", ItemName: product.Items.ItemName, ItemCode: product.Sku,
-            VariantName: product.Variant, UnitOfMeasures: { connect: { UomId: lot.UomId } }, UomName: lot.UnitOfMeasures.Abbreviation || lot.UnitOfMeasures.Name || "Unit", HasExpiry: true,
-            StockWriteOffLines: { create: [{
+            VariantName: product.Variant, UnitOfMeasures: { connect: { UomId: lots[0].lot.UomId } },
+            UomName: lots[0].lot.UnitOfMeasures.Abbreviation || lots[0].lot.UnitOfMeasures.Name || "Unit", HasExpiry: true,
+            StockWriteOffLines: { create: lots.map(({ lot, quantity }) => ({
               InventoryLots: { connect: { LotId: lot.LotId } }, LotCode: lot.LotCode,
-              ExpiryDate: lot.ExpiryDate, AvailableBefore: line.quantity, Quantity: line.quantity, UnitCost: 0,
+              ExpiryDate: lot.ExpiryDate, AvailableBefore: quantity, Quantity: quantity, UnitCost: 0,
               Reason: REASONS[line.reason] ?? "Quality Rejection", Disposition: DISPOSITION,
               Remarks: input.remarks,
-            }] },
+            })) },
           })) },
         } });
         const event = auditEvent(input, number), key = event.idempotency_key as string;
@@ -183,7 +238,7 @@ export async function writeOffReturn(input: Input) {
         await deliverAudit(outcome.key as string);
         await notifyModule("Inventory", {
           type: "approval-requested", title: "Stock Write-Off approval needed",
-          body: `${outcome.number} from a refunded shop Return is waiting for approval.`, link: `${appOrigin()}/inventory`,
+          body: `${outcome.number} from a refunded shop ${input.lines.some(line => line.shopLine) ? "Order (company loss)" : "Return"} is waiting for approval.`, link: `${appOrigin()}/inventory`,
         }).catch(() => console.error("Write-off notification could not be sent"));
       }
       return { number: outcome.number, status: outcome.status, created: outcome.created };
