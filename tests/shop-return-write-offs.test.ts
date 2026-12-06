@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PrismaClient } from "@prisma/client";
 import { NextRequest } from "next/server";
 import { proxy } from "@/proxy";
@@ -15,6 +15,7 @@ let db: Awaited<ReturnType<typeof startShopDatabase>>;
 let prisma: PrismaClient;
 let lots: typeof import("@/app/api/shop/lots/route");
 let writeOffs: typeof import("@/app/api/shop/write-offs/route");
+let stock: typeof import("@/app/api/shop/stock/route");
 const key = "shop-test-key-at-least-thirty-two-characters";
 const check = (query: string, credential = key) => lots.GET(new Request(`https://ims.test/api/shop/lots?${query}`, {
   headers: { Authorization: `Bearer ${credential}` },
@@ -34,13 +35,14 @@ beforeAll(async () => {
   ({ prisma } = await import("@/lib/prisma"));
   lots = await import("@/app/api/shop/lots/route");
   writeOffs = await import("@/app/api/shop/write-offs/route");
+  stock = await import("@/app/api/shop/stock/route");
 }, 60_000);
 afterAll(async () => { await prisma?.$disconnect(); db?.close(); vi.unstubAllEnvs(); });
 beforeEach(async () => {
   vi.stubEnv("IMS_SHOP_API_KEY", key);
   vi.stubEnv("IMS_SHOP_WAREHOUSE_ID", "1");
   audit.events = [];
-  await prisma.$executeRawUnsafe('TRUNCATE "Categories", "UnitOfMeasures", "Locations", "ShopStockAuditOutbox", "StockWriteOffs", "DocumentSequences" CASCADE');
+  await prisma.$executeRawUnsafe('TRUNCATE "Categories", "UnitOfMeasures", "Locations", "ShopStockAuditOutbox", "ShopStockLines", "StockWriteOffs", "DocumentSequences" CASCADE');
   await prisma.categories.create({ data: { CategoryId: 1, CategoryName: "Finished", Description: "" } });
   await prisma.unitOfMeasures.create({ data: { UomId: 1, Name: "Piece", Abbreviation: "pc", Code: "PC" } });
   for (const [id, name] of [[1, "Ube jam"], [2, "Ube halaya"]] as const) {
@@ -122,4 +124,58 @@ it("refuses malformed requests", async () => {
   expect((await writeOff(refund(undefined, { sourceRef: "bad ref" }))).status).toBe(400);
   expect((await writeOff(refund(undefined, { remarks: "x" }))).status).toBe(400);
   expect((await writeOff(refund(undefined, { lines: [] }))).status).toBe(400);
+});
+
+const move = (operation: string, quantity = 2) => stock.POST(new Request("https://ims.test/api/shop/stock", {
+  method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+  body: JSON.stringify({ operation, orderId: "res-7", lineId: "line-1", productId: 1, quantity }),
+}));
+const loss = (extra: Record<string, unknown> = {}) => ({
+  sourceRef: "company-loss:7a2c:line-1", requestedByName: "Maria Manager",
+  remarks: "Company loss: failed delivery, Order #7. Lost by the courier.",
+  lines: [{ productId: 1, shopLine: { orderId: "res-7", lineId: "line-1" }, quantity: 2, reason: "lost", orderLineId: "11" }], ...extra,
+});
+
+describe("company loss from a shop Order line (no lot code)", () => {
+  beforeEach(async () => {
+    expect((await move("reserve")).status).toBe(200);
+    expect((await move("deduct")).status).toBe(200);
+  });
+
+  it("puts the units back into the lot the Order was deducted from and holds them, once", async () => {
+    expect((await prisma.inventoryLots.findUniqueOrThrow({ where: { LotId: 1 } })).QuantityRemaining.toNumber()).toBe(6);
+    const first = await writeOff(loss());
+    expect(first.status).toBe(201);
+    const { number } = await first.json();
+    const lot = await prisma.inventoryLots.findUniqueOrThrow({ where: { LotId: 1 } });
+    expect([lot.QuantityRemaining.toNumber(), lot.ReservedQuantity.toNumber()]).toEqual([8, 2]);
+    expect((await prisma.inventories.findFirstOrThrow({ where: { ItemId: 1, LocationId: 1 } })).CurrentStock.toNumber()).toBe(8);
+    const swo = await prisma.stockWriteOffs.findUniqueOrThrow({
+      where: { SwoNumber: number }, include: { StockWriteOffItems: { include: { StockWriteOffLines: true } } },
+    });
+    expect(swo).toMatchObject({ Status: "Pending Approval", SourceRef: "company-loss:7a2c:line-1" });
+    expect(swo.StockWriteOffItems[0].StockWriteOffLines[0]).toMatchObject({ LotCode: "UBE-261205-02", Reason: "Lost / Missing" });
+    expect(await prisma.stockLedgers.count({ where: { ReferenceType: "ShopLoss" } })).toBe(1);
+
+    expect(await (await writeOff(loss())).json()).toMatchObject({ number, created: false });
+    expect((await writeOff(loss({ sourceRef: "company-loss:other:line-1" }))).status).toBe(409);
+    expect(await prisma.stockWriteOffs.count()).toBe(1);
+    expect((await prisma.inventoryLots.findUniqueOrThrow({ where: { LotId: 1 } })).QuantityRemaining.toNumber()).toBe(8);
+  });
+
+  it("refuses to add a written-off line back, and to write off a line that was added back", async () => {
+    expect((await writeOff(loss())).status).toBe(201);
+    expect((await move("add_back")).status).toBe(409);
+    await prisma.$executeRawUnsafe('TRUNCATE "StockWriteOffs", "StockLedgers" CASCADE');
+    await prisma.$executeRawUnsafe(`UPDATE "ShopStockLines" SET "State" = 'added_back'`);
+    expect(await (await writeOff(loss({ sourceRef: "company-loss:again:line-1" }))).json()).toMatchObject({ error: "line_not_deducted" });
+  });
+
+  it("refuses a line with both a lot code and a shop line, or a mismatched quantity", async () => {
+    const both = loss({ lines: [{ ...loss().lines[0], lotCode: "UBE-261205-02" }] });
+    expect((await writeOff(both)).status).toBe(400);
+    const wrong = loss({ lines: [{ ...loss().lines[0], quantity: 3 }] });
+    expect(await (await writeOff(wrong)).json()).toMatchObject({ error: "line_conflict" });
+    expect(await prisma.stockWriteOffs.count()).toBe(0);
+  });
 });

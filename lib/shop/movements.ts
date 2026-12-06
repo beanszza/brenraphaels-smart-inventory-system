@@ -72,6 +72,10 @@ export async function moveStock(input: Input) {
             : input.operation === "deduct" && existing.State === "reserved" ? "deducted"
             : input.operation === "add_back" && existing.State === "deducted" ? "added_back" : null;
           if (!nextState) throw new StockRefusal(409, "invalid_transition", "This stock movement is not available.");
+          // A line written off as a company loss is already counted back and held for its write-off; adding it back would count it twice.
+          if (input.operation === "add_back" && await tx.stockLedgers.findFirst({ where: { ReferenceType: "ShopLoss", ReferenceId: JSON.stringify([input.orderId, input.lineId]) } })) {
+            throw new StockRefusal(409, "written_off", "This Order line was written off. It cannot be added back.");
+          }
           const product = await tx.finishedProducts.findUniqueOrThrow({ where: { ProductId: existing.ProductId } });
           for (const allocation of existing.Allocations as Allocation[]) {
             const lot = await tx.inventoryLots.findUniqueOrThrow({ where: { LotId: allocation.lotId } });
