@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { requireModule } from "@/lib/portal/staff";
 import { resourceResult } from "@/lib/resources/result";
 import { mutate, read, refuse, positiveId, validateInput } from "@/lib/receiving/mutate";
+import { ensureInboundDetailColumns } from "@/lib/receiving/ensure-columns";
 import { syncRequisitionLifecycleByPoId } from "@/lib/orders/requisition-lifecycle";
 import type { InspectionInput } from "@/lib/receiving/inputs";
 
@@ -119,6 +120,7 @@ export async function listInspections(query = "") {
 
 export async function completeInspection(idInput: string | number, body: InspectionInput) {
   const staff = await requireModule(MODULE);
+  await ensureInboundDetailColumns();
   return mutate(staff, async (tx) => {
     const id = positiveId(idInput);
     validateInput(body);
@@ -343,6 +345,48 @@ export async function completeInspection(idInput: string | number, body: Inspect
             });
           }
         }
+        // 3c. Auto-resolve earlier Open Short/Rejected discrepancies on this PO when a follow-up GRN covers them
+        if (totalAccepted > 0 && grn.PoId) {
+          const acceptedByItem = new Map<number, number>();
+          for (const item of items) {
+            const acc = Number(item.acceptedQuantity ?? 0);
+            if (acc <= 0) continue;
+            const src = existingInspection.QualityInspectionItems.find(
+              (l) => l.InspectionItemId === item.inspectionItemId
+            );
+            if (src) {
+              acceptedByItem.set(src.ItemId, (acceptedByItem.get(src.ItemId) ?? 0) + acc);
+            }
+          }
+          const openPriorDiscrepancies = await tx.discrepancies.findMany({
+            where: {
+              PoId: grn.PoId,
+              GrnId: { not: grn.GrnId },
+              Status: "Open",
+              DiscrepancyType: { in: ["PartialShort", "Short", "Rejected"] },
+            },
+            orderBy: { CreatedAt: "asc" },
+          });
+          for (const openDisc of openPriorDiscrepancies) {
+            const avail = acceptedByItem.get(openDisc.ItemId) ?? 0;
+            const needed = Number(openDisc.DiscrepancyQuantity ?? 0);
+            if (avail > 0 && needed > 0 && avail >= needed) {
+              await tx.discrepancies.update({
+                where: { DiscrepancyId: openDisc.DiscrepancyId },
+                data: {
+                  Status: "Resolved",
+                  ResolutionType: "Redelivered",
+                  FulfilledByGrnId: grn.GrnId,
+                  ResolvedBy: staff.username,
+                  ResolvedAt: now,
+                  ResolutionNotes: `Fulfilled by follow-up receipt ${grn.GrnNumber}`,
+                },
+              });
+              acceptedByItem.set(openDisc.ItemId, avail - needed);
+            }
+          }
+        }
+
         await syncRequisitionLifecycleByPoId(tx, grn.PoId);
       }
 

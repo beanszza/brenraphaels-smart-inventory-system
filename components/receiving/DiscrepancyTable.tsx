@@ -11,6 +11,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Discrepancy } from "./types";
+import { downloadDiscrepancyReportPdf } from "./downloadInboundPdf";
 
 interface DiscrepancyTableProps {
   discrepancies: Discrepancy[];
@@ -20,6 +21,7 @@ interface DiscrepancyTableProps {
 
 const RESOLUTION_LABELS: Record<string, string> = {
   NewDelivery: "Wait for Next Delivery",
+  Redelivered: "Redelivered",
   CloseRemaining: "Close Remaining",
   LossReport: "Loss Report",
   ReturnToSupplier: "Return to Supplier",
@@ -122,6 +124,12 @@ export default function DiscrepancyTable({
                           className="cursor-pointer type-body-secondary"
                         >
                           {isOpen ? "Resolve" : "View Details"}
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                          onSelect={() => void downloadDiscrepancyReportPdf(d)}
+                          className="cursor-pointer type-body-secondary"
+                        >
+                          Download Report
                         </DropdownMenuItem>
                       </DropdownMenuContent>
                     </DropdownMenu>

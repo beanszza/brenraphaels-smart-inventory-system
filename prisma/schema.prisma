@@ -266,6 +266,7 @@ model Discrepancies {
   ResolvedAt            DateTime?              @db.Timestamptz(6)
   CreatedAt             DateTime               @db.Timestamptz(6)
   NcrId                 Int?
+  FulfilledByGrnId      Int?
   Deliveries            Deliveries?            @relation(fields: [DeliveryId], references: [DeliveryId], onUpdate: NoAction, map: "FK_Discrepancies_Deliveries_DeliveryId")
   GoodsReceipts         GoodsReceipts          @relation(fields: [GrnId], references: [GrnId], onDelete: Cascade, onUpdate: NoAction, map: "FK_Discrepancies_GoodsReceipts_GrnId")
   Items                 Items                  @relation(fields: [ItemId], references: [ItemId], onUpdate: NoAction, map: "FK_Discrepancies_Items_ItemId")
@@ -600,6 +601,11 @@ model LossReports {
   AcknowledgedAt     DateTime?       @db.Timestamptz(6)
   AcknowledgedBy     String?
   IsAcknowledged     Boolean         @default(false)
+  LossCategory       String?
+  UnitCost           Decimal?        @db.Decimal(18, 4)
+  TotalCost          Decimal?        @db.Decimal(18, 4)
+  IncidentDate       DateTime?       @db.Timestamptz(6)
+  DiscoveredBy       String?
   Discrepancies      Discrepancies?
   GoodsReceipts      GoodsReceipts?  @relation(fields: [GrnId], references: [GrnId], onUpdate: NoAction, map: "FK_LossReports_GoodsReceipts_GrnId")
   InventoryLots      InventoryLots?  @relation(fields: [LotId], references: [LotId], onUpdate: NoAction, map: "FK_LossReports_InventoryLots_LotId")
@@ -943,6 +949,12 @@ model ReturnToVendors {
   RejectedAt            DateTime?              @db.Timestamptz(6)
   RejectedBy            String?
   RejectionReason       String?
+  DriverName            String?
+  DriverContact         String?
+  VehiclePlateNumber    String?
+  Carrier               String?
+  TrackingNumber        String?
+  ScheduledPickupDate   DateTime?              @db.Timestamptz(6)
   Discrepancies         Discrepancies[]
   InventoryLots         InventoryLots          @relation(fields: [LotId], references: [LotId], onUpdate: NoAction, map: "FK_ReturnToVendors_InventoryLots_LotId")
   Items                 Items                  @relation(fields: [ItemId], references: [ItemId], onUpdate: NoAction, map: "FK_ReturnToVendors_Items_ItemId")

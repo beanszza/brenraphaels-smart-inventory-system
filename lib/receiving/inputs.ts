@@ -31,8 +31,20 @@ export type InspectionInput = {
 export type ResolutionInput = NotesInput & {
   resolutionType?: string;
   resolutionNotes?: string;
-  carrier?: string;
+  // Loss report fields
+  lossCategory?: string;
+  lostQuantity?: number;
+  incidentDate?: string;
+  unitCost?: number;
+  discoveredBy?: string;
   authorisedBy?: string;
+  // Return to supplier logistics fields
+  driverName?: string;
+  driverContact?: string;
+  vehiclePlateNumber?: string;
+  carrier?: string;
+  trackingNumber?: string;
+  scheduledPickupDate?: string;
 };
 export type ReturnInput = NotesInput & { dispatchDate?: string; creditNoteNumber?: string };
 export type StockInInput = NotesInput & {

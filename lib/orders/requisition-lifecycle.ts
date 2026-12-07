@@ -173,7 +173,8 @@ export async function syncPurchaseOrderDeliveryStatus(
   for (const d of discrepancies) {
     if (
       (d.Status === "Resolved" || d.Status === "Closed") &&
-      d.ResolutionType !== "NewDelivery"
+      d.ResolutionType !== "NewDelivery" &&
+      d.ResolutionType !== "Redelivered"
     ) {
       closedDiscByItem.set(
         d.ItemId,
@@ -419,7 +420,11 @@ async function checkOrdersLifecycleCompleted(
     // Resolved non-redelivery discrepancy quantities per item (e.g. CloseRemaining, LossReport, ReturnToSupplier)
     const closedDiscByItem = new Map<number, number>();
     for (const d of discrepancies) {
-      if ((d.Status === "Resolved" || d.Status === "Closed") && d.ResolutionType !== "NewDelivery") {
+      if (
+        (d.Status === "Resolved" || d.Status === "Closed") &&
+        d.ResolutionType !== "NewDelivery" &&
+        d.ResolutionType !== "Redelivered"
+      ) {
         closedDiscByItem.set(d.ItemId, (closedDiscByItem.get(d.ItemId) ?? 0) + Number(d.DiscrepancyQuantity || 0));
       }
     }

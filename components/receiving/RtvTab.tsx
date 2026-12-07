@@ -25,6 +25,7 @@ import { useReceivingFullPage } from "./ReceivingFullPageContext";
 import { useStaff } from "@/context/StaffContext";
 import { isAdminStaff } from "@/lib/auth-roles";
 import { RtvRecord } from "./types";
+import { downloadReturnToSupplierPdf } from "./downloadInboundPdf";
 
 function formatDisplayDate(raw?: string | null): string {
   if (!raw) return "—";
@@ -331,6 +332,16 @@ export default function RtvTab({ initialReturns }: { initialReturns: RtvRecord[]
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => void downloadReturnToSupplierPdf(activeRtv)}
+              disabled={actionLoading}
+              className="rounded-control border border-border bg-surface px-4 h-9 type-label-button text-ink hover:bg-subtle shadow-none cursor-pointer"
+            >
+              Download Report
+            </Button>
+
             {isPendingApproval && (
               <>
                 <Button
@@ -493,7 +504,68 @@ export default function RtvTab({ initialReturns }: { initialReturns: RtvRecord[]
               </div>
             </div>
 
-            {/* Card 3: Return reason & rejection notes */}
+            {/* Card 3: Logistics & rider details */}
+            <div className="rounded-card border border-border bg-surface p-6 space-y-5">
+              <h2 className="type-subsection text-ink">Logistics &amp; rider details</h2>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-4 items-end">
+                <div>
+                  <label className="mb-1.5 block type-label-field text-ink-strong whitespace-nowrap">
+                    Driver / Rider Name
+                  </label>
+                  <div className="flex items-center h-10 px-3.5 rounded-control border border-input bg-page type-body-secondary text-ink-secondary">
+                    {activeRtv.driverName || "—"}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block type-label-field text-ink-strong whitespace-nowrap">
+                    Driver Contact Number
+                  </label>
+                  <div className="flex items-center h-10 px-3.5 rounded-control border border-input bg-page type-body-secondary text-ink-secondary tabular-nums">
+                    {activeRtv.driverContact || "—"}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block type-label-field text-ink-strong whitespace-nowrap">
+                    Vehicle Plate Number
+                  </label>
+                  <div className="flex items-center h-10 px-3.5 rounded-control border border-input bg-page type-body-secondary text-ink-secondary tabular-nums">
+                    {activeRtv.vehiclePlateNumber || "—"}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block type-label-field text-ink-strong whitespace-nowrap">
+                    Carrier / Courier
+                  </label>
+                  <div className="flex items-center h-10 px-3.5 rounded-control border border-input bg-page type-body-secondary text-ink-secondary">
+                    {activeRtv.carrier || "—"}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block type-label-field text-ink-strong whitespace-nowrap">
+                    Scheduled Pickup Date
+                  </label>
+                  <div className="flex items-center h-10 px-3.5 rounded-control border border-input bg-page type-body-secondary text-ink-secondary tabular-nums">
+                    {activeRtv.scheduledPickupDate ? formatDisplayDate(activeRtv.scheduledPickupDate) : "—"}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block type-label-field text-ink-strong whitespace-nowrap">
+                    Tracking Number
+                  </label>
+                  <div className="flex items-center h-10 px-3.5 rounded-control border border-input bg-page type-body-secondary text-ink-secondary tabular-nums">
+                    {activeRtv.trackingNumber || "—"}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Card 4: Return reason & rejection notes */}
             <div className="rounded-card border border-border bg-surface p-6 space-y-4">
               <h2 className="type-subsection text-ink">Reason for return</h2>
               <div className="w-full rounded-control border border-input bg-page px-3.5 py-2.5 type-body-secondary text-ink leading-relaxed whitespace-pre-wrap">
@@ -717,6 +789,12 @@ export default function RtvTab({ initialReturns }: { initialReturns: RtvRecord[]
                               className="cursor-pointer type-body-secondary"
                             >
                               View Details
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              onSelect={() => void downloadReturnToSupplierPdf(rtv)}
+                              className="cursor-pointer type-body-secondary"
+                            >
+                              Download Report
                             </DropdownMenuItem>
                             {isPendingApproval && (
                               <>

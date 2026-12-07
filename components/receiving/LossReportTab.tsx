@@ -24,6 +24,7 @@ import { useReceivingFullPage } from "./ReceivingFullPageContext";
 import { useStaff } from "@/context/StaffContext";
 import { isAdminStaff } from "@/lib/auth-roles";
 import { LossReport } from "./types";
+import { downloadLossReportPdf } from "./downloadInboundPdf";
 
 function formatDisplayDate(raw?: string | null): string {
   if (!raw) return "—";
@@ -171,15 +172,9 @@ export default function LossReportTab({ initialLossReports }: { initialLossRepor
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-3">
               <h1 className="type-page-title text-ink tabular-nums">{activeReport.lossReportNumber}</h1>
-              {isAck ? (
-                <span className="inline-flex h-[22px] items-center rounded-pill px-2.5 py-[3px] type-badge bg-status-green-bg text-status-green-fg">
-                  Acknowledged
-                </span>
-              ) : (
-                <span className="inline-flex h-[22px] items-center rounded-pill px-2.5 py-[3px] type-badge bg-status-gray-bg text-status-gray-fg">
-                  Awaiting Ack
-                </span>
-              )}
+              <span className="inline-flex h-[22px] items-center rounded-pill px-2.5 py-[3px] type-badge bg-status-green-bg text-status-green-fg">
+                Finalized
+              </span>
             </div>
             <p className="type-body text-ink-muted">
               Loss &amp; disposal report details
@@ -189,26 +184,20 @@ export default function LossReportTab({ initialLossReports }: { initialLossRepor
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
-            {!isAck && (
-              <Button
-                type="button"
-                onClick={() => setConfirmAckReport(activeReport)}
-                disabled={actionLoadingId !== null}
-                className="rounded-control bg-primary text-on-brand px-4 h-9 type-label-button hover:bg-primary-hover shadow-none cursor-pointer"
-              >
-                {actionLoadingId === activeReport.lossReportId ? "Acknowledging..." : "Acknowledge Report"}
-              </Button>
-            )}
             <Button
               type="button"
-              variant={isAck ? "default" : "outline"}
+              variant="outline"
+              onClick={() => void downloadLossReportPdf(activeReport)}
+              disabled={actionLoadingId !== null}
+              className="rounded-control border border-border bg-surface px-4 h-9 type-label-button text-ink hover:bg-subtle shadow-none cursor-pointer"
+            >
+              Download Report
+            </Button>
+            <Button
+              type="button"
               onClick={() => setSelectedReport(null)}
               disabled={actionLoadingId !== null}
-              className={
-                isAck
-                  ? "rounded-control bg-primary text-on-brand px-5 h-9 type-label-button hover:bg-primary-hover shadow-none cursor-pointer"
-                  : "rounded-control border border-border bg-surface px-4 h-9 type-label-button text-ink hover:bg-subtle shadow-none cursor-pointer"
-              }
+              className="rounded-control bg-primary text-on-brand px-5 h-9 type-label-button hover:bg-primary-hover shadow-none cursor-pointer"
             >
               Close
             </Button>
@@ -287,6 +276,33 @@ export default function LossReportTab({ initialLossReports }: { initialLossRepor
 
                 <div>
                   <label className="mb-1.5 block type-label-field text-ink-strong whitespace-nowrap">
+                    Loss Category
+                  </label>
+                  <div className="flex items-center h-10 px-3.5 rounded-control border border-input bg-page type-body-secondary text-ink-secondary">
+                    {activeReport.lossCategory || "—"}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block type-label-field text-ink-strong whitespace-nowrap">
+                    Incident Date
+                  </label>
+                  <div className="flex items-center h-10 px-3.5 rounded-control border border-input bg-page type-body-secondary text-ink-secondary tabular-nums">
+                    {activeReport.incidentDate ? formatDisplayDate(activeReport.incidentDate) : formatDisplayDate(activeReport.createdAt)}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block type-label-field text-ink-strong whitespace-nowrap">
+                    Discovered By
+                  </label>
+                  <div className="flex items-center h-10 px-3.5 rounded-control border border-input bg-page type-body-secondary text-ink-secondary">
+                    {activeReport.discoveredBy || activeReport.createdBy || "—"}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block type-label-field text-ink-strong whitespace-nowrap">
                     Authorised By
                   </label>
                   <div className="flex items-center h-10 px-3.5 rounded-control border border-input bg-page type-body-secondary text-ink-secondary">
@@ -351,8 +367,16 @@ export default function LossReportTab({ initialLossReports }: { initialLossRepor
                 </div>
                 <div className="flex items-center justify-between gap-3 type-body-secondary">
                   <span className="text-ink-muted">Status</span>
-                  <span className="font-medium text-ink">{isAck ? "Acknowledged" : "Awaiting Ack"}</span>
+                  <span className="font-medium text-ink">Finalized</span>
                 </div>
+                {Number(activeReport.totalCost || 0) > 0 && (
+                  <div className="flex items-center justify-between gap-3 type-body-secondary">
+                    <span className="text-ink-muted">Est. Loss Value</span>
+                    <span className="font-medium text-ink tabular-nums">
+                      PHP {Number(activeReport.totalCost).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </span>
+                  </div>
+                )}
                 <div className="flex items-center justify-between gap-3 type-body-secondary">
                   <span className="text-ink-muted">Recorded Date</span>
                   <span className="font-medium text-ink tabular-nums">{formatDisplayDate(activeReport.createdAt)}</span>
@@ -513,15 +537,9 @@ export default function LossReportTab({ initialLossReports }: { initialLossRepor
                         {new Date(r.createdAt).toLocaleDateString()}
                       </td>
                       <td className="py-3 pr-4 whitespace-nowrap">
-                        {isAck ? (
-                          <span className="inline-flex h-[22px] items-center rounded-pill px-2.5 py-[3px] type-badge bg-status-green-bg text-status-green-fg">
-                            Acknowledged
-                          </span>
-                        ) : (
-                          <span className="inline-flex h-[22px] items-center rounded-pill px-2.5 py-[3px] type-badge bg-status-gray-bg text-status-gray-fg">
-                            Awaiting Ack
-                          </span>
-                        )}
+                        <span className="inline-flex h-[22px] items-center rounded-pill px-2.5 py-[3px] type-badge bg-status-green-bg text-status-green-fg">
+                          Finalized
+                        </span>
                       </td>
                       <td
                         className="w-16 py-3 pl-4 text-right whitespace-nowrap"
@@ -545,15 +563,12 @@ export default function LossReportTab({ initialLossReports }: { initialLossRepor
                             >
                               View Details
                             </DropdownMenuItem>
-                            {!isAck && (
-                              <DropdownMenuItem
-                                onSelect={() => setConfirmAckReport(r)}
-                                disabled={actionLoadingId !== null}
-                                className="cursor-pointer type-body-secondary"
-                              >
-                                Acknowledge
-                              </DropdownMenuItem>
-                            )}
+                            <DropdownMenuItem
+                              onSelect={() => void downloadLossReportPdf(r)}
+                              className="cursor-pointer type-body-secondary"
+                            >
+                              Download Report
+                            </DropdownMenuItem>
                           </DropdownMenuContent>
                         </DropdownMenu>
                       </td>

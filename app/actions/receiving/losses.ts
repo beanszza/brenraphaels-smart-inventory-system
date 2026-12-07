@@ -6,12 +6,14 @@ import { prisma } from "@/lib/prisma";
 import { requireModule } from "@/lib/portal/staff";
 import { resourceResult } from "@/lib/resources/result";
 import { mutate, read, refuse, positiveId } from "@/lib/receiving/mutate";
+import { ensureInboundDetailColumns } from "@/lib/receiving/ensure-columns";
 import { syncRequisitionLifecycleByGrnId, syncRequisitionLifecycleByPoId } from "@/lib/orders/requisition-lifecycle";
 
 const MODULE = "Inbound Processing";
 
 export async function listLossReports(query = "") {
   await requireModule(MODULE);
+  await ensureInboundDetailColumns();
   return read(async () => {
     const searchParams = new URLSearchParams(query);
     const filter = searchParams.get("filter") || "all";
@@ -65,8 +67,11 @@ export async function listLossReports(query = "") {
         lostQuantity: Number(l.LostQuantity),
         uomId: l.UomId,
         uomName: l.Items?.Uom?.Abbreviation || l.Items?.UnitOfMeasures_Items_StockUomIdToUnitOfMeasures?.Abbreviation || "Unit",
-        unitCost: 0, // Simplified for now
-        totalCost: 0, // Simplified for now
+        lossCategory: l.LossCategory ?? undefined,
+        unitCost: l.UnitCost != null ? Number(l.UnitCost) : 0,
+        totalCost: l.TotalCost != null ? Number(l.TotalCost) : 0,
+        incidentDate: l.IncidentDate ?? undefined,
+        discoveredBy: l.DiscoveredBy ?? undefined,
         reason: l.Reason,
         notes: l.Notes,
         isAcknowledged: l.IsAcknowledged,

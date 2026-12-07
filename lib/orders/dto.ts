@@ -161,7 +161,11 @@ export function poDto(po: PO) {
     ? ((po as { Discrepancies?: Array<{ ItemId: number; DiscrepancyQuantity: unknown; Status: string; ResolutionType: string | null }> }).Discrepancies ?? [])
     : [];
   for (const d of poDiscrepancies) {
-    if ((d.Status === "Resolved" || d.Status === "Closed") && d.ResolutionType !== "NewDelivery") {
+    if (
+      (d.Status === "Resolved" || d.Status === "Closed") &&
+      d.ResolutionType !== "NewDelivery" &&
+      d.ResolutionType !== "Redelivered"
+    ) {
       closedDiscByItem.set(d.ItemId, (closedDiscByItem.get(d.ItemId) ?? 0) + Number(d.DiscrepancyQuantity || 0));
     }
   }

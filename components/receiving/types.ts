@@ -150,21 +150,25 @@ export interface Discrepancy {
   prId?: number;
   prNumber?: string;
   supplierName?: string;
+  supplierEmail?: string;
+  supplierContactPerson?: string;
   deliveryId?: number;
   deliveryNumber?: string;
   itemId: number;
   itemName: string;
+  uomName?: string;
   orderedQuantity: number;
   previouslyReceivedQty: number;
   currentReceivedQty: number;
   discrepancyQuantity: number;
   status: string; // "Open", "InReview", "Resolved", "Closed"
-  resolutionType?: string; // "NewDelivery", "CloseRemaining", "LossReport", "ReturnToSupplier", "KeepWithCredit"
+  resolutionType?: string; // "NewDelivery", "Redelivered", "CloseRemaining", "LossReport", "ReturnToSupplier", "KeepWithCredit"
   resolutionNotes?: string;
   lossReportId?: number;
   lossReportNumber?: string;
   rtvId?: number;
   rtvNumber?: string;
+  fulfilledByGrnId?: number;
   ncrId?: number;
   ncrNumber?: string;
   resolvedBy?: string;
@@ -190,8 +194,11 @@ export interface LossReport {
   lostQuantity: number;
   uomId?: number;
   uomName?: string;
+  lossCategory?: string;
   unitCost?: number;
   totalCost?: number;
+  incidentDate?: string;
+  discoveredBy?: string;
   reason: string;
   notes?: string;
   isAcknowledged?: boolean;
@@ -290,8 +297,12 @@ export interface RtvRecord {
   rejectedBy?: string;
   rejectedAt?: string;
   rejectionReason?: string;
+  driverName?: string;
+  driverContact?: string;
+  vehiclePlateNumber?: string;
   trackingNumber?: string;
   carrier?: string;
+  scheduledPickupDate?: string;
   shippedDate?: string;
   dispatchedDate?: string;
   createdAt: string;

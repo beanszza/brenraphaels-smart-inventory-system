@@ -76,7 +76,11 @@ export async function outstandingItems(poIdInput: string | number) {
 
     const closedDiscByItem = new Map<number, number>();
     for (const d of discrepancies) {
-      if ((d.Status === "Resolved" || d.Status === "Closed") && d.ResolutionType !== "NewDelivery") {
+      if (
+        (d.Status === "Resolved" || d.Status === "Closed") &&
+        d.ResolutionType !== "NewDelivery" &&
+        d.ResolutionType !== "Redelivered"
+      ) {
         closedDiscByItem.set(d.ItemId, (closedDiscByItem.get(d.ItemId) ?? 0) + Number(d.DiscrepancyQuantity || 0));
       }
     }
@@ -147,7 +151,11 @@ export async function createDelivery(body: DeliveryInput) {
     });
     const closedDiscByItem = new Map<number, number>();
     for (const d of discrepancies) {
-      if ((d.Status === "Resolved" || d.Status === "Closed") && d.ResolutionType !== "NewDelivery") {
+      if (
+        (d.Status === "Resolved" || d.Status === "Closed") &&
+        d.ResolutionType !== "NewDelivery" &&
+        d.ResolutionType !== "Redelivered"
+      ) {
         closedDiscByItem.set(d.ItemId, (closedDiscByItem.get(d.ItemId) ?? 0) + Number(d.DiscrepancyQuantity || 0));
       }
     }

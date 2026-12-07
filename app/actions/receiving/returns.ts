@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { requireModule } from "@/lib/portal/staff";
 import { resourceResult } from "@/lib/resources/result";
 import { mutate, read, refuse, positiveId, validateInput } from "@/lib/receiving/mutate";
+import { ensureInboundDetailColumns } from "@/lib/receiving/ensure-columns";
 import { notifyApprovalRequested, notifyRequester } from "@/lib/receiving/notify";
 import { syncRequisitionLifecycleByPoId } from "@/lib/orders/requisition-lifecycle";
 import type { ReturnInput } from "@/lib/receiving/inputs";
@@ -29,6 +30,7 @@ export async function requestReturnApproval(idInput: string | number, body: Retu
 
 export async function listReturns(query = "") {
   await requireModule(MODULE);
+  await ensureInboundDetailColumns();
   return read(async () => {
     const searchParams = new URLSearchParams(query);
     const status = searchParams.get("status") || "All";
@@ -79,6 +81,12 @@ export async function listReturns(query = "") {
       rejectionReason: r.RejectionReason,
       dispatchedDate: r.DispatchedDate,
       creditNoteNumber: r.CreditNoteNumber,
+      driverName: r.DriverName ?? undefined,
+      driverContact: r.DriverContact ?? undefined,
+      vehiclePlateNumber: r.VehiclePlateNumber ?? undefined,
+      carrier: r.Carrier ?? undefined,
+      trackingNumber: r.TrackingNumber ?? undefined,
+      scheduledPickupDate: r.ScheduledPickupDate ?? undefined,
       createdBy: r.CreatedBy,
       createdAt: r.CreatedAt
     }));
