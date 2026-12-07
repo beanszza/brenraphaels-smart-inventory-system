@@ -58,6 +58,7 @@ export const PO_INCLUDE = {
 
 export const DELIVERY_INCLUDE = {
   PurchaseOrders: { include: { Suppliers: true } },
+  GoodsReceipts: { select: { Status: true } },
   DeliveryItems: {
     include: {
       Items: { include: { Category: true, UnitOfMeasures_Items_StockUomIdToUnitOfMeasures: true } },
@@ -244,6 +245,7 @@ export function deliveryDto(d: Delivery) {
     receivingLocationId: d.ReceivingLocationId,
     receivingLocationName: "Commissary (Receiving Bay)",
     status: d.Status,
+    isInFlight: isDeliveryInFlight(d),
     scheduledDate: d.ScheduledDate,
     dispatchedDate: d.DispatchedDate,
     expectedArrivalDate: d.ExpectedArrivalDate,

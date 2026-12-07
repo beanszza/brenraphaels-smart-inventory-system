@@ -23,8 +23,8 @@ export function validateInput(input: unknown): void {
     if (value === undefined || value === null) continue;
     if (/Id$/.test(key)) {
       positiveId(value as number);
-    } else if (/(?:Quantity$|^quantityToStock$|^currentStockBeforeCommit$)/i.test(key)) {
-      if (typeof value !== "number" || !Number.isFinite(value) || value < 0) refuse("Quantities must be finite, non-negative numbers.");
+    } else if (/(?:Quantity$|Cost$|^quantityToStock$|^currentStockBeforeCommit$)/i.test(key)) {
+      if (typeof value !== "number" || !Number.isFinite(value) || value < 0) refuse("Quantities and costs must be finite, non-negative numbers.");
     } else if (/date$/i.test(key)) {
       if (typeof value !== "string" || !Number.isFinite(Date.parse(value))) refuse("Enter a valid date.");
     } else if (["items", "lines"].includes(key)) {

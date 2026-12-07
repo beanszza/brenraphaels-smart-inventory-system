@@ -141,7 +141,8 @@ function CreateDeliveryBody({
     let sum = 0;
     deliveriesList.forEach((d) => {
       const matchPo = (d.poId && d.poId === poId) || (poNumber && d.poNumber === poNumber);
-      if (matchPo && ["Scheduled", "Arrived"].includes(d.status)) {
+      const inFlight = d.isInFlight !== undefined ? d.isInFlight : ["Scheduled", "Arrived"].includes(d.status);
+      if (matchPo && inFlight) {
         (d.items || []).forEach((di) => {
           const matchItem =
             (poItemId && di.poItemId && di.poItemId === poItemId) ||

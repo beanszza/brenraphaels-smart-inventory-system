@@ -166,6 +166,7 @@ export type Delivery = {
   receivingLocationId: number;
   receivingLocationName: string;
   status: DeliveryStatus;
+  isInFlight?: boolean;
   scheduledDate: string;
   expectedArrivalDate?: string;
   dispatchedDate?: string;
