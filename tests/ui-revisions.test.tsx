@@ -331,12 +331,16 @@ describe("Modal layout, typography, and date bounds", () => {
     const discHtml = renderToStaticMarkup(
       <DiscrepancyDetailsModal
         discrepancy={rejectedDisc}
-        open
         onClose={() => { }}
         onResolved={() => { }}
       />
     );
-    expect(discHtml).toContain("Wait for Replacement Delivery");
+    expect(discHtml).toContain("Download Report");
+    expect(discHtml).toContain("Email Supplier");
+    expect(discHtml).toContain("Create Loss Report");
+    expect(discHtml).toContain("Return to Supplier");
+    expect(discHtml).toContain("Open on PO");
+    expect(discHtml).not.toContain("Wait for Replacement Delivery");
 
     const scheduledDelivery = {
       deliveryId: 6,
