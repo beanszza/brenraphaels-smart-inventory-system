@@ -2,6 +2,7 @@ import { actionResponse } from "@/lib/resources/action-response";
 import { listInventory } from "@/app/actions/inventory/balances";
 import { listLots } from "@/app/actions/inventory/lots";
 import { listItemLots } from "@/app/actions/inventory/item-lots";
+import { listRetentionInventory } from "@/app/actions/inventory/retention";
 import { listCycleCounts } from "@/app/actions/inventory/counts";
 import { listCycleCountItems } from "@/app/actions/inventory/count-items";
 import { traceForward } from "@/app/actions/inventory/forward";
@@ -27,6 +28,7 @@ export const inventory = {
   listInventory: (...args: Parameters<typeof listInventory>) => actionResponse(listInventory(...args)),
   listLots: (...args: Parameters<typeof listLots>) => actionResponse(listLots(...args)),
   listItemLots: (...args: Parameters<typeof listItemLots>) => actionResponse(listItemLots(...args)),
+  listRetentionInventory: (...args: Parameters<typeof listRetentionInventory>) => actionResponse(listRetentionInventory(...args)),
   listCycleCounts: (...args: Parameters<typeof listCycleCounts>) => actionResponse(listCycleCounts(...args)),
   listCycleCountItems: (...args: Parameters<typeof listCycleCountItems>) => actionResponse(listCycleCountItems(...args)),
   traceForward: (...args: Parameters<typeof traceForward>) => actionResponse(traceForward(...args)),

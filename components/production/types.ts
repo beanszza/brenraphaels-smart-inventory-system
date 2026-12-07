@@ -247,6 +247,7 @@ export interface ProductionBatchEntity {
   fgLotId: number | null;
   fgLotCode?: string;
   finalQuantity?: number;
+  retentionQuantity?: number;
   requestedQty?: number;
   requestedBy?: string;
   approvedBy?: string;

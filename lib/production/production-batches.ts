@@ -49,6 +49,7 @@ export function mapBatch(b: any) {
     estimatedQuantity: Number(b.EstimatedQuantity),
     actualQuantity: Number(b.ActualQuantity),
     finalQuantity: Number(b.FinalQuantity ?? 0),
+    retentionQuantity: Number(b.RetentionQuantity ?? 0),
     scrapQuantity: Number(b.ScrapQuantity),
     scrapReason: b.ScrapReason ?? "",
     productionDate: b.ProductionDate ? b.ProductionDate.toISOString() : null,

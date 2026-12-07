@@ -453,9 +453,11 @@ model InventoryLots {
   ManufactureDate        DateTime?                @db.Date
   ExpiryDate             DateTime?                @db.Date
   IsExpiryEstimated      Boolean
-  QuantityReceived       Decimal                  @db.Decimal(18, 3)
-  QuantityRemaining      Decimal                  @db.Decimal(18, 3)
-  ReservedQuantity       Decimal                  @default(0.0) @db.Decimal(18, 3)
+  QuantityReceived          Decimal                  @db.Decimal(18, 3)
+  QuantityRemaining         Decimal                  @db.Decimal(18, 3)
+  ReservedQuantity          Decimal                  @default(0.0) @db.Decimal(18, 3)
+  RetentionQuantity         Decimal                  @default(0.0) @db.Decimal(18, 3)
+  RetentionReservedQuantity Decimal                  @default(0.0) @db.Decimal(18, 3)
   UomId                  Int
   UnitCost               Decimal                  @db.Decimal(18, 6)
   Status                 String
@@ -676,6 +678,7 @@ model ProductionBatches {
   CompletedDate     DateTime?           @db.Timestamptz(6)
   FgLotId           Int?
   ScrapQuantity     Decimal             @default(0.0) @db.Decimal(18, 3)
+  RetentionQuantity Decimal             @default(0.0) @db.Decimal(18, 3)
   ScrapReason       String?
   TotalMaterialCost Decimal             @default(0.0) @db.Decimal(18, 4)
   UnitCost          Decimal             @default(0.0) @db.Decimal(18, 4)

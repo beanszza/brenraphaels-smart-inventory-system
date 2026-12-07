@@ -21,6 +21,11 @@ export async function packageBatch(idInput: string | number, body: any = {}) {
         const packedBy = staff.username;
         const proofImageUrl = String(body.proofImageUrl || "").trim();
         const finalQuantity = Number(body.finalQuantity);
+        const rawRetention = body.retentionQuantity;
+        const retentionQuantity =
+            rawRetention === undefined || rawRetention === null || rawRetention === ""
+                ? 0
+                : Number(rawRetention);
         const notes = String(body.notes || "").trim();
         // Input Validations
         if (!proofImageUrl) {
@@ -28,6 +33,15 @@ export async function packageBatch(idInput: string | number, body: any = {}) {
         }
         if (isNaN(finalQuantity) || finalQuantity <= 0) {
             return refuse("A valid final packed quantity greater than zero is required.");
+        }
+        if (!Number.isFinite(retentionQuantity) || retentionQuantity < 0) {
+            return refuse("Retention quantity must be 0 or greater.");
+        }
+        if (!Number.isInteger(retentionQuantity)) {
+            return refuse("Retention quantity must be a whole number.");
+        }
+        if (retentionQuantity > finalQuantity) {
+            return refuse("Retention quantity cannot exceed the final packed quantity.");
         }
         if (!expiryDate) {
             return refuse("Product expiry date is required.");
@@ -101,7 +115,8 @@ export async function packageBatch(idInput: string | number, body: any = {}) {
                     IsOpeningBalance: false,
                 },
             });
-            const activityLog = `[ACTIVITY:${now.toISOString()}|TITLE:Production finished: packed ${finalQuantity.toLocaleString()} of ${reqQty.toLocaleString()} jars, sent to QA|ACTOR:${packedBy}]`;
+            const retentionTag = retentionQuantity > 0 ? ` (${retentionQuantity.toLocaleString()} for retention)` : "";
+            const activityLog = `[ACTIVITY:${now.toISOString()}|TITLE:Production finished: packed ${finalQuantity.toLocaleString()} of ${reqQty.toLocaleString()} jars${retentionTag}, sent to QA|ACTOR:${packedBy}]`;
             const updatedNotes = [batch.Notes, activityLog, notes ? `[Packaging] ${notes}` : ""].filter(Boolean).join("\n");
             // 2. Update Production Batch
             const updatedBatch = await tx.productionBatches.update({
@@ -112,6 +127,7 @@ export async function packageBatch(idInput: string | number, body: any = {}) {
                     ExpiryDate: expiryDate,
                     FinalQuantity: finalQuantity,
                     ActualQuantity: finalQuantity,
+                    RetentionQuantity: retentionQuantity,
                     YieldPercentage: yieldPercentage,
                     ImageUrl: proofImageUrl,
                     FgLotId: fgLot.LotId,
@@ -143,6 +159,7 @@ export async function packageBatch(idInput: string | number, body: any = {}) {
                     status: result.updatedBatch.Status,
                     yieldPercentage: result.updatedBatch.YieldPercentage,
                     finalQuantity: result.updatedBatch.FinalQuantity,
+                    retentionQuantity: Number(result.updatedBatch.RetentionQuantity ?? 0),
                 },
             }), audit: { module: "Production & Quality", action: "production_batch.stage_changed", target: { type: "production-batch", id, name: batch.BatchNumber }, description: `${staff.name} packaged batch ${batch.BatchNumber} for QA` }, after: () => notifyApprovalRequested(staff, batch.BatchNumber) };
     }, { module: "Production & Quality", action: "production_batch.stage_changed", target: { type: "operation", id: String(idInput), name: "packageBatch" }, description: "Validation refused for packageBatch", version: auditVersion([idInput, body]) });

@@ -107,6 +107,11 @@ const DDL_STATEMENTS = [
   `ALTER TABLE "StockWriteOffPhotos" ADD COLUMN IF NOT EXISTS "ContentType" varchar(128) NOT NULL DEFAULT 'image/jpeg';`,
   `ALTER TABLE "StockWriteOffPhotos" ADD COLUMN IF NOT EXISTS "FileSize" integer NOT NULL DEFAULT 0;`,
   `ALTER TABLE "StockWriteOffPhotos" ADD COLUMN IF NOT EXISTS "UploadedAt" timestamptz(6) NOT NULL DEFAULT NOW();`,
+  // Additive retention sample columns on ProductionBatches & InventoryLots
+  `ALTER TABLE "ProductionBatches" ADD COLUMN IF NOT EXISTS "RetentionQuantity" decimal(18, 3) NOT NULL DEFAULT 0;`,
+  `ALTER TABLE "InventoryLots" ADD COLUMN IF NOT EXISTS "RetentionQuantity" decimal(18, 3) NOT NULL DEFAULT 0;`,
+  `ALTER TABLE "InventoryLots" ADD COLUMN IF NOT EXISTS "RetentionReservedQuantity" decimal(18, 3) NOT NULL DEFAULT 0;`,
+  `CREATE INDEX IF NOT EXISTS "IX_InventoryLots_RetentionExpiry" ON "InventoryLots"("ExpiryDate") WHERE "RetentionQuantity" > 0;`,
 ];
 
 export async function ensureStockWriteOffTables(): Promise<void> {

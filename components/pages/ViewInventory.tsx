@@ -4,7 +4,7 @@ import { FilterRow, StatusTabs } from "@/components/shared/StatusTabs";
 import { FilterSelect } from "@/components/shared/FilterSelect";
 import React, { useState, useMemo, useEffect } from "react";
 import Link from "next/link";
-import { History } from "lucide-react";
+import { History, FlaskConical } from "lucide-react";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
 import Pagination from "@/components/Pagination";
@@ -21,6 +21,7 @@ import { useIsAdmin, useIsHeadCook } from "@/context/StaffContext";
 import { StockWriteOffTab } from "@/components/inventory/write-off/StockWriteOffTab";
 import type { StockWriteOffDto } from "@/components/inventory/write-off/types";
 import LiveStock from "@/components/inventory/LiveStock";
+import RetentionInventoryView from "@/components/inventory/RetentionInventoryView";
 
 export type InventorySection = "raw-materials" | "tools" | "finished-products" | "write-off";
 
@@ -119,6 +120,7 @@ export default function ViewInventory({
   const [categoryFilter, setCategoryFilter] = useState("All");
   const [productFilter, setProductFilter] = useState("All");
   const [page, setPage] = useState(1);
+  const [showRetentionView, setShowRetentionView] = useState(false);
 
   // PR Modal State (for "Order Now" action on Raw Materials / Tools)
   const [isCreatePROpen, setIsCreatePROpen] = useState(false);
@@ -358,9 +360,30 @@ export default function ViewInventory({
     );
   }
 
+  if (section === "finished-products" && showRetentionView) {
+    return <RetentionInventoryView onBack={() => setShowRetentionView(false)} />;
+  }
+
   return (
     <div className="page-container px-4 sm:px-8 w-full min-h-full space-y-5 animate-page-in">
-      <PageHeader title={headerInfo.title} description={headerInfo.description} />
+      <PageHeader
+        title={headerInfo.title}
+        description={headerInfo.description}
+        actions={
+          section === "finished-products" ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setShowRetentionView(true)}
+              className="h-9 rounded-control border border-border bg-surface px-3.5 type-label-button-sm text-ink hover:bg-subtle shadow-none cursor-pointer"
+            >
+              <FlaskConical className="w-4 h-4 mr-1.5 text-primary" />
+              Retention
+            </Button>
+          ) : undefined
+        }
+      />
       <LiveStock />
 
       {/* 3 KPI Cards */}

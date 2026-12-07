@@ -279,8 +279,12 @@ export default function ProductionStockInTab({
       }));
 
       if (res.data?.success) {
+        const added = res.data.data?.quantityAdded ?? selectedBatchInModal.finalQuantity ?? selectedBatchInModal.actualQuantity;
+        const retained = Number(res.data.data?.retentionQuantity ?? 0);
         toast.success(
-          `Stock-in committed! ${res.data.data?.quantityAdded ?? selectedBatchInModal.finalQuantity ?? selectedBatchInModal.actualQuantity} units added under lot ${res.data.data?.lotCode || selectedBatchInModal.fgLotCode}.`
+          retained > 0
+            ? `Stock-in committed! ${added} units added to inventory and ${retained} units held in retention under lot ${res.data.data?.lotCode || selectedBatchInModal.fgLotCode}.`
+            : `Stock-in committed! ${added} units added under lot ${res.data.data?.lotCode || selectedBatchInModal.fgLotCode}.`
         );
         setIsStockInModalOpen(false);
         setModalSelectedBatchId("");
@@ -300,9 +304,13 @@ export default function ProductionStockInTab({
 
   // Full-Page View 1: Create & Commit Stock-In (Matching Inbound Processing CreateStockInForm)
   if (isStockInModalOpen) {
-    const unitsToStock = selectedBatchInModal
+    const packedTotal = selectedBatchInModal
       ? Number(selectedBatchInModal.finalQuantity || selectedBatchInModal.actualQuantity || 0)
       : 0;
+    const retentionQty = selectedBatchInModal
+      ? Math.min(packedTotal, Math.max(0, Number(selectedBatchInModal.retentionQuantity || 0)))
+      : 0;
+    const unitsToStock = Math.max(0, packedTotal - retentionQty);
     const uomLabel = selectedBatchInModal?.yieldUom || "jars";
 
     return (
@@ -444,7 +452,12 @@ export default function ProductionStockInTab({
                             {uomLabel}
                           </td>
                           <td className="py-3 pr-4 type-body text-right font-semibold text-ink whitespace-nowrap tabular-nums">
-                            {unitsToStock.toLocaleString()}
+                            <div>{unitsToStock.toLocaleString()}</div>
+                            {retentionQty > 0 && (
+                              <div className="type-caption font-normal text-primary">
+                                +{retentionQty.toLocaleString()} retention
+                              </div>
+                            )}
                           </td>
                           <td className="py-3 pr-4 type-body-secondary text-right text-ink-muted whitespace-nowrap tabular-nums">
                             {currentStockForSelected.toLocaleString()}
@@ -539,10 +552,26 @@ export default function ProductionStockInTab({
                     {selectedBatchInModal ? `${currentStockForSelected.toLocaleString()} ${uomLabel}` : "—"}
                   </dd>
                 </div>
+                {retentionQty > 0 && (
+                  <>
+                    <div className="flex items-start justify-between gap-3">
+                      <dt className="type-caption text-ink-muted">Total packed / accepted</dt>
+                      <dd className="type-body-secondary font-medium text-ink text-right tabular-nums">
+                        {packedTotal.toLocaleString()} {uomLabel}
+                      </dd>
+                    </div>
+                    <div className="flex items-start justify-between gap-3">
+                      <dt className="type-caption text-ink-muted">Retention (not for sale)</dt>
+                      <dd className="type-body-secondary font-semibold text-primary text-right tabular-nums">
+                        {retentionQty.toLocaleString()} {uomLabel}
+                      </dd>
+                    </div>
+                  </>
+                )}
               </dl>
 
               <div className="pt-3 border-t border-divider flex items-baseline justify-between gap-3">
-                <span className="type-label-field text-ink">Units to commit</span>
+                <span className="type-label-field text-ink">Units to inventory</span>
                 <span className="type-body-strong text-primary tabular-nums">
                   {selectedBatchInModal ? `${unitsToStock.toLocaleString()} ${uomLabel}` : "0"}
                 </span>
@@ -551,7 +580,9 @@ export default function ProductionStockInTab({
               <p className="type-caption text-ink-muted tabular-nums">
                 {!selectedBatchInModal
                   ? "Step 1 of 2 · Select a finished goods lot to continue."
-                  : `Step 2 of 2 · 1 item · ${unitsToStock.toLocaleString()} ${uomLabel} ready to commit.`}
+                  : retentionQty > 0
+                    ? `Step 2 of 2 · ${unitsToStock.toLocaleString()} ${uomLabel} to inventory · ${retentionQty.toLocaleString()} ${uomLabel} to retention.`
+                    : `Step 2 of 2 · 1 item · ${unitsToStock.toLocaleString()} ${uomLabel} ready to commit.`}
               </p>
             </div>
           </div>
@@ -564,7 +595,9 @@ export default function ProductionStockInTab({
           subtitle={selectedBatchInModal ? `Lot Reference: ${formatLotDisplay(selectedBatchInModal)}` : undefined}
           description={
             selectedBatchInModal
-              ? `Are you sure you want to commit ${unitsToStock.toLocaleString()} ${uomLabel} of ${selectedBatchInModal.productName} directly to active inventory? Stock balances and traceability lots will be updated immediately.`
+              ? retentionQty > 0
+                ? `Commit ${unitsToStock.toLocaleString()} ${uomLabel} of ${selectedBatchInModal.productName} to active Finished Products inventory and hold ${retentionQty.toLocaleString()} ${uomLabel} in Retention (not for sale)?`
+                : `Are you sure you want to commit ${unitsToStock.toLocaleString()} ${uomLabel} of ${selectedBatchInModal.productName} directly to active inventory? Stock balances and traceability lots will be updated immediately.`
               : ""
           }
           confirmText="Confirm & Commit"

@@ -169,6 +169,7 @@ export default function ProductionBatchDetailView({
   const [pkgExpiryDate, setPkgExpiryDate] = useState<string>("");
   const [pkgProofUrl, setPkgProofUrl] = useState<string>("");
   const [pkgQuantity, setPkgQuantity] = useState<number>(0);
+  const [pkgRetentionQty, setPkgRetentionQty] = useState<string>("");
   const [pkgNotes, setPkgNotes] = useState<string>("");
   const [pkgLoading, setPkgLoading] = useState<boolean>(false);
   const [confirmPackagingModal, setConfirmPackagingModal] = useState<boolean>(false);
@@ -519,6 +520,15 @@ export default function ProductionBatchDetailView({
       toast.error("Please enter a valid packed quantity greater than zero.");
       return;
     }
+    const parsedRetention = pkgRetentionQty.trim() === "" ? 0 : Number(pkgRetentionQty);
+    if (!Number.isFinite(parsedRetention) || parsedRetention < 0 || !Number.isInteger(parsedRetention)) {
+      toast.error("Retention quantity must be a whole number (0 or greater).");
+      return;
+    }
+    if (parsedRetention > pkgQuantity) {
+      toast.error("Retention quantity cannot exceed the actual packed quantity.");
+      return;
+    }
     if (!pkgExpiryDate) {
       toast.error("Please enter the product expiry date.");
       return;
@@ -533,6 +543,7 @@ export default function ProductionBatchDetailView({
         packedBy: packerDisplayName,
         proofImageUrl: pkgProofUrl.trim(),
         finalQuantity: pkgQuantity,
+        retentionQuantity: parsedRetention,
         notes: pkgNotes.trim(),
       }));
 
@@ -618,7 +629,22 @@ export default function ProductionBatchDetailView({
       : batch.consumptions || [];
 
   const stageValidationError = isCookingPhase && !allCookingStagesDone ? validateStageDateTime() : null;
-  const packagingValidationError = isPackagingActive ? validatePackagingDateTime() : null;
+  const parsedPkgRetention = pkgRetentionQty.trim() === "" ? 0 : Number(pkgRetentionQty);
+  const retentionValidationError =
+    pkgRetentionQty.trim() !== "" &&
+    (!Number.isFinite(parsedPkgRetention) ||
+      parsedPkgRetention < 0 ||
+      !Number.isInteger(parsedPkgRetention) ||
+      parsedPkgRetention > pkgQuantity)
+      ? parsedPkgRetention > pkgQuantity
+        ? "Retention cannot exceed actual packed quantity."
+        : "Enter a whole number (0 or greater)."
+      : null;
+  const sellablePreviewQty = Math.max(0, pkgQuantity - (retentionValidationError ? 0 : parsedPkgRetention));
+
+  const packagingValidationError = isPackagingActive
+    ? validatePackagingDateTime() || retentionValidationError
+    : null;
   const shouldConfirmClose = !isAdmin && !isNotStarted && !isQaPhase && !isPostQaPhase;
 
   const handleRequestClose = () => {
@@ -1182,6 +1208,41 @@ export default function ProductionBatchDetailView({
                           </p>
                         )}
                       </div>
+
+                      {/* Retention Quantity (Optional) */}
+                      <div className="space-y-1.5">
+                        <Label htmlFor="packaging-retention-qty" className="type-label-field text-ink-strong">
+                          Retention quantity ({batch.yieldUom || "pieces"}){" "}
+                          <span className="text-ink-muted font-normal">(Optional)</span>
+                        </Label>
+                        <Input
+                          id="packaging-retention-qty"
+                          type="number"
+                          min="0"
+                          max={pkgQuantity > 0 ? pkgQuantity : undefined}
+                          step="1"
+                          placeholder="0 (none)"
+                          value={pkgRetentionQty}
+                          onChange={(e) => setPkgRetentionQty(e.target.value)}
+                          className={`h-10 type-body bg-surface rounded-control font-semibold tabular-nums px-3 text-ink ${
+                            retentionValidationError ? "border-destructive" : "border-input"
+                          }`}
+                        />
+                        {retentionValidationError ? (
+                          <p className="type-caption text-destructive font-medium">
+                            {retentionValidationError}
+                          </p>
+                        ) : parsedPkgRetention > 0 && pkgQuantity > 0 ? (
+                          <p className="type-caption text-ink-muted tabular-nums">
+                            To inventory: <span className="font-semibold text-ink">{sellablePreviewQty.toLocaleString()}</span> · Retention:{" "}
+                            <span className="font-semibold text-primary">{parsedPkgRetention.toLocaleString()}</span> (not for sale)
+                          </p>
+                        ) : (
+                          <p className="type-caption text-ink-muted">
+                            QA keep-samples stored separately; leave blank or 0 if none.
+                          </p>
+                        )}
+                      </div>
                     </div>
                   </div>
 
@@ -1252,6 +1313,11 @@ export default function ProductionBatchDetailView({
                       <p className="type-body-strong text-ink tabular-nums mt-0.5">
                         {(batch.finalQuantity ?? batch.actualQuantity ?? 0).toLocaleString()} {batch.yieldUom || "jars"}
                       </p>
+                      {Number(batch.retentionQuantity ?? 0) > 0 && (
+                        <p className="type-caption text-primary font-medium tabular-nums mt-0.5">
+                          Retention: {Number(batch.retentionQuantity).toLocaleString()} {batch.yieldUom || "jars"}
+                        </p>
+                      )}
                     </div>
                     <div>
                       <p className="type-caption text-ink-muted">Packaged by</p>
@@ -1474,6 +1540,12 @@ export default function ProductionBatchDetailView({
                 <strong className="text-ink font-semibold">
                   {pkgQuantity.toLocaleString()} {batch?.yieldUom || "jars"}
                 </strong>
+                {parsedPkgRetention > 0 && (
+                  <>
+                    {" "}(<strong className="text-ink font-semibold">{sellablePreviewQty.toLocaleString()}</strong> to inventory,{" "}
+                    <strong className="text-primary font-semibold">{parsedPkgRetention.toLocaleString()}</strong> retention)
+                  </>
+                )}
                 ? This will register the Finished Goods lot and advance the batch to{" "}
                 <strong className="text-ink font-semibold">Quality Assurance</strong>.
               </p>

@@ -136,6 +136,7 @@ function buildFallbackFormData(
     }
   }
   itemTypesMap.set("Finished Goods", true);
+  itemTypesMap.set("Retention", true);
 
   const itemsMap = new Map<string, WriteOffFormItemOption>();
   const now = new Date();
@@ -338,8 +339,25 @@ function SWOFormBody({
 
   const lotMapForValidation = useMemo<LotAvailabilityMap>(() => {
     const map: LotAvailabilityMap = {};
+    // Populate defaults from formData, then override with the currently selected item's lots
+    // so a lot present in both Finished Goods and Retention uses the selected category's availability.
     (formData?.items || []).forEach((it) => {
       it.lots.forEach((l) => {
+        if (!map[l.lotId]) {
+          map[l.lotId] = {
+            availableQuantity: l.availableQuantity,
+            uomName: l.uomName,
+            lotCode: l.lotCode,
+            itemId: l.itemId,
+            productId: l.productId,
+          };
+        }
+      });
+    });
+    items.forEach((draft) => {
+      const selectedItem = itemsByKey.get(draft.itemKey);
+      if (!selectedItem) return;
+      selectedItem.lots.forEach((l) => {
         map[l.lotId] = {
           availableQuantity: l.availableQuantity,
           uomName: l.uomName,
@@ -350,7 +368,7 @@ function SWOFormBody({
       });
     });
     return map;
-  }, [formData]);
+  }, [formData, items, itemsByKey]);
 
   const selectedLotIds = useMemo(() => {
     const set = new Set<number>();

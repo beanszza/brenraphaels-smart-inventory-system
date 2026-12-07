@@ -42,6 +42,11 @@ import type {
 
 const MODULE = "Inventory";
 const DOC_TYPE = "StockWriteOff";
+const RETENTION_ITEM_TYPE = "Retention";
+
+function isRetentionItemType(itemType?: string | null): boolean {
+  return String(itemType || "").trim().toLowerCase() === "retention";
+}
 
 function requireWriteOffViewer(staff: Staff) {
   if (!isAdminStaff(staff) && !isImsManager(staff)) {
@@ -184,7 +189,7 @@ export async function getWriteOffFormData() {
     requireWriteOffViewer(staff);
 
     const year = new Date().getFullYear();
-    const [seq, categoryRows, lots, pendingLines] = await Promise.all([
+    const [seq, categoryRows, lots, retentionLots, pendingLines] = await Promise.all([
       prisma.documentSequences
         .findUnique({
           where: { DocType_Year: { DocType: DOC_TYPE, Year: year } },
@@ -211,6 +216,37 @@ export async function getWriteOffFormData() {
         },
         orderBy: [{ ExpiryDate: "asc" }, { LotId: "asc" }],
       }),
+      prisma.inventoryLots.findMany({
+        where: {
+          RetentionQuantity: { gt: 0 },
+        },
+        include: {
+          Items: {
+            include: {
+              Category: true,
+              Uom: true,
+              UnitOfMeasures_Items_StockUomIdToUnitOfMeasures: true,
+              FinishedProducts: true,
+            },
+          },
+          ProductionBatches: {
+            select: {
+              ProductId: true,
+              FinishedProducts: {
+                select: {
+                  ProductId: true,
+                  Variant: true,
+                  Sku: true,
+                },
+              },
+            },
+            orderBy: { BatchId: "desc" },
+            take: 1,
+          },
+          UnitOfMeasures: true,
+        },
+        orderBy: [{ ExpiryDate: "asc" }, { LotId: "asc" }],
+      }),
       (async () => {
         try {
           if (typeof prisma?.stockWriteOffLines?.groupBy !== "function") return [];
@@ -218,6 +254,7 @@ export async function getWriteOffFormData() {
             by: ["LotId"],
             where: {
               StockWriteOffItems: {
+                ItemType: { not: RETENTION_ITEM_TYPE },
                 StockWriteOffs: {
                   Status: { in: ["Pending Approval", "Approved"] },
                 },
@@ -342,8 +379,88 @@ export async function getWriteOffFormData() {
       }
     }
 
-    // Always include Finished Goods in itemTypes
+    // Build Retention sample lots under their own "Retention" category
+    // Keyed off RetentionQuantity > 0 regardless of lot Status (even if sellable stock is Depleted/Consumed)
+    for (const lot of retentionLots) {
+      const item = lot.Items;
+      if (!item) continue;
+
+      if (
+        typeof lot.LotCode === "string" &&
+        (lot.LotCode.startsWith("LOT-UJH-2026-") || lot.LotCode.startsWith("LOT-UBH-2026-"))
+      ) {
+        continue;
+      }
+
+      const retentionQty = Number(lot.RetentionQuantity || 0);
+      const retentionReserved = Math.min(
+        retentionQty,
+        Math.max(0, Number(lot.RetentionReservedQuantity || 0))
+      );
+      const available = Number(Math.max(0, retentionQty - retentionReserved).toFixed(3));
+      if (available <= 0) continue;
+
+      const linkedFp = (lot as any).ProductionBatches?.[0]?.FinishedProducts ?? null;
+      const fp = linkedFp ?? (item as any).FinishedProducts?.[0] ?? null;
+      const productId = fp?.ProductId ?? null;
+      const variantName = fp?.Variant || "";
+      const itemKey = productId ? `ret:fg:${productId}` : `ret:item:${item.ItemId}`;
+      const uom =
+        lot.UnitOfMeasures ??
+        item.UnitOfMeasures_Items_StockUomIdToUnitOfMeasures ??
+        item.Uom;
+      const uomId = uom?.UomId ?? item.UomId;
+      const uomName = uom?.Abbreviation || uom?.Name || "Unit";
+      const itemCode =
+        fp?.Sku || item.ItemCode || `SPL-${String(item.ItemId).padStart(4, "0")}`;
+      const displayLabel = variantName
+        ? `${item.ItemName} — ${variantName}`
+        : item.ItemName;
+
+      const expiryStr = lot.ExpiryDate ? lot.ExpiryDate.toISOString().split("T")[0] : null;
+      const isExpired = expiryStr ? new Date(expiryStr).getTime() < now.getTime() : false;
+
+      const lotOption: WriteOffFormLotOption = {
+        lotId: lot.LotId,
+        lotCode: lot.LotCode,
+        itemId: item.ItemId,
+        productId,
+        variantName,
+        expiryDate: expiryStr,
+        quantityRemaining: retentionQty,
+        reservedQuantity: retentionReserved,
+        pendingWriteOffQuantity: retentionReserved,
+        availableQuantity: available,
+        unitCost: Number(lot.UnitCost || 0),
+        uomId,
+        uomName,
+        isExpired,
+      };
+
+      const existing = itemsMap.get(itemKey);
+      if (existing) {
+        existing.lots.push(lotOption);
+      } else {
+        itemsMap.set(itemKey, {
+          key: itemKey,
+          itemId: item.ItemId,
+          productId,
+          itemType: RETENTION_ITEM_TYPE,
+          itemName: item.ItemName,
+          itemCode,
+          variantName,
+          displayLabel,
+          uomId,
+          uomName,
+          hasExpiry: true,
+          lots: [lotOption],
+        });
+      }
+    }
+
+    // Always include Finished Goods and Retention in itemTypes
     itemTypesMap.set("Finished Goods", true);
+    itemTypesMap.set(RETENTION_ITEM_TYPE, true);
 
     const data: WriteOffFormData = {
       nextSwoNumberPreview,
@@ -387,6 +504,12 @@ export async function createWriteOff(body: SwoCreateInput) {
       }
 
       // Collect all requested lot IDs and verify live availability inside the Serializable tx
+      const retentionLotIds = new Set<number>();
+      for (const it of body.items) {
+        if (isRetentionItemType(it.itemType)) {
+          for (const l of it.lots) retentionLotIds.add(Number(l.lotId));
+        }
+      }
       const requestedLotIds = body.items.flatMap((it) => it.lots.map((l) => Number(l.lotId)));
       const [dbLots, pendingLines] = await Promise.all([
         tx.inventoryLots.findMany({
@@ -400,6 +523,20 @@ export async function createWriteOff(body: SwoCreateInput) {
                 FinishedProducts: true,
               },
             },
+            ProductionBatches: {
+              select: {
+                ProductId: true,
+                FinishedProducts: {
+                  select: {
+                    ProductId: true,
+                    Variant: true,
+                    Sku: true,
+                  },
+                },
+              },
+              orderBy: { BatchId: "desc" },
+              take: 1,
+            },
             UnitOfMeasures: true,
           },
         }),
@@ -411,6 +548,7 @@ export async function createWriteOff(body: SwoCreateInput) {
               where: {
                 LotId: { in: requestedLotIds },
                 StockWriteOffItems: {
+                  ItemType: { not: RETENTION_ITEM_TYPE },
                   StockWriteOffs: {
                     Status: { in: ["Pending Approval", "Approved"] },
                   },
@@ -432,16 +570,38 @@ export async function createWriteOff(body: SwoCreateInput) {
       const lotAvailability: LotAvailabilityMap = {};
       const dbLotById = new Map<number, (typeof dbLots)[number]>();
       for (const lot of dbLots) {
+        const isRetention = retentionLotIds.has(lot.LotId);
+        const uom =
+          lot.UnitOfMeasures ??
+          lot.Items?.UnitOfMeasures_Items_StockUomIdToUnitOfMeasures ??
+          lot.Items?.Uom;
+        const linkedFp = (lot as any).ProductionBatches?.[0]?.FinishedProducts ?? null;
+        const fp = linkedFp ?? (lot.Items as any)?.FinishedProducts?.[0] ?? null;
+
+        if (isRetention) {
+          const retentionQty = Number(lot.RetentionQuantity || 0);
+          if (retentionQty <= 0) continue;
+          const retentionReserved = Math.min(
+            retentionQty,
+            Math.max(0, Number(lot.RetentionReservedQuantity || 0))
+          );
+          const available = Number(Math.max(0, retentionQty - retentionReserved).toFixed(3));
+          lotAvailability[lot.LotId] = {
+            availableQuantity: available,
+            uomName: uom?.Abbreviation || uom?.Name || "Unit",
+            lotCode: lot.LotCode,
+            itemId: lot.ItemId,
+            productId: fp?.ProductId ?? null,
+          };
+          dbLotById.set(lot.LotId, lot);
+          continue;
+        }
+
         if (["Disposed", "Consumed", "Archived"].includes(lot.Status)) continue;
         const remaining = Number(lot.QuantityRemaining || 0);
         const reserved = Number(lot.ReservedQuantity || 0);
         const pending = pendingMap.get(lot.LotId) || 0;
         const available = Number(Math.max(0, remaining - reserved - pending).toFixed(3));
-        const uom =
-          lot.UnitOfMeasures ??
-          lot.Items?.UnitOfMeasures_Items_StockUomIdToUnitOfMeasures ??
-          lot.Items?.Uom;
-        const fp = (lot.Items as any)?.FinishedProducts?.[0] ?? null;
 
         lotAvailability[lot.LotId] = {
           availableQuantity: available,
@@ -478,9 +638,13 @@ export async function createWriteOff(body: SwoCreateInput) {
           refuse("One or more selected batches / lots are no longer available in inventory.");
         }
         const dbItem = firstLot.Items;
-        const fp = (dbItem as any)?.FinishedProducts?.[0] ?? null;
+        const linkedFp = (firstLot as any).ProductionBatches?.[0]?.FinishedProducts ?? null;
+        const fp = linkedFp ?? (dbItem as any)?.FinishedProducts?.[0] ?? null;
+        const isRetention = isRetentionItemType(itemInput.itemType);
         const isFinishedGood =
-          itemInput.itemType.trim().toLowerCase() === "finished goods" || Boolean(fp);
+          isRetention ||
+          itemInput.itemType.trim().toLowerCase() === "finished goods" ||
+          Boolean(fp);
         const hasExpiry = isFinishedGood
           ? true
           : Boolean(dbItem?.Category?.HasExpiry ?? dbItem?.IsExpiryTracked ?? true);
@@ -559,15 +723,16 @@ export async function createWriteOff(body: SwoCreateInput) {
         include: WRITE_OFF_INCLUDE,
       });
 
-      // Reserve affected lots so production requests & stock transfers cannot allocate them
+      // Reserve affected lots so production requests, stock transfers, or duplicate SWOs cannot allocate them
       for (const item of created.StockWriteOffItems) {
+        const isRetention = isRetentionItemType(item.ItemType);
         for (const line of item.StockWriteOffLines) {
           if (line.LotId && Number(line.Quantity) > 0) {
             await tx.inventoryLots.update({
               where: { LotId: line.LotId },
-              data: {
-                ReservedQuantity: { increment: Number(line.Quantity) },
-              },
+              data: isRetention
+                ? { RetentionReservedQuantity: { increment: Number(line.Quantity) } }
+                : { ReservedQuantity: { increment: Number(line.Quantity) } },
             });
           }
         }
@@ -699,18 +864,31 @@ export async function rejectWriteOff(idInput: string | number, reasonInput: stri
 
       // Release reserved quantities on the affected lots
       for (const item of updated.StockWriteOffItems) {
+        const isRetention = isRetentionItemType(item.ItemType);
         for (const line of item.StockWriteOffLines) {
           if (line.LotId && Number(line.Quantity) > 0) {
             const lot = await tx.inventoryLots.findUnique({ where: { LotId: line.LotId } });
             if (lot) {
-              const toRelease = Math.min(Number(lot.ReservedQuantity || 0), Number(line.Quantity));
-              if (toRelease > 0) {
-                await tx.inventoryLots.update({
-                  where: { LotId: line.LotId },
-                  data: {
-                    ReservedQuantity: { decrement: toRelease },
-                  },
-                });
+              if (isRetention) {
+                const toRelease = Math.min(Number(lot.RetentionReservedQuantity || 0), Number(line.Quantity));
+                if (toRelease > 0) {
+                  await tx.inventoryLots.update({
+                    where: { LotId: line.LotId },
+                    data: {
+                      RetentionReservedQuantity: { decrement: toRelease },
+                    },
+                  });
+                }
+              } else {
+                const toRelease = Math.min(Number(lot.ReservedQuantity || 0), Number(line.Quantity));
+                if (toRelease > 0) {
+                  await tx.inventoryLots.update({
+                    where: { LotId: line.LotId },
+                    data: {
+                      ReservedQuantity: { decrement: toRelease },
+                    },
+                  });
+                }
               }
             }
           }
@@ -781,18 +959,31 @@ export async function cancelWriteOff(idInput: string | number, reasonInput: stri
 
       // Release reserved quantities on the affected lots
       for (const item of updated.StockWriteOffItems) {
+        const isRetention = isRetentionItemType(item.ItemType);
         for (const line of item.StockWriteOffLines) {
           if (line.LotId && Number(line.Quantity) > 0) {
             const lot = await tx.inventoryLots.findUnique({ where: { LotId: line.LotId } });
             if (lot) {
-              const toRelease = Math.min(Number(lot.ReservedQuantity || 0), Number(line.Quantity));
-              if (toRelease > 0) {
-                await tx.inventoryLots.update({
-                  where: { LotId: line.LotId },
-                  data: {
-                    ReservedQuantity: { decrement: toRelease },
-                  },
-                });
+              if (isRetention) {
+                const toRelease = Math.min(Number(lot.RetentionReservedQuantity || 0), Number(line.Quantity));
+                if (toRelease > 0) {
+                  await tx.inventoryLots.update({
+                    where: { LotId: line.LotId },
+                    data: {
+                      RetentionReservedQuantity: { decrement: toRelease },
+                    },
+                  });
+                }
+              } else {
+                const toRelease = Math.min(Number(lot.ReservedQuantity || 0), Number(line.Quantity));
+                if (toRelease > 0) {
+                  await tx.inventoryLots.update({
+                    where: { LotId: line.LotId },
+                    data: {
+                      ReservedQuantity: { decrement: toRelease },
+                    },
+                  });
+                }
               }
             }
           }
@@ -848,8 +1039,9 @@ export async function removeWriteOffFromInventory(idInput: string | number) {
 
       const now = new Date();
 
-      // Re-verify all lots have sufficient unreserved quantity before deducting
+      // Re-verify all lots have sufficient quantity before deducting
       for (const item of writeOff.StockWriteOffItems) {
+        const isRetention = isRetentionItemType(item.ItemType);
         for (const line of item.StockWriteOffLines) {
           const lot = await tx.inventoryLots.findUnique({
             where: { LotId: line.LotId },
@@ -857,8 +1049,68 @@ export async function removeWriteOffFromInventory(idInput: string | number) {
           if (!lot) {
             refuse(`Lot ${line.LotCode} for ${item.ItemName} no longer exists.`);
           }
-          const remaining = Number(lot.QuantityRemaining || 0);
           const qtyToRemove = Number(line.Quantity || 0);
+
+          const reasonLabel =
+            line.Reason === "Other" && line.ReasonOther
+              ? `Other (${line.ReasonOther})`
+              : line.Reason;
+          const dispositionLabel =
+            line.Disposition === "Other" && line.DispositionOther
+              ? `Other (${line.DispositionOther})`
+              : line.Disposition;
+
+          if (isRetention) {
+            const retentionRemaining = Number(lot.RetentionQuantity || 0);
+            if (qtyToRemove > retentionRemaining + 1e-9) {
+              refuse(
+                `Insufficient retention stock on lot ${lot.LotCode} (${item.ItemName}). Needed: ${qtyToRemove} ${item.UomName}, currently retained: ${retentionRemaining} ${item.UomName}.`
+              );
+            }
+
+            const newRetention = Number(Math.max(0, retentionRemaining - qtyToRemove).toFixed(3));
+            const toReleaseRet = Math.min(Number(lot.RetentionReservedQuantity || 0), qtyToRemove);
+            const newRetReserved = Number(
+              Math.max(0, Number(lot.RetentionReservedQuantity || 0) - toReleaseRet).toFixed(3)
+            );
+
+            // 1. Update ONLY RetentionQuantity & RetentionReservedQuantity — never touch sellable QuantityRemaining or CurrentStock
+            await tx.inventoryLots.update({
+              where: { LotId: lot.LotId },
+              data: {
+                RetentionQuantity: newRetention,
+                RetentionReservedQuantity: newRetReserved,
+              },
+            });
+
+            // 2. Create StockLedgers audit row for retention write-off
+            const ledger = await tx.stockLedgers.create({
+              data: {
+                LotId: lot.LotId,
+                ItemId: item.ItemId,
+                LocationId: lot.LocationId,
+                MovementType: "RETENTION_WRITE_OFF",
+                Quantity: -qtyToRemove,
+                UomId: lot.UomId,
+                UnitCost: 0,
+                ReferenceType: "StockWriteOff",
+                ReferenceId: writeOff.SwoNumber,
+                UserId: staff.username,
+                UserName: staff.name || staff.username,
+                PostedAt: now,
+                Notes: `Retention Stock Write-Off ${writeOff.SwoNumber} — Reason: ${reasonLabel} | Disposition: ${dispositionLabel} | ${line.Remarks}`,
+              },
+            });
+
+            // 3. Link ledger row back to the write-off line
+            await tx.stockWriteOffLines.update({
+              where: { LineId: line.LineId },
+              data: { LedgerId: ledger.LedgerId },
+            });
+            continue;
+          }
+
+          const remaining = Number(lot.QuantityRemaining || 0);
 
           if (qtyToRemove > remaining + 1e-9) {
             refuse(
@@ -905,15 +1157,6 @@ export async function removeWriteOffFromInventory(idInput: string | number) {
           }
 
           // 3. Create StockLedgers audit row
-          const reasonLabel =
-            line.Reason === "Other" && line.ReasonOther
-              ? `Other (${line.ReasonOther})`
-              : line.Reason;
-          const dispositionLabel =
-            line.Disposition === "Other" && line.DispositionOther
-              ? `Other (${line.DispositionOther})`
-              : line.Disposition;
-
           const ledger = await tx.stockLedgers.create({
             data: {
               LotId: lot.LotId,
