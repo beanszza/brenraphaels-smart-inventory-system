@@ -1,0 +1,8 @@
+{
+  "crons": [
+    {
+      "path": "/api/inventory/low-stock-digest/cron",
+      "schedule": "0 0 * * *"
+    }
+  ]
+}

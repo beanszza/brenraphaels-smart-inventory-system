@@ -1343,6 +1343,15 @@ model KnownStaff {
   SeenAt   DateTime @db.Timestamptz(6)
 }
 
+model LowStockAlertLogs {
+  AlertKey  String   @db.Text
+  AlertDate String   @db.VarChar(10)
+  Kind      String   @db.VarChar(16)
+  SentAt    DateTime @default(now()) @db.Timestamptz(6)
+
+  @@id([AlertKey, AlertDate], map: "PK_LowStockAlertLogs")
+}
+
 // Durable idempotency and original lot allocations for the shop's Order lines.
 model ShopStockLines {
   OrderId     String @db.VarChar(128)

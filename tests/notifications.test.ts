@@ -11,7 +11,17 @@ import {
   notifyModule,
   notifyStaff,
 } from "@/lib/notifications";
-import { crossedIntoLowStock, formatLowStockEmailBody, formatLowStockMessage, notifyLowStockItems } from "@/lib/inventory/low-stock-notify";
+import {
+  claimDailyInstantAlerts,
+  crossedIntoLowStock,
+  formatLowStockEmailBody,
+  formatLowStockMessage,
+  manilaDateKey,
+  notifyLowStockItems,
+  sendDailyLowStockDigest,
+  type LowStockAlertItem,
+  type LowStockAlertLogStore,
+} from "@/lib/inventory/low-stock-notify";
 import { formatRequestEmailBody } from "@/lib/notifications/email-format";
 import type { AppEmailInput, NotificationGatewayPort, NotificationInput, NotificationRecord } from "@/lib/gateway/notifications";
 import type { Module } from "@/lib/portal/config";
@@ -372,5 +382,86 @@ describe("email notifications", () => {
     expect(requestBody).toContain("Requested by: Vince Neil\nDepartment: Kitchen");
     expect(requestBody).not.toContain("Notes:");
     expect(requestBody).toContain("Items (1):\n• Flour — 50 kg");
+  });
+
+  it("limits instant low-stock alerts to once per item per Manila day and sends daily digest once per day", async () => {
+    vi.stubEnv("IMS_APP_URL", "https://br-sims.vercel.app");
+    const claimed = new Set<string>();
+    const alertLog: LowStockAlertLogStore = {
+      claim: async (key, date) => {
+        const composite = `${key}@${date}`;
+        if (claimed.has(composite)) return false;
+        claimed.add(composite);
+        return true;
+      },
+    };
+    const day1 = new Date("2026-12-09T01:00:00Z"); // 09:00 AM Manila
+    const day2 = new Date("2026-12-10T01:00:00Z"); // Next day Manila
+    expect(manilaDateKey(day1)).toBe("2026-12-09");
+    expect(manilaDateKey(day2)).toBe("2026-12-10");
+
+    const flour: LowStockAlertItem = {
+      itemId: 1,
+      locationId: 10,
+      itemCode: "RM-001",
+      itemName: "Flour",
+      locationName: "Main Warehouse",
+      uom: "kg",
+      previousStock: 12,
+      currentStock: 8,
+      minStockLevel: 10,
+    };
+
+    // Instant drop: first time today claims, second time same day is suppressed, next day claims again.
+    expect(await claimDailyInstantAlerts([flour], { alertLog, now: day1 })).toHaveLength(1);
+    expect(await claimDailyInstantAlerts([flour], { alertLog, now: day1 })).toHaveLength(0);
+    expect(await claimDailyInstantAlerts([flour], { alertLog, now: day2 })).toHaveLength(1);
+
+    // Daily digest: 0 items -> skipped; with items -> sent once per day; second run same day -> skipped.
+    const store = fakeStore();
+    await known(store, admin, ["Dashboard", "Inventory"]);
+    await known(store, imsInvManager, ["Dashboard", "Inventory"]);
+    const { gateway, emails } = fakeGateway();
+
+    const empty = await sendDailyLowStockDigest({
+      gateway,
+      knownStaff: store,
+      alertLog,
+      now: day1,
+      loadLowStock: async () => [],
+    });
+    expect(empty).toEqual({ sent: false, count: 0, date: "2026-12-09", reason: "no_low_stock" });
+    expect(emails).toHaveLength(0);
+
+    const first = await sendDailyLowStockDigest({
+      gateway,
+      knownStaff: store,
+      alertLog,
+      now: day1,
+      loadLowStock: async () => [flour],
+    });
+    expect(first).toEqual({ sent: true, count: 1, date: "2026-12-09" });
+    expect(emails.map((e) => e.to)).toEqual(["admin@example.com", "vince@example.com"]);
+    expect(emails[0].title).toBe("Daily low-stock review: Flour");
+
+    const second = await sendDailyLowStockDigest({
+      gateway,
+      knownStaff: store,
+      alertLog,
+      now: day1,
+      loadLowStock: async () => [flour],
+    });
+    expect(second).toEqual({ sent: false, count: 1, date: "2026-12-09", reason: "already_sent_today" });
+    expect(emails).toHaveLength(2);
+
+    const nextDay = await sendDailyLowStockDigest({
+      gateway,
+      knownStaff: store,
+      alertLog,
+      now: day2,
+      loadLowStock: async () => [flour],
+    });
+    expect(nextDay).toEqual({ sent: true, count: 1, date: "2026-12-10" });
+    expect(emails).toHaveLength(4);
   });
 });
