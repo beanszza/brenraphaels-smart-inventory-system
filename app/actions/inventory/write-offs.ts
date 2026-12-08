@@ -793,16 +793,19 @@ export async function createWriteOff(body: SwoCreateInput) {
               { label: "Requested date", value: formatEmailDate(created.RequestedAt) },
               { label: "Remarks", value: created.GeneralRemarks },
             ],
-            items: dto.items.map((item) => {
-              const reasons = [...new Set(item.lines.map((l) => l.reason).filter(Boolean))].join(", ");
-              const qty = item.lines.reduce((sum, l) => sum + Number(l.quantity || 0), 0);
-              return {
-                name: [item.itemName, item.variantName].filter(Boolean).join(" — "),
-                quantity: qty,
-                uom: item.uomName,
-                extra: reasons || item.itemType,
-              };
-            }),
+            items: Array.isArray(dto.items)
+              ? dto.items.map((item) => {
+                  const lines = Array.isArray(item.lines) ? item.lines : [];
+                  const reasons = [...new Set(lines.map((l) => l.reason).filter(Boolean))].join(", ");
+                  const qty = lines.reduce((sum, l) => sum + Number(l.quantity || 0), 0);
+                  return {
+                    name: [item.itemName, item.variantName].filter(Boolean).join(" — "),
+                    quantity: qty,
+                    uom: item.uomName,
+                    extra: reasons || item.itemType,
+                  };
+                })
+              : [],
           }),
       };
     },

@@ -624,12 +624,14 @@ export async function createRequest(body: any = {}) {
             { label: "Required date", value: formatEmailDate(createdRequest.RequiredDate) },
             { label: "Reason", value: createdRequest.Reason },
           ],
-          items: createdRequest.StockTransferRequestItems.map((item) => ({
-            name: [item.FinishedProducts?.Items?.ItemName, item.FinishedProducts?.Variant]
-              .filter(Boolean)
-              .join(" — ") || `Product #${item.ProductId}`,
-            quantity: Number(item.RequestedQuantity),
-          })),
+          items: Array.isArray(createdRequest.StockTransferRequestItems)
+            ? createdRequest.StockTransferRequestItems.map((item) => ({
+                name: [item.FinishedProducts?.Items?.ItemName, item.FinishedProducts?.Variant]
+                  .filter(Boolean)
+                  .join(" — ") || `Product #${item.ProductId}`,
+                quantity: Number(item.RequestedQuantity),
+              }))
+            : [],
         })
     );
   }, { module: "Stock Transfer", action: "stock_transfer.requested", target: { type: "operation", id: "createRequest", name: "createRequest" }, description: "Validation refused for createRequest", version: auditVersion([body]) });

@@ -190,10 +190,12 @@ export async function createShortfallRequisition(idInput: string | number) {
                         { label: "Estimated total", value: formatEmailCurrency(createdPr.EstimatedTotalAmount) },
                         { label: "Purpose", value: createdPr.Purpose },
                     ],
-                    items: createdPr.PurchaseRequisitionItems.map((item) => ({
-                        name: item.Items.ItemName,
-                        quantity: Number(item.RequestedQuantity),
-                    })),
+                    items: Array.isArray(createdPr.PurchaseRequisitionItems)
+                        ? createdPr.PurchaseRequisitionItems.map((item) => ({
+                              name: item.Items?.ItemName ?? `Item #${item.ItemId}`,
+                              quantity: Number(item.RequestedQuantity),
+                          }))
+                        : [],
                 },
             }) };
     }, { module: "Production & Quality", action: "record.updated", target: { type: "operation", id: String(idInput), name: "createShortfallRequisition" }, description: "Validation refused for createShortfallRequisition", version: auditVersion([idInput]) });
