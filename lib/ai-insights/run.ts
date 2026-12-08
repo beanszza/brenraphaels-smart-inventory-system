@@ -52,6 +52,7 @@ const advisorSchema = z.object({
       "/resources-suppliers",
       "/quality-control",
       "/branch-requests",
+      "/stock-transfer",
       "/cycle-counts",
     ])
     .optional(),
@@ -64,6 +65,7 @@ const ACTION_BY_PATH: Record<string, { label: string; href: string }> = {
   "/resources-suppliers": { label: "Open Suppliers", href: "/resources-suppliers" },
   "/quality-control": { label: "Open Quality Control", href: "/quality-control" },
   "/branch-requests": { label: "Open Branch Requests", href: "/branch-requests" },
+  "/stock-transfer": { label: "Open Stock Transfers", href: "/stock-transfer" },
   "/cycle-counts": { label: "Open Cycle Counts", href: "/cycle-counts" },
 };
 
@@ -248,14 +250,16 @@ export async function generateAndStoreRun(
   return mapRowToRun(created);
 }
 
-/** Returns the latest stored run for `days`, or computes one on first visit if none exists yet. */
+/** Returns today's latest stored run for `days`, or computes a fresh one if none exists for today (Manila time). */
 export async function getLatestRun(days: PeriodDays): Promise<InsightRun> {
   await ensureAiTables();
   const row = await prisma.aiInsightRuns.findFirst({
     where: { PeriodDays: days },
     orderBy: { CreatedAt: "desc" },
   });
-  if (row) return mapRowToRun(row);
+  if (row && manilaDayKey(row.CreatedAt) === manilaDayKey()) {
+    return mapRowToRun(row);
+  }
   return generateAndStoreRun(days);
 }
 
@@ -372,11 +376,16 @@ function deterministicAdvisorAnswer(question: string, run: InsightRun): {
     }
     const lines = facts.expiringLots
       .slice(0, 4)
-      .map((l, i) => `${i + 1}. ${l.lotCode} (${l.itemName}) — ${l.qtyRemaining} ${l.unit}, expires in ${Math.max(0, l.daysToExpiry)}d`);
+      .map((l, i) =>
+        l.daysToExpiry <= 0
+          ? `${i + 1}. ${l.lotCode} (${l.itemName}) — ${l.qtyRemaining} ${l.unit}, expired ${Math.max(1, Math.abs(l.daysToExpiry))}d ago (quarantine/write-off)`
+          : `${i + 1}. ${l.lotCode} (${l.itemName}) — ${l.qtyRemaining} ${l.unit}, expires in ${l.daysToExpiry}d`,
+      );
     const totalVal = facts.expiringLots.reduce((s, l) => s + l.valueAtRisk, 0);
+    const hasExpired = facts.expiringLots.some((l) => l.daysToExpiry <= 0);
     return {
-      text: `Prioritize these lots under FEFO:\n${lines.join("\n")}\nTotal at risk: ₱${Math.round(totalVal).toLocaleString("en-PH")}. Verify stock counts before issuing.`,
-      action: ACTION_BY_PATH["/inventory/raw-materials"],
+      text: `${hasExpired ? "Expired and expiring lots on hand:" : "Prioritize these lots under FEFO:"}\n${lines.join("\n")}\nTotal at risk: ₱${Math.round(totalVal).toLocaleString("en-PH")}.`,
+      action: hasExpired ? ACTION_BY_PATH["/inventory/write-off"] : ACTION_BY_PATH["/inventory/raw-materials"],
     };
   }
 
@@ -508,7 +517,11 @@ export async function askAdvisor(
     const snapshotText = buildBriefPrompt(run.facts, run.stats, run.insights);
     const lotsContext = run.facts.expiringLots
       .slice(0, 6)
-      .map((l) => `${l.lotCode}: ${l.itemName}, ${l.qtyRemaining} ${l.unit}, expires in ${Math.max(0, l.daysToExpiry)}d, value ₱${l.valueAtRisk}`)
+      .map((l) =>
+        l.daysToExpiry <= 0
+          ? `${l.lotCode}: ${l.itemName}, ${l.qtyRemaining} ${l.unit}, expired ${Math.max(1, Math.abs(l.daysToExpiry))}d ago, value ₱${l.valueAtRisk}`
+          : `${l.lotCode}: ${l.itemName}, ${l.qtyRemaining} ${l.unit}, expires in ${l.daysToExpiry}d, value ₱${l.valueAtRisk}`,
+      )
       .join("\n");
     const prompt = [
       "IMS VERIFIED SNAPSHOT:",

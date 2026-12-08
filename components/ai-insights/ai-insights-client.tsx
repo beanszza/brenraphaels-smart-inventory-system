@@ -11,11 +11,10 @@ import {
   Factory,
   FileSpreadsheet,
   FileText,
-  Info,
+  MessageSquare,
   Package,
   RefreshCw,
   ShieldAlert,
-  Sparkles,
   ThumbsDown,
   ThumbsUp,
   Truck,
@@ -31,7 +30,6 @@ import {
 } from "./exportAiInsightsReport";
 import {
   CATEGORY_LABELS,
-  CONFIDENCE_LABELS,
   PRIORITY_LABELS,
   type AdvisorMessage,
   type AdvisorQuota,
@@ -257,7 +255,7 @@ export function AiInsightsClient({ initialRun, initialAnswers, initialQuota }: P
     { key: "stockWatch", label: "Stock-out watch", stat: run.stats.stockWatch },
     { key: "expiryRisk", label: "Expiry risk (14d)", stat: run.stats.expiryRisk },
     { key: "supplierAlerts", label: "Supplier alerts", stat: run.stats.supplierAlerts },
-    { key: "batchQcPass", label: "Batch QC pass", stat: run.stats.batchQcPass },
+    { key: "batchQcPass", label: "QA pass rate", stat: run.stats.batchQcPass },
     { key: "branchDemand", label: "Branch demand", stat: run.stats.branchDemand },
   ];
 
@@ -291,14 +289,9 @@ export function AiInsightsClient({ initialRun, initialAnswers, initialQuota }: P
       {/* Page Header (aligned with Dashboard layout & toolbar controls) */}
       <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <h1 className="type-page-title text-ink tracking-tight">AI Insights</h1>
-            <span className="rounded-pill bg-badge-purple px-2.5 py-0.5 type-caption font-semibold text-badge-purple-foreground">
-              Admin only
-            </span>
-          </div>
+          <h1 className="type-page-title text-ink tracking-tight">AI Insights</h1>
           <p className="mt-0.5 type-body-secondary text-ink-muted">
-            Daily brief across inventory, expiry, procurement, production, and branches.
+            Operational overview across inventory, expiry, procurement, QA, and distribution.
           </p>
         </div>
 
@@ -377,64 +370,49 @@ export function AiInsightsClient({ initialRun, initialAnswers, initialQuota }: P
         </div>
       )}
 
-      {/* Executive Brief Banner */}
+      {/* Period Summary */}
       <section
-        aria-label="Executive brief"
-        className="flex flex-col gap-2.5 rounded-xl border border-[var(--brand-ai-border)] bg-[var(--brand-ai-panel)] px-5 py-4"
+        aria-label="Period summary"
+        className="flex flex-col gap-2.5 rounded-card border border-border bg-surface px-5 py-4"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Sparkles className="size-4 text-primary" aria-hidden />
-            <h2 className="text-sm font-semibold text-primary">
-              {run.days === 7 ? "This week in brief" : "These 30 days in brief"}
-            </h2>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="text-xs text-muted-foreground">
-              Updated {updatedLabel} · {run.model ?? "Rules-only"}
-            </span>
-            {run.enoughData && run.confidence && (
-              <span className="rounded-full border border-[var(--brand-ai-border)] bg-card px-2.5 py-0.5 text-xs font-medium text-primary">
-                {CONFIDENCE_LABELS[run.confidence]}
-              </span>
-            )}
-          </div>
+          <h2 className="text-sm font-semibold text-ink">
+            {run.days === 7 ? "7-day summary" : "30-day summary"}
+          </h2>
+          <span className="type-caption text-ink-muted">Updated {updatedLabel}</span>
         </div>
 
-        <p className="text-sm leading-relaxed text-foreground">
+        <p className="text-sm leading-relaxed text-ink-secondary">
           {!run.enoughData
-            ? "There is not enough operational activity yet to surface reliable patterns. As stock movements, POs, and batches are recorded, insights will appear here."
+            ? "Not enough operational activity yet to surface patterns. As stock movements, POs, and inspections are recorded, insights will appear here."
             : run.summary ??
               (cards.length > 0
-                ? `${cards.length} operational item(s) need Admin review across your IMS modules. The figures and rule-based suggestions below are current.`
-                : "Inventory, expiry, supplier delivery, and branch demand look steady with no urgent alerts.")}
+                ? `${cards.length} operational ${cards.length === 1 ? "item needs" : "items need"} review across your IMS modules.`
+                : "Inventory, expiry, supplier delivery, QA, and branch demand look steady with no urgent alerts.")}
         </p>
 
         {run.enoughData && (
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+          <div className="pt-0.5">
             <button
               type="button"
               aria-expanded={basisOpen}
               onClick={() => setBasisOpen((o) => !o)}
-              className="inline-flex items-center gap-1 rounded-lg border border-[var(--brand-ai-border)] bg-card px-2.5 py-1 text-xs font-medium text-primary"
+              className="inline-flex items-center gap-1 text-xs font-medium text-ink-secondary hover:text-ink transition-colors cursor-pointer"
             >
-              See what this is based on
+              <span>{basisOpen ? "Hide metric breakdown" : "View metric breakdown"}</span>
               <ChevronDown
                 className={`size-3.5 transition-transform ${basisOpen ? "rotate-180" : ""}`}
                 aria-hidden
               />
             </button>
-            <span className="text-xs text-muted-foreground">
-              Grounded in 5 computed metrics · No automated changes
-            </span>
           </div>
         )}
 
         {basisOpen && (
-          <ul className="mt-1 grid grid-cols-1 gap-x-6 gap-y-1 border-t border-[var(--brand-ai-border)] pt-2.5 text-xs text-muted-foreground sm:grid-cols-2">
+          <ul className="mt-1 grid grid-cols-1 gap-x-6 gap-y-1.5 border-t border-border pt-3 text-xs text-ink-muted sm:grid-cols-2">
             {statEntries.map((e) => (
-              <li key={e.key}>
-                <span className="font-medium text-foreground">{e.label}:</span> {e.stat.value} ·{" "}
+              <li key={e.key} className="min-w-0 truncate">
+                <span className="font-medium text-ink">{e.label}:</span> {e.stat.value} ·{" "}
                 {e.stat.note}
               </li>
             ))}
@@ -450,15 +428,15 @@ export function AiInsightsClient({ initialRun, initialAnswers, initialQuota }: P
         {statEntries.map(({ key, label, stat }) => (
           <li
             key={key}
-            className="flex flex-col gap-1 rounded-xl border border-border bg-card px-4 py-3"
+            className="flex min-w-0 flex-col gap-1 rounded-card border border-border bg-surface px-4 py-3.5"
           >
-            <span className="text-xs font-medium text-muted-foreground">{label}</span>
-            <span className="text-2xl font-semibold tabular-nums text-foreground">
+            <span className="type-caption font-medium text-ink-muted">{label}</span>
+            <span className="text-2xl font-semibold tabular-nums text-ink tracking-tight">
               {stat.value}
             </span>
             <span
-              className={`truncate text-xs font-medium ${
-                stat.tone ? TONE_CLASS[stat.tone] : "text-muted-foreground"
+              className={`truncate type-caption font-medium ${
+                stat.tone ? TONE_CLASS[stat.tone] : "text-ink-muted"
               }`}
               title={stat.note}
             >
@@ -470,14 +448,13 @@ export function AiInsightsClient({ initialRun, initialAnswers, initialQuota }: P
 
       {/* Insights Section */}
       <section aria-label="Insights to look at" className="space-y-3">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <h2 className="text-base font-semibold text-ink">Insights to look at</h2>
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <div className="flex flex-wrap items-baseline gap-2">
+            <h2 className="text-base font-semibold text-ink">Action items</h2>
             <span className="type-caption text-ink-muted">
-              {cards.length} active {cards.length === 1 ? "insight" : "insights"} · sorted by priority
+              {cards.length} active {cards.length === 1 ? "item" : "items"} · sorted by priority
             </span>
           </div>
-
         </div>
 
         <StatusTabs
@@ -489,10 +466,10 @@ export function AiInsightsClient({ initialRun, initialAnswers, initialQuota }: P
         />
 
         {shownCards.length === 0 ? (
-          <div className="rounded-xl border border-border bg-card px-5 py-8 text-center text-sm text-muted-foreground">
+          <div className="rounded-card border border-border bg-surface px-5 py-8 text-center text-sm text-ink-muted">
             {cards.length === 0
-              ? "Nothing needs urgent Admin attention right now."
-              : "No active insights in this category."}
+              ? "No urgent operational alerts right now."
+              : "No active items in this category."}
           </div>
         ) : (
           <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2">
@@ -501,15 +478,20 @@ export function AiInsightsClient({ initialRun, initialAnswers, initialQuota }: P
               return (
                 <li
                   key={card.key}
-                  className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4"
+                  className="flex min-w-0 flex-col gap-3 rounded-card border border-border bg-surface p-4"
                 >
                   <div className="flex items-start gap-2.5">
-                    <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-accent text-primary">
+                    <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-page text-ink-secondary">
                       <Icon className="size-4" aria-hidden />
                     </span>
-                    <h3 className="min-w-0 flex-1 text-sm font-semibold text-foreground">
-                      {card.headline}
-                    </h3>
+                    <div className="min-w-0 flex-1">
+                      <h3 className="text-sm font-semibold text-ink break-words leading-snug">
+                        {card.headline}
+                      </h3>
+                      <p className="mt-1 text-xs text-ink-muted break-words">
+                        {card.basedOn}
+                      </p>
+                    </div>
                     <span
                       className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold ${PRIORITY_CLASS[card.priority]}`}
                     >
@@ -517,32 +499,12 @@ export function AiInsightsClient({ initialRun, initialAnswers, initialQuota }: P
                     </span>
                   </div>
 
-                  <p className="text-xs text-muted-foreground">
-                    <span className="font-medium text-foreground">Based on:</span> {card.basedOn}
+                  <p className="flex-1 rounded-lg border border-border/70 bg-page/60 px-3 py-2.5 text-xs leading-relaxed text-ink-secondary">
+                    {card.ai ?? card.nextStep}
                   </p>
 
-                  <div className="flex flex-1 flex-col gap-1.5 rounded-lg border border-[var(--brand-ai-border)] bg-[var(--brand-ai-panel)] p-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary">
-                        <Sparkles className="size-3.5" aria-hidden />
-                        Why and what to do
-                      </span>
-                      <span className="rounded-full border border-[var(--brand-ai-border)] bg-card px-2 py-0.5 text-xs font-medium text-primary">
-                        {card.confidence}
-                      </span>
-                    </div>
-                    <p className="text-xs leading-relaxed text-foreground">
-                      {card.ai ?? card.nextStep}
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      {card.ai
-                        ? "AI-written from the figures above. Check before acting."
-                        : "Deterministic rule recommendation."}
-                    </p>
-                  </div>
-
-                  <div className="flex items-center justify-between gap-2 pt-0.5">
-                    <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                    <div className="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
                         onClick={() => openEvidence(card)}
@@ -573,19 +535,11 @@ export function AiInsightsClient({ initialRun, initialAnswers, initialQuota }: P
         )}
       </section>
 
-      {/* How This Works Transparency Footer */}
-      <aside
-        aria-label="How this works"
-        className="flex items-start gap-2.5 rounded-xl border border-[var(--brand-ai-border)] bg-[var(--brand-ai-panel)] px-4 py-3 text-xs text-muted-foreground"
-      >
-        <Info className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
-        <p>
-          <span className="font-semibold text-foreground">How this works. </span>
-          Figures are computed in code every day at 6:00 AM from IMS stock, lots, POs, batches, and
-          transfers. The open-source AI only writes short explanations from those verified figures
-          and never modifies inventory. Admin reviews and decides.
-        </p>
-      </aside>
+      {/* Read-only note */}
+      <p className="border-t border-border pt-3 text-xs text-ink-muted">
+        Computed from live IMS records (inventory, lots, POs, QA inspections, and transfer requests).
+        Read-only: all operational changes require manual action in their respective modules.
+      </p>
 
       {/* Evidence Slide-Over Drawer */}
       <Sheet open={Boolean(evidenceCard)} onOpenChange={(open) => !open && setEvidenceCard(null)}>
@@ -601,39 +555,37 @@ export function AiInsightsClient({ initialRun, initialAnswers, initialQuota }: P
                 </SheetDescription>
               </div>
 
-              <div className="flex flex-col gap-2 rounded-lg border border-border bg-muted/40 p-3">
-                <span className="text-xs font-semibold text-foreground">How the system got here</span>
-                <ol className="list-decimal space-y-1 pl-4 text-xs text-muted-foreground">
+              <div className="flex flex-col gap-2 rounded-lg border border-border bg-page/60 p-3">
+                <span className="text-xs font-semibold text-ink">Calculation steps</span>
+                <ol className="list-decimal space-y-1 pl-4 text-xs text-ink-secondary">
                   {evidenceCard.steps.map((s, idx) => (
                     <li key={idx}>{s}</li>
                   ))}
                 </ol>
               </div>
 
-              <div className="flex flex-1 flex-col gap-2 overflow-y-auto">
-                <span className="text-xs font-semibold text-foreground">
-                  Live IMS records (never sent to AI)
-                </span>
+              <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
+                <span className="text-xs font-semibold text-ink">Linked IMS records</span>
                 {evidenceLoading ? (
-                  <p className="text-xs text-muted-foreground">Loading live records...</p>
+                  <p className="text-xs text-ink-muted">Loading records...</p>
                 ) : evidenceRecords.length === 0 ? (
-                  <p className="text-xs text-muted-foreground">No linked records found.</p>
+                  <p className="text-xs text-ink-muted">No linked records found.</p>
                 ) : (
                   <ul className="flex flex-col gap-2">
                     {evidenceRecords.map((rec) => (
                       <li
                         key={`${rec.type}:${rec.id}`}
-                        className="flex items-center justify-between gap-2 rounded-lg border border-border bg-card p-3"
+                        className="flex items-center justify-between gap-2 rounded-lg border border-border bg-surface p-3"
                       >
                         <div className="min-w-0 flex-1">
-                          <p className="truncate text-xs font-semibold text-foreground">
+                          <p className="truncate text-xs font-semibold text-ink">
                             {rec.code} · {rec.label}
                           </p>
-                          <p className="truncate text-xs text-muted-foreground">{rec.detail}</p>
+                          <p className="truncate text-xs text-ink-muted">{rec.detail}</p>
                         </div>
                         <Link
                           href={rec.href}
-                          className="shrink-0 rounded-md border border-input px-2 py-1 text-xs font-medium text-primary hover:bg-accent"
+                          className="shrink-0 rounded-control border border-input bg-surface px-2.5 py-1 text-xs font-medium text-ink hover:bg-page transition-colors"
                         >
                           Open
                         </Link>
@@ -683,13 +635,11 @@ export function AiInsightsClient({ initialRun, initialAnswers, initialQuota }: P
           type="button"
           onClick={() => setAdvisorOpen(true)}
           aria-label="Open Ask IMS Advisor side panel"
-          className="fixed bottom-6 right-6 z-40 inline-flex items-center gap-2.5 rounded-full border-2 border-card bg-primary py-2.5 pl-3 pr-4 text-sm font-semibold text-primary-foreground shadow-lg transition-transform hover:scale-105"
+          className="fixed bottom-6 right-6 z-40 inline-flex items-center gap-2 rounded-control border border-primary/20 bg-primary px-3.5 py-2.5 text-xs font-semibold text-on-brand shadow-md transition-colors hover:bg-primary-hover cursor-pointer"
         >
-          <span className="flex size-7 items-center justify-center rounded-full bg-[var(--brand-ai)] text-primary-foreground">
-            <Sparkles className="size-4" aria-hidden />
-          </span>
+          <MessageSquare className="size-4 shrink-0" aria-hidden />
           <span>Ask Advisor</span>
-          <span className="rounded-full bg-[var(--brand-primary-hover)] px-2 py-0.5 text-xs font-semibold">
+          <span className="rounded bg-white/15 px-1.5 py-0.5 text-[11px] font-medium tabular-nums">
             {quota.remaining}/{quota.limit}
           </span>
         </button>
@@ -700,30 +650,25 @@ export function AiInsightsClient({ initialRun, initialAnswers, initialQuota }: P
         <SheetContent side="right" className="flex w-full flex-col p-0 sm:max-w-sm">
           {/* Header */}
           <div className="flex flex-col gap-2 border-b border-border px-5 py-4">
-            <div className="flex items-center justify-between gap-2 pr-8">
-              <div className="flex items-center gap-2">
-                <Sparkles className="size-4 text-primary" aria-hidden />
-                <SheetTitle className="text-base font-semibold text-foreground">
-                  Ask IMS Advisor
-                </SheetTitle>
-              </div>
-              <span className="rounded-full bg-badge-purple px-2 py-0.5 text-xs font-semibold text-badge-purple-foreground">
-                Advice only
-              </span>
+            <div className="flex items-center gap-2 pr-8">
+              <MessageSquare className="size-4 text-ink-secondary shrink-0" aria-hidden />
+              <SheetTitle className="text-base font-semibold text-ink">
+                IMS Advisor
+              </SheetTitle>
             </div>
-            <SheetDescription className="text-xs text-muted-foreground">
-              Grounded in today&apos;s snapshot · Read-only
+            <SheetDescription className="text-xs text-ink-muted">
+              Read-only assistant based on current IMS data.
             </SheetDescription>
 
             {/* Daily Quota Meter */}
-            <div className="flex flex-col gap-1.5 rounded-lg border border-border bg-muted/40 px-3 py-2">
+            <div className="flex flex-col gap-1.5 rounded-lg border border-border bg-page/60 px-3 py-2">
               <div className="flex items-center justify-between text-xs">
-                <span className="font-medium text-muted-foreground">Daily Admin limit</span>
-                <span className="font-semibold text-primary">
-                  {quota.remaining} / {quota.limit} left today
+                <span className="font-medium text-ink-muted">Daily questions</span>
+                <span className="font-semibold tabular-nums text-ink">
+                  {quota.remaining} / {quota.limit} left
                 </span>
               </div>
-              <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+              <div className="h-1.5 w-full overflow-hidden rounded-full bg-border">
                 <div
                   className="h-full rounded-full bg-primary transition-all"
                   style={{ width: `${quotaPct}%` }}
@@ -734,7 +679,7 @@ export function AiInsightsClient({ initialRun, initialAnswers, initialQuota }: P
 
           {/* Suggested Questions */}
           <div className="flex flex-col gap-1.5 border-b border-border px-5 py-3">
-            <span className="text-xs font-semibold text-muted-foreground">Suggested questions</span>
+            <span className="text-xs font-medium text-ink-muted">Quick questions</span>
             <div className="flex flex-col gap-1.5">
               {SUGGESTED_QUESTIONS.map((q) => (
                 <button
@@ -742,7 +687,7 @@ export function AiInsightsClient({ initialRun, initialAnswers, initialQuota }: P
                   type="button"
                   disabled={asking || quota.remaining <= 0}
                   onClick={() => sendQuestion(q)}
-                  className="rounded-lg border border-border bg-card px-3 py-1.5 text-left text-xs font-medium text-foreground hover:bg-accent disabled:opacity-50"
+                  className="rounded-control border border-border bg-surface px-3 py-1.5 text-left text-xs font-medium text-ink hover:bg-page transition-colors cursor-pointer disabled:opacity-50"
                 >
                   {q}
                 </button>
@@ -751,35 +696,34 @@ export function AiInsightsClient({ initialRun, initialAnswers, initialQuota }: P
           </div>
 
           {/* Chat Messages */}
-          <div className="flex flex-1 flex-col gap-3 overflow-y-auto px-5 py-4">
+          <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-5 py-4">
             {messages.length === 0 && (
-              <p className="text-xs text-muted-foreground">
-                Ask about stock-outs, FEFO expiry order, supplier delays, or branch demand. This
-                advisor only gives recommendations and never modifies inventory.
+              <p className="text-xs text-ink-muted">
+                Ask about stock levels, expiring lots, supplier delays, or branch demand.
               </p>
             )}
 
             {messages.map((m, idx) =>
               m.role === "admin" ? (
                 <div key={idx} className="flex justify-end">
-                  <div className="max-w-[85%] rounded-xl bg-primary px-3 py-2 text-xs text-primary-foreground">
+                  <div className="max-w-[85%] rounded-lg bg-primary px-3 py-2 text-xs text-on-brand break-words">
                     {m.text}
                   </div>
                 </div>
               ) : m.guardrail ? (
                 <div
                   key={idx}
-                  className="flex flex-col gap-2 rounded-xl border border-[var(--notice-warning-border)] bg-[var(--notice-warning-bg)] p-3 text-xs text-[var(--notice-warning-text)]"
+                  className="flex flex-col gap-2 rounded-lg border border-[var(--notice-warning-border)] bg-[var(--notice-warning-bg)] p-3 text-xs text-[var(--notice-warning-text)]"
                 >
                   <div className="flex items-center gap-1.5 font-semibold">
-                    <ShieldAlert className="size-3.5" aria-hidden />
-                    Read-only guardrail
+                    <ShieldAlert className="size-3.5 shrink-0" aria-hidden />
+                    Read-only notice
                   </div>
-                  <p className="whitespace-pre-line leading-relaxed">{m.text}</p>
+                  <p className="whitespace-pre-line leading-relaxed break-words">{m.text}</p>
                   {m.action && (
                     <Link
                       href={m.action.href}
-                      className="inline-flex w-fit items-center gap-1 rounded-md border border-[var(--notice-warning-border)] bg-card px-2.5 py-1 text-xs font-semibold text-[var(--notice-warning-text)]"
+                      className="inline-flex w-fit items-center gap-1 rounded-control border border-[var(--notice-warning-border)] bg-surface px-2.5 py-1 text-xs font-semibold text-[var(--notice-warning-text)]"
                     >
                       {m.action.label}
                       <ArrowRight className="size-3" aria-hidden />
@@ -789,17 +733,17 @@ export function AiInsightsClient({ initialRun, initialAnswers, initialQuota }: P
               ) : (
                 <div
                   key={idx}
-                  className="flex flex-col gap-2 rounded-xl border border-[var(--brand-ai-border)] bg-[var(--brand-ai-panel)] p-3 text-xs text-foreground"
+                  className="flex flex-col gap-2 rounded-lg border border-border bg-page/70 p-3 text-xs text-ink"
                 >
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-semibold text-primary">IMS Advisor</span>
-                    {m.model && <span className="text-muted-foreground">{m.model}</span>}
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="font-semibold text-ink">IMS Advisor</span>
+                    {m.model && <span className="truncate text-ink-muted">{m.model}</span>}
                   </div>
-                  <p className="whitespace-pre-line leading-relaxed">{m.text}</p>
+                  <p className="whitespace-pre-line leading-relaxed text-ink-secondary break-words">{m.text}</p>
                   {m.action && (
                     <Link
                       href={m.action.href}
-                      className="inline-flex w-fit items-center gap-1 rounded-md border border-[var(--brand-ai-border)] bg-card px-2.5 py-1 text-xs font-medium text-primary"
+                      className="inline-flex w-fit items-center gap-1 rounded-control border border-input bg-surface px-2.5 py-1 text-xs font-medium text-ink hover:bg-page transition-colors"
                     >
                       {m.action.label}
                       <ArrowRight className="size-3" aria-hidden />
@@ -824,7 +768,7 @@ export function AiInsightsClient({ initialRun, initialAnswers, initialQuota }: P
             }}
             className="flex flex-col gap-1.5 border-t border-border px-5 py-3"
           >
-            <div className="flex items-center gap-2 rounded-lg border border-input bg-muted/40 p-1.5 pl-3">
+            <div className="flex items-center gap-2 rounded-control border border-input bg-surface p-1.5 pl-3">
               <input
                 id="ims-advisor-question"
                 name="question"
@@ -838,19 +782,19 @@ export function AiInsightsClient({ initialRun, initialAnswers, initialQuota }: P
                     ? "Daily limit reached — resets at midnight"
                     : "Ask about stock, lots, POs, or branches..."
                 }
-                className="min-w-0 flex-1 bg-transparent text-xs text-foreground placeholder:text-muted-foreground focus:outline-none"
+                className="min-w-0 flex-1 bg-transparent text-xs text-ink placeholder:text-ink-muted focus:outline-none"
               />
               <button
                 type="submit"
                 disabled={asking || quota.remaining <= 0 || question.trim().length < 2}
                 aria-label="Send question"
-                className="flex size-7 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground disabled:opacity-40"
+                className="flex size-7 shrink-0 items-center justify-center rounded-control bg-primary text-on-brand disabled:opacity-40 cursor-pointer"
               >
                 <ArrowUp className="size-3.5" aria-hidden />
               </button>
             </div>
-            <span className="text-xs text-muted-foreground">
-              Advice only · Max 500 chars · Logged to IMS Audit
+            <span className="text-[11px] text-ink-muted">
+              Read-only · Up to 500 characters
             </span>
           </form>
         </SheetContent>

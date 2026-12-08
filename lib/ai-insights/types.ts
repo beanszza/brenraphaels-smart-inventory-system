@@ -12,7 +12,16 @@ export type Category =
 
 export type Priority = "high" | "watch" | "info";
 export type Confidence = "high" | "medium" | "low";
-export type RecordType = "item" | "lot" | "po" | "batch" | "branch_request" | "write_off" | "cycle_count";
+export type RecordType =
+  | "item"
+  | "lot"
+  | "po"
+  | "batch"
+  | "inspection"
+  | "branch_request"
+  | "transfer_request"
+  | "write_off"
+  | "cycle_count";
 
 export const CATEGORY_LABELS: Record<Category, string> = {
   inventory: "Inventory",
@@ -131,6 +140,7 @@ export interface ProductionQcFact {
   passRatePct: number | null;
   previousPassRatePct: number | null;
   rejectedBatchIds: number[];
+  source?: "batches" | "inspections";
 }
 
 export interface BranchDemandFact {
@@ -141,6 +151,7 @@ export interface BranchDemandFact {
   changePct: number;
   topProduct: string | null;
   requestIds: number[];
+  transferRequestIds?: number[];
 }
 
 export interface CycleCountVarianceFact {

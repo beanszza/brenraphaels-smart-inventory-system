@@ -140,6 +140,55 @@ describe("IMS AI Insights deterministic rules engine", () => {
     expect(worsened({ daysShort: 4 }, { daysShort: 5 })).toBe(false);
     expect(worsened({ daysShort: 6 }, { daysShort: 5 })).toBe(true);
   });
+
+  it("flags already-expired lots for write-off instead of FEFO kitchen issuance", () => {
+    const facts = sampleFacts({
+      expiringLots: [
+        {
+          lotId: 6,
+          lotCode: "RM-UBE-260923-01",
+          itemId: 1,
+          itemName: "Ube",
+          unit: "kg",
+          qtyRemaining: 10,
+          unitCost: 25,
+          valueAtRisk: 250,
+          daysToExpiry: -30,
+          usedPerDay: 0.5,
+          projectedUnused: 10,
+        },
+      ],
+    });
+    const insights = buildInsights(facts);
+    const expiryCard = insights.find((i) => i.key === "expiry:fefo:1");
+    expect(expiryCard?.headline).toBe("1 Ube lot is expired on hand");
+    expect(expiryCard?.action.href).toBe("/inventory/write-off");
+    expect(expiryCard?.nextStep).toContain("Do not issue expired lots");
+
+    const stats = buildStats(facts);
+    expect(stats.expiryRisk.note).toContain("1 expired");
+  });
+
+  it("supports incoming QA inspections when production batches are empty", () => {
+    const facts = sampleFacts({
+      productionQc: {
+        totalBatches: 3,
+        passedBatches: 1,
+        rejectedBatches: 2,
+        passRatePct: 33,
+        previousPassRatePct: null,
+        rejectedBatchIds: [21, 22],
+        source: "inspections",
+      },
+    });
+    const insights = buildInsights(facts);
+    const qcCard = insights.find((i) => i.key === "production:qc");
+    expect(qcCard?.headline).toContain("Incoming QA pass rate is 33%");
+    expect(qcCard?.records).toEqual([
+      { type: "inspection", id: 21 },
+      { type: "inspection", id: 22 },
+    ]);
+  });
 });
 
 describe("AI Insights security & anti-hallucination guardrails", () => {

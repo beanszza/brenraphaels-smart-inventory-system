@@ -84,6 +84,11 @@ export function buildInsights(facts: InsightFacts): Insight[] {
     const priority: Priority =
       item.daysLeft <= RULES.stockoutHighDays || item.stock <= 0 ? "high" : "watch";
 
+    const basedOn =
+      item.usedPerDay > 0
+        ? `${item.stock} ${item.unit} on hand, avg ${item.usedPerDay} ${item.unit}/day (${item.sampleDays}d); ${poNote}`
+        : `${item.stock} ${item.unit} on hand (min ${item.minStock} ${item.unit}); ${poNote}`;
+
     out.push({
       key: `inventory:stockout:${item.itemId}`,
       category: "inventory",
@@ -94,10 +99,12 @@ export function buildInsights(facts: InsightFacts): Insight[] {
         item.stock <= 0
           ? `${item.name} is out of stock`
           : `${item.name} may run out in ~${plural(item.daysLeft, "day")}`,
-      basedOn: `${item.stock} ${item.unit} on hand, avg ${item.usedPerDay} ${item.unit}/day (${item.sampleDays}d); ${poNote}`,
+      basedOn,
       steps: [
         `Checked current inventory for ${item.name}: ${item.stock} ${item.unit} (minimum level: ${item.minStock} ${item.unit}).`,
-        `Measured average usage over ${item.sampleDays} days: ${item.usedPerDay} ${item.unit}/day (~${plural(item.daysLeft, "day")} of cover).`,
+        item.usedPerDay > 0
+          ? `Measured average usage over ${item.sampleDays} days: ${item.usedPerDay} ${item.unit}/day (~${plural(item.daysLeft, "day")} of cover).`
+          : `No production issuances recorded in the last ${item.sampleDays} days; flagged because stock is at or below minimum.`,
         `Checked open Purchase Orders: ${poNote}.`,
       ],
       numbers: {
@@ -136,11 +143,20 @@ export function buildInsights(facts: InsightFacts): Insight[] {
     for (const group of groups) {
       const first = group[0];
       const soonest = Math.min(...group.map((l) => l.daysToExpiry));
+      const isExpired = soonest <= 0;
+      const expiredCount = group.filter((l) => l.daysToExpiry <= 0).length;
       const totalQty = Math.round(group.reduce((s, l) => s + l.qtyRemaining, 0) * 10) / 10;
       const totalValue = Math.round(group.reduce((s, l) => s + l.valueAtRisk, 0));
       const totalUnused = Math.round(group.reduce((s, l) => s + l.projectedUnused, 0) * 10) / 10;
       const lotCodes = group.slice(0, 3).map((l) => l.lotCode).join(", ");
       const priority: Priority = soonest <= RULES.expiryHighDays ? "high" : "watch";
+      const usagePart = first.usedPerDay > 0 ? `; kitchen uses ~${first.usedPerDay} ${first.unit}/day` : "";
+
+      const headline = isExpired
+        ? expiredCount === group.length
+          ? `${plural(group.length, `${first.itemName} lot`)} ${group.length === 1 ? "is" : "are"} expired on hand`
+          : `${plural(expiredCount, `${first.itemName} lot`)} expired, ${group.length - expiredCount} expiring soon`
+        : `${plural(group.length, `${first.itemName} lot`)} ${group.length === 1 ? "expires" : "expire"} within ${plural(soonest, "day")}`;
 
       out.push({
         key: `expiry:fefo:${first.itemId}`,
@@ -148,14 +164,16 @@ export function buildInsights(facts: InsightFacts): Insight[] {
         priority,
         confidence: "high",
         confidenceReason: "High because expiry dates and remaining quantities come directly from active InventoryLots.",
-        headline: `${plural(group.length, `${first.itemName} lot`)} ${group.length === 1 ? "expires" : "expire"} within ${plural(Math.max(1, soonest), "day")}`,
-        basedOn: `${lotCodes} · ${totalQty} ${first.unit} (${fmtPeso(totalValue)}); kitchen uses ~${first.usedPerDay} ${first.unit}/day`,
+        headline,
+        basedOn: `${lotCodes} · ${totalQty} ${first.unit} (${fmtPeso(totalValue)})${usagePart}`,
         steps: [
-          `Scanned active InventoryLots for ${first.itemName} expiring within ${RULES.expiryWatchDays} days.`,
+          `Scanned active InventoryLots for ${first.itemName} expired or expiring within ${RULES.expiryWatchDays} days.`,
           `Found ${plural(group.length, "lot")} (${lotCodes}) totaling ${totalQty} ${first.unit} worth ${fmtPeso(totalValue)}.`,
-          totalUnused > 0
-            ? `At ~${first.usedPerDay} ${first.unit}/day usage, about ${totalUnused} ${first.unit} may go unused before expiry.`
-            : `Soonest lot expires in ${plural(Math.max(0, soonest), "day")}.`,
+          isExpired
+            ? `Oldest lot expired ${plural(Math.max(1, Math.abs(soonest)), "day")} ago and still has remaining stock on hand.`
+            : totalUnused > 0 && first.usedPerDay > 0
+              ? `At ~${first.usedPerDay} ${first.unit}/day usage, about ${totalUnused} ${first.unit} may go unused before expiry.`
+              : `Soonest lot expires in ${plural(soonest, "day")}.`,
         ],
         numbers: {
           lots: group.length,
@@ -163,8 +181,12 @@ export function buildInsights(facts: InsightFacts): Insight[] {
           urgency: Math.max(1, RULES.expiryWatchDays + 1 - Math.max(0, soonest)),
         },
         records: group.slice(0, MAX_RECORDS).map((l) => ({ type: "lot", id: l.lotId })),
-        action: { label: "Inspect Lots", href: "/inventory/raw-materials" },
-        nextStep: `Prioritize ${lotCodes} under FEFO in tomorrow's kitchen batches, or review for Stock Write-Off if already compromised.`,
+        action: isExpired
+          ? { label: "Open Write-Offs", href: "/inventory/write-off" }
+          : { label: "Inspect Lots", href: "/inventory/raw-materials" },
+        nextStep: isExpired
+          ? `Quarantine ${lotCodes} and file a Stock Write-Off or disposal. Do not issue expired lots to production.`
+          : `Prioritize ${lotCodes} under FEFO in upcoming kitchen batches before expiry.`,
       });
     }
   }
@@ -234,27 +256,39 @@ export function buildInsights(facts: InsightFacts): Insight[] {
   // 5. Production & Quality Control
   const qc = facts.productionQc;
   if (qc.totalBatches >= RULES.qcMinBatches && qc.passRatePct !== null && (qc.passRatePct < RULES.qcPassFloorPct || qc.rejectedBatches >= 2)) {
+    const isIncomingQa = qc.source === "inspections";
     const { confidence, reason } = confidenceFor(qc.totalBatches);
     const priority: Priority = qc.passRatePct < 75 ? "high" : "watch";
+    const unitOne = isIncomingQa ? "flagged inspection" : "rejected batch";
+    const unitMany = isIncomingQa ? "flagged inspections" : "rejected batches";
+    const recordType = isIncomingQa ? "inspection" : "batch";
     out.push({
       key: "production:qc",
       category: "production",
       priority,
       confidence,
       confidenceReason: reason,
-      headline: `Batch QC pass rate is ${qc.passRatePct}% (${plural(qc.rejectedBatches, "rejected batch")})`,
-      basedOn: `${qc.passedBatches} passed, ${qc.rejectedBatches} rejected across ${qc.totalBatches} inspected batches ${when}`,
+      headline: isIncomingQa
+        ? `Incoming QA pass rate is ${qc.passRatePct}% (${plural(qc.rejectedBatches, unitOne, unitMany)})`
+        : `Batch QC pass rate is ${qc.passRatePct}% (${plural(qc.rejectedBatches, unitOne, unitMany)})`,
+      basedOn: isIncomingQa
+        ? `${qc.passedBatches} passed, ${qc.rejectedBatches} flagged across ${qc.totalBatches} completed QA inspections ${when}`
+        : `${qc.passedBatches} passed, ${qc.rejectedBatches} rejected across ${qc.totalBatches} inspected batches ${when}`,
       steps: [
-        `Counted inspected ProductionBatches ${when}: ${qc.totalBatches} total.`,
-        `${qc.passedBatches} passed QA (${qc.passRatePct}%) and ${qc.rejectedBatches} were rejected.`,
+        isIncomingQa
+          ? `Counted completed QualityInspections ${when}: ${qc.totalBatches} total.`
+          : `Counted inspected ProductionBatches ${when}: ${qc.totalBatches} total.`,
+        `${qc.passedBatches} passed QA (${qc.passRatePct}%) and ${qc.rejectedBatches} had rejections.`,
       ],
       numbers: {
         rejected: qc.rejectedBatches,
         failPct: 100 - qc.passRatePct,
       },
-      records: qc.rejectedBatchIds.slice(0, MAX_RECORDS).map((id) => ({ type: "batch", id })),
+      records: qc.rejectedBatchIds.slice(0, MAX_RECORDS).map((id) => ({ type: recordType, id })),
       action: { label: "Open Quality Control", href: "/quality-control" },
-      nextStep: "Inspect rejection reasons and check raw material lots used in the failed batches.",
+      nextStep: isIncomingQa
+        ? "Review flagged incoming QA inspections and follow up with the suppliers on rejected quantities."
+        : "Inspect rejection reasons and check raw material lots used in the failed batches.",
     });
   }
 
@@ -263,6 +297,11 @@ export function buildInsights(facts: InsightFacts): Insight[] {
     .filter((b) => b.currentRequests >= RULES.branchMinRequests && b.changePct >= RULES.branchSpikePct)
     .slice(0, 2)) {
     const { confidence, reason } = confidenceFor(br.currentRequests, "medium");
+    const combinedRecords = [
+      ...br.requestIds.map((id) => ({ type: "branch_request" as const, id })),
+      ...(br.transferRequestIds ?? []).map((id) => ({ type: "transfer_request" as const, id })),
+    ].slice(0, MAX_RECORDS);
+    const usesTransfersOnly = br.requestIds.length === 0 && (br.transferRequestIds?.length ?? 0) > 0;
     out.push({
       key: `distribution:branch:${slug(br.branchName)}`,
       category: "distribution",
@@ -272,13 +311,15 @@ export function buildInsights(facts: InsightFacts): Insight[] {
       headline: `${br.branchName} requests jumped +${br.changePct}% ${when}`,
       basedOn: `${plural(br.currentRequests, "transfer request")} (${facts.days}d) vs ${br.previousRequests} in ${priorLabel(facts.days)}${br.topProduct ? `; mostly ${br.topProduct}` : ""}`,
       steps: [
-        `Counted BranchRequests from ${br.branchName} ${when}: ${br.currentRequests}.`,
+        `Counted transfer requests for ${br.branchName} ${when}: ${br.currentRequests}.`,
         `Compared against ${priorLabel(facts.days)}: ${br.previousRequests} (+${br.changePct}%).`,
         ...(br.topProduct ? [`Most requested item: ${br.topProduct}.`] : []),
       ],
       numbers: { changePct: br.changePct, requests: br.currentRequests },
-      records: br.requestIds.slice(0, MAX_RECORDS).map((id) => ({ type: "branch_request", id })),
-      action: { label: "Open Requests", href: "/branch-requests" },
+      records: combinedRecords,
+      action: usesTransfersOnly
+        ? { label: "Open Transfers", href: "/stock-transfer" }
+        : { label: "Open Requests", href: "/branch-requests" },
       nextStep: "Check finished-product stock and production schedule before the next branch dispatch.",
     });
   }
@@ -313,24 +354,33 @@ export function buildInsights(facts: InsightFacts): Insight[] {
 export function buildStats(facts: InsightFacts): Stats {
   const firstStock = facts.stockRisks[0];
   const expiryValue = facts.expiringLots.reduce((s, l) => s + l.valueAtRisk, 0);
+  const expiredCount = facts.expiringLots.filter((l) => l.daysToExpiry <= 0).length;
   const flaggedSuppliers = facts.supplierAlerts.filter(
     (s) => s.deliveries >= RULES.supplierMinDeliveries && (s.onTimePct < RULES.supplierOnTimeFloorPct || s.openNcrs > 0),
   );
   const topBranch = facts.branchDemand[0];
+  const isIncomingQa = facts.productionQc.source === "inspections";
 
   return {
     stockWatch: {
       value: String(facts.stockRisks.length),
       numericValue: facts.stockRisks.length,
       note: firstStock
-        ? `${firstStock.name} ~${firstStock.daysLeft}d left`
+        ? firstStock.stock <= 0
+          ? `${firstStock.name} out of stock`
+          : `${firstStock.name} ~${firstStock.daysLeft}d left`
         : "No items running low",
       tone: facts.stockRisks.length > 0 ? "down" : "up",
     },
     expiryRisk: {
       value: plural(facts.expiringLots.length, "lot"),
       numericValue: facts.expiringLots.length,
-      note: facts.expiringLots.length > 0 ? `${fmtPeso(expiryValue)} at risk` : "No lots expiring in 14d",
+      note:
+        facts.expiringLots.length > 0
+          ? expiredCount > 0
+            ? `${expiredCount} expired · ${fmtPeso(expiryValue)} at risk`
+            : `${fmtPeso(expiryValue)} at risk`
+          : "No lots expiring in 14d",
       tone: facts.expiringLots.length > 0 ? "warn" : "up",
     },
     supplierAlerts: {
@@ -346,8 +396,10 @@ export function buildStats(facts: InsightFacts): Stats {
       numericValue: facts.productionQc.passRatePct,
       note:
         facts.productionQc.totalBatches > 0
-          ? `${facts.productionQc.rejectedBatches} rejected (${facts.days}d)`
-          : "No batches inspected",
+          ? isIncomingQa
+            ? `${facts.productionQc.rejectedBatches} flagged of ${facts.productionQc.totalBatches} QA (${facts.days}d)`
+            : `${facts.productionQc.rejectedBatches} rejected (${facts.days}d)`
+          : "No QC inspections",
       tone:
         facts.productionQc.passRatePct === null
           ? null

@@ -15,8 +15,9 @@ import type {
 } from "./types";
 
 const DAY_MS = 86_400_000;
-const OPEN_PO_STATUSES = ["Pending", "Approved", "Ordered", "Arrived"];
-const USAGE_WINDOW_DAYS = 14;
+/** Statuses that represent closed or non-open purchase orders (aligned with Dashboard). */
+const CLOSED_PO_STATUSES = ["Draft", "Cancelled", "Completed", "Closed", "Rejected"];
+const USAGE_WINDOW_DAYS = 90;
 const num = (v: unknown) => Number(v ?? 0);
 const round1 = (n: number) => Math.round(n * 10) / 10;
 
@@ -43,6 +44,7 @@ export async function loadFacts(days: PeriodDays, now: Date = new Date()): Promi
   const [
     items,
     usageRows,
+    earliestUsage,
     openPos,
     preferredLinks,
     suppliers,
@@ -52,7 +54,9 @@ export async function loadFacts(days: PeriodDays, now: Date = new Date()): Promi
     grnsInWindow,
     openNcrs,
     batchesRaw,
+    inspectionsRaw,
     branchReqsRaw,
+    transferReqsRaw,
     cycleItemsRaw,
   ] = await Promise.all([
     prisma.items.findMany({
@@ -70,8 +74,12 @@ export async function loadFacts(days: PeriodDays, now: Date = new Date()): Promi
       where: { MovementType: "PRODUCTION_ISSUE", PostedAt: { gte: usageStart, lte: now } },
       _sum: { Quantity: true },
     }),
+    prisma.stockLedgers.aggregate({
+      where: { MovementType: "PRODUCTION_ISSUE", PostedAt: { lte: now } },
+      _min: { PostedAt: true },
+    }),
     prisma.purchaseOrders.findMany({
-      where: { Status: { in: OPEN_PO_STATUSES } },
+      where: { Status: { notIn: CLOSED_PO_STATUSES } },
       select: {
         PoId: true,
         PoNumber: true,
@@ -92,7 +100,7 @@ export async function loadFacts(days: PeriodDays, now: Date = new Date()): Promi
       where: {
         QuantityRemaining: { gt: 0 },
         ExpiryDate: { not: null, lte: expiryCutoff },
-        Status: { notIn: ["Disposed", "WrittenOff", "Depleted", "Recalled"] },
+        Status: { notIn: ["Disposed", "WrittenOff", "Depleted", "Recalled", "Returned", "Rejected"] },
       },
       select: {
         LotId: true,
@@ -138,6 +146,20 @@ export async function loadFacts(days: PeriodDays, now: Date = new Date()): Promi
       select: { BatchId: true, ProductionDate: true, QualityStatus: true, Status: true },
       orderBy: { ProductionDate: "desc" },
     }),
+    prisma.qualityInspections.findMany({
+      where: {
+        InspectionDate: { gte: priorStart, lte: now },
+        Status: { notIn: ["Pending", "Cancelled"] },
+      },
+      select: {
+        InspectionId: true,
+        InspectionDate: true,
+        Status: true,
+        TotalAcceptedQuantity: true,
+        TotalRejectedQuantity: true,
+      },
+      orderBy: { InspectionDate: "desc" },
+    }),
     prisma.branchRequests.findMany({
       where: {
         RequestDate: { gte: priorStart, lte: now },
@@ -150,6 +172,26 @@ export async function loadFacts(days: PeriodDays, now: Date = new Date()): Promi
         RequestDate: true,
         Locations: { select: { LocationName: true } },
         BranchRequestItems: { select: { ProductName: true, RequestedQuantity: true } },
+      },
+      orderBy: { RequestDate: "desc" },
+    }),
+    prisma.stockTransferRequests.findMany({
+      where: {
+        BranchRequestId: null,
+        RequestDate: { gte: priorStart, lte: now },
+        Status: { notIn: ["Cancelled", "Rejected"] },
+      },
+      select: {
+        RequestId: true,
+        ToLocationId: true,
+        RequestDate: true,
+        Locations: { select: { LocationName: true } },
+        StockTransferRequestItems: {
+          select: {
+            RequestedQuantity: true,
+            FinishedProducts: { select: { Items: { select: { ItemName: true } } } },
+          },
+        },
       },
       orderBy: { RequestDate: "desc" },
     }),
@@ -174,10 +216,14 @@ export async function loadFacts(days: PeriodDays, now: Date = new Date()): Promi
     if (name) preferredByItem.set(link.ItemId, name);
   }
 
+  const historyDays = earliestUsage?._min.PostedAt
+    ? Math.max(7, Math.min(USAGE_WINDOW_DAYS, Math.ceil((now.getTime() - earliestUsage._min.PostedAt.getTime()) / DAY_MS)))
+    : USAGE_WINDOW_DAYS;
+
   const usedPerDayByItem = new Map<number, number>();
   for (const u of usageRows) {
     const totalUsed = Math.abs(num(u._sum.Quantity));
-    if (totalUsed > 0) usedPerDayByItem.set(u.ItemId, round1(totalUsed / USAGE_WINDOW_DAYS));
+    if (totalUsed > 0) usedPerDayByItem.set(u.ItemId, round1(totalUsed / historyDays));
   }
 
   // Open PO coverage by item
@@ -234,7 +280,7 @@ export async function loadFacts(days: PeriodDays, now: Date = new Date()): Promi
           nextPoNumber: poInfo?.nextPoNumber ?? null,
           nextPoDays: poInfo?.nextPoDays ?? null,
           preferredSupplier: preferredByItem.get(item.ItemId) ?? null,
-          sampleDays: USAGE_WINDOW_DAYS,
+          sampleDays: historyDays,
         });
       }
     }
@@ -324,32 +370,68 @@ export async function loadFacts(days: PeriodDays, now: Date = new Date()): Promi
     }))
     .sort((a, b) => a.onTimePct - b.onTimePct || b.openNcrs - a.openNcrs);
 
-  // 5. Production QC
+  // 5. Production & Incoming Quality Control
   const curBatches = batchesRaw.filter((b) => b.ProductionDate >= periodStart);
   const prevBatches = batchesRaw.filter((b) => b.ProductionDate < periodStart);
   const isPassed = (s: string) => /pass|approved/i.test(s);
   const isRejected = (s: string) => /reject|fail/i.test(s);
   const curInspected = curBatches.filter((b) => isPassed(b.QualityStatus) || isRejected(b.QualityStatus));
   const prevInspected = prevBatches.filter((b) => isPassed(b.QualityStatus) || isRejected(b.QualityStatus));
-  const curPassed = curInspected.filter((b) => isPassed(b.QualityStatus)).length;
-  const curRejectedList = curInspected.filter((b) => isRejected(b.QualityStatus));
-  const prevPassed = prevInspected.filter((b) => isPassed(b.QualityStatus)).length;
 
-  const productionQc: ProductionQcFact = {
-    totalBatches: curInspected.length,
-    passedBatches: curPassed,
-    rejectedBatches: curRejectedList.length,
-    passRatePct: curInspected.length > 0 ? Math.round((curPassed / curInspected.length) * 100) : null,
-    previousPassRatePct: prevInspected.length > 0 ? Math.round((prevPassed / prevInspected.length) * 100) : null,
-    rejectedBatchIds: curRejectedList.map((b) => b.BatchId),
+  let productionQc: ProductionQcFact;
+  if (curInspected.length > 0) {
+    const curPassed = curInspected.filter((b) => isPassed(b.QualityStatus)).length;
+    const curRejectedList = curInspected.filter((b) => isRejected(b.QualityStatus));
+    const prevPassed = prevInspected.filter((b) => isPassed(b.QualityStatus)).length;
+    productionQc = {
+      totalBatches: curInspected.length,
+      passedBatches: curPassed,
+      rejectedBatches: curRejectedList.length,
+      passRatePct: Math.round((curPassed / curInspected.length) * 100),
+      previousPassRatePct: prevInspected.length > 0 ? Math.round((prevPassed / prevInspected.length) * 100) : null,
+      rejectedBatchIds: curRejectedList.map((b) => b.BatchId),
+      source: "batches",
+    };
+  } else {
+    // Fall back to completed incoming QA inspections when no production batches were inspected in window
+    const curQa = inspectionsRaw.filter((q) => q.InspectionDate >= periodStart);
+    const prevQa = inspectionsRaw.filter((q) => q.InspectionDate < periodStart);
+    const isQaFlagged = (q: (typeof inspectionsRaw)[number]) =>
+      num(q.TotalRejectedQuantity) > 0 || /reject|fail|partial/i.test(q.Status);
+    const curFlagged = curQa.filter(isQaFlagged);
+    const curPassed = curQa.length - curFlagged.length;
+    const prevPassed = prevQa.length - prevQa.filter(isQaFlagged).length;
+    productionQc = {
+      totalBatches: curQa.length,
+      passedBatches: curPassed,
+      rejectedBatches: curFlagged.length,
+      passRatePct: curQa.length > 0 ? Math.round((curPassed / curQa.length) * 100) : null,
+      previousPassRatePct: prevQa.length > 0 ? Math.round((prevPassed / prevQa.length) * 100) : null,
+      rejectedBatchIds: curFlagged.map((q) => q.InspectionId),
+      source: "inspections",
+    };
+  }
+
+  // 6. Branch & Stock Transfer Demand
+  type BrAgg = {
+    name: string;
+    cur: number;
+    prev: number;
+    reqIds: number[];
+    transferReqIds: number[];
+    products: Map<string, number>;
   };
-
-  // 6. Branch demand
-  type BrAgg = { name: string; cur: number; prev: number; reqIds: number[]; products: Map<string, number> };
   const brMap = new Map<number, BrAgg>();
   for (const r of branchReqsRaw) {
     const name = r.BranchName || r.Locations?.LocationName || `Branch #${r.BranchId}`;
-    const entry: BrAgg = brMap.get(r.BranchId) ?? { name, cur: 0, prev: 0, reqIds: [], products: new Map() };
+    const entry: BrAgg = brMap.get(r.BranchId) ?? {
+      name,
+      cur: 0,
+      prev: 0,
+      reqIds: [],
+      transferReqIds: [],
+      products: new Map(),
+    };
     if (r.RequestDate >= periodStart) {
       entry.cur += 1;
       entry.reqIds.push(r.BranchRequestId);
@@ -362,6 +444,30 @@ export async function loadFacts(days: PeriodDays, now: Date = new Date()): Promi
       entry.prev += 1;
     }
     brMap.set(r.BranchId, entry);
+  }
+  for (const tr of transferReqsRaw) {
+    const name = tr.Locations?.LocationName || `Location #${tr.ToLocationId}`;
+    const entry: BrAgg = brMap.get(tr.ToLocationId) ?? {
+      name,
+      cur: 0,
+      prev: 0,
+      reqIds: [],
+      transferReqIds: [],
+      products: new Map(),
+    };
+    if (tr.RequestDate >= periodStart) {
+      entry.cur += 1;
+      entry.transferReqIds.push(tr.RequestId);
+      for (const li of tr.StockTransferRequestItems) {
+        const itemName = li.FinishedProducts?.Items?.ItemName;
+        if (itemName) {
+          entry.products.set(itemName, (entry.products.get(itemName) ?? 0) + num(li.RequestedQuantity));
+        }
+      }
+    } else {
+      entry.prev += 1;
+    }
+    brMap.set(tr.ToLocationId, entry);
   }
   const branchDemand: BranchDemandFact[] = [...brMap.entries()]
     .filter(([, v]) => v.cur > 0)
@@ -376,6 +482,7 @@ export async function loadFacts(days: PeriodDays, now: Date = new Date()): Promi
         changePct,
         topProduct: topProd,
         requestIds: v.reqIds,
+        transferRequestIds: v.transferReqIds,
       };
     })
     .sort((a, b) => b.changePct - a.changePct || b.currentRequests - a.currentRequests);
@@ -414,7 +521,9 @@ export async function loadFacts(days: PeriodDays, now: Date = new Date()): Promi
     writeOffs.currentCount +
     posInWindow.length +
     batchesRaw.length +
+    inspectionsRaw.length +
     branchReqsRaw.length +
+    transferReqsRaw.length +
     cycleItemsRaw.length;
 
   return {
@@ -438,7 +547,7 @@ export async function loadFacts(days: PeriodDays, now: Date = new Date()): Promi
  */
 export async function loadEvidenceRecords(refs: EvidenceRef[]): Promise<EvidenceRecord[]> {
   const ids = (type: EvidenceRef["type"]) => refs.filter((r) => r.type === type).map((r) => r.id);
-  const [items, lots, pos, batches, reqs, wos, counts] = await Promise.all([
+  const [items, lots, pos, batches, inspections, reqs, transferReqs, wos, counts] = await Promise.all([
     ids("item").length
       ? prisma.items.findMany({
           where: { ItemId: { in: ids("item") } },
@@ -482,10 +591,36 @@ export async function loadEvidenceRecords(refs: EvidenceRef[]): Promise<Evidence
           select: { BatchId: true, BatchNumber: true, QualityStatus: true, ProductionDate: true, RejectionReason: true },
         })
       : [],
+    ids("inspection").length
+      ? prisma.qualityInspections.findMany({
+          where: { InspectionId: { in: ids("inspection") } },
+          select: {
+            InspectionId: true,
+            InspectionNumber: true,
+            ReferenceNumber: true,
+            Status: true,
+            InspectionDate: true,
+            TotalAcceptedQuantity: true,
+            TotalRejectedQuantity: true,
+          },
+        })
+      : [],
     ids("branch_request").length
       ? prisma.branchRequests.findMany({
           where: { BranchRequestId: { in: ids("branch_request") } },
           select: { BranchRequestId: true, RequestNumber: true, BranchName: true, Status: true, RequestDate: true },
+        })
+      : [],
+    ids("transfer_request").length
+      ? prisma.stockTransferRequests.findMany({
+          where: { RequestId: { in: ids("transfer_request") } },
+          select: {
+            RequestId: true,
+            RequestNumber: true,
+            Status: true,
+            RequestDate: true,
+            Locations: { select: { LocationName: true } },
+          },
         })
       : [],
     ids("write_off").length
@@ -549,6 +684,17 @@ export async function loadEvidenceRecords(refs: EvidenceRef[]): Promise<Evidence
       href: "/quality-control",
     });
   }
+  for (const q of inspections) {
+    out.push({
+      type: "inspection",
+      id: q.InspectionId,
+      code: q.InspectionNumber,
+      label: q.ReferenceNumber ? `QA Inspection (${q.ReferenceNumber})` : "QA Inspection",
+      detail: `${round1(num(q.TotalAcceptedQuantity))} accepted, ${round1(num(q.TotalRejectedQuantity))} rejected`,
+      status: q.Status,
+      href: "/quality-control",
+    });
+  }
   for (const r of reqs) {
     out.push({
       type: "branch_request",
@@ -558,6 +704,17 @@ export async function loadEvidenceRecords(refs: EvidenceRef[]): Promise<Evidence
       detail: `Requested ${r.RequestDate.toISOString().slice(0, 10)}`,
       status: r.Status,
       href: "/branch-requests",
+    });
+  }
+  for (const tr of transferReqs) {
+    out.push({
+      type: "transfer_request",
+      id: tr.RequestId,
+      code: tr.RequestNumber,
+      label: tr.Locations?.LocationName || "Stock Transfer Request",
+      detail: `Requested ${tr.RequestDate.toISOString().slice(0, 10)}`,
+      status: tr.Status,
+      href: "/stock-transfer",
     });
   }
   for (const w of wos) {
