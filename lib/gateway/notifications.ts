@@ -1,6 +1,9 @@
 /** The app name IMS is known by in the notification service. */
 export const NOTIFICATION_APP = "IMS";
 
+/** The caller app name expected by the gateway's /notifications/emails/app endpoint. */
+export const EMAIL_APP = "ims";
+
 export type NotificationRecord = {
   id: string;
   type: string;
@@ -22,11 +25,20 @@ export type NotificationInput = {
   link?: string;
 };
 
+export type AppEmailInput = {
+  to: string;
+  title: string;
+  body: string;
+  button: { label: string; link: string };
+};
+
 /** The notification half of the gateway as IMS uses it; replaced with a fake in tests. */
 export interface NotificationGatewayPort {
   issueLiveTicket(userId: string): Promise<{ url: string; ticket: string }>;
   /** Sends one notification to each Portal user id, addressed to the app IMS. */
   send(userIds: string[], input: NotificationInput, signal: AbortSignal): Promise<void>;
+  /** Queues one App email through the gateway's notifications service. */
+  sendEmail?(input: AppEmailInput, signal: AbortSignal): Promise<void>;
   list(userId: string, options: { unreadOnly?: boolean; limit: number }): Promise<NotificationRecord[]>;
   countUnread(userId: string): Promise<number>;
   markRead(userId: string, id: string): Promise<void>;
@@ -86,6 +98,18 @@ export const notificationGateway: NotificationGatewayPort = {
       body: { ...input, sendingApp: NOTIFICATION_APP, targetApp: NOTIFICATION_APP, userIds },
       signal,
     });
+  },
+
+  async sendEmail(input, signal) {
+    const { base, key } = gateway();
+    const response = await fetch(`${base}/notifications/emails/app`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ ...input, app: EMAIL_APP }),
+      cache: "no-store",
+      signal,
+    });
+    if (!response.ok) throw new Error(`The gateway refused the email request: ${response.status}`);
   },
 
   async list(userId, { unreadOnly, limit }) {

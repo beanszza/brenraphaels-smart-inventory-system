@@ -1,13 +1,26 @@
-import { notifyModule, notifyStaff } from "@/lib/notifications";
+import { emailAdmins, notifyModule, notifyStaff } from "@/lib/notifications";
 import { prisma } from "@/lib/prisma";
 import { appOrigin } from "@/lib/portal/config";
 import type { Staff } from "@/lib/portal/client";
 
 const link = () => `${appOrigin()}/stock-transfer`;
-export function notifyApprovalRequested(staff: Staff, record: string) {
-  return notifyModule("Stock Transfer", {
-    type: "approval-requested", title: "Approval needed", body: `${record} is waiting for approval.`, link: link(),
-  }, { except: staff.id });
+export async function notifyApprovalRequested(staff: Staff, record: string) {
+  const url = link();
+  await Promise.all([
+    notifyModule(
+      "Stock Transfer",
+      { type: "approval-requested", title: "Approval needed", body: `${record} is waiting for approval.`, link: url },
+      { except: staff.id },
+    ),
+    emailAdmins(
+      {
+        title: "Stock Transfer Request approval needed",
+        body: `${record} was submitted by ${staff.name} and is waiting for your approval.`,
+        button: { label: "Open in IMS", link: url },
+      },
+      { except: staff.id },
+    ),
+  ]);
 }
 export async function notifyRequester(username: string, decision: "approved" | "rejected", record: string) {
   const requester = await prisma.knownStaff.findFirst({ where: { Username: username } });

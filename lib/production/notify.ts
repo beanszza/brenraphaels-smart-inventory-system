@@ -1,13 +1,33 @@
-import { notifyModule, notifyStaff } from "@/lib/notifications";
+import { emailAdmins, notifyModule, notifyStaff } from "@/lib/notifications";
 import { prisma } from "@/lib/prisma";
 import { appOrigin } from "@/lib/portal/config";
 import type { Staff } from "@/lib/portal/client";
 
 const link = () => `${appOrigin()}/production-quality`;
-export function notifyApprovalRequested(staff: Staff, record: string) {
-  return notifyModule("Production & Quality", {
-    type: "approval-requested", title: "Approval needed", body: `${record} is waiting for approval.`, link: link(),
-  }, { except: staff.id });
+const requestsLink = () => `${appOrigin()}/production-operations`;
+
+export async function notifyApprovalRequested(
+  staff: Staff,
+  record: string,
+  options: { emailAdmins?: boolean } = {},
+) {
+  await Promise.all([
+    notifyModule(
+      "Production & Quality",
+      { type: "approval-requested", title: "Approval needed", body: `${record} is waiting for approval.`, link: link() },
+      { except: staff.id },
+    ),
+    options.emailAdmins
+      ? emailAdmins(
+          {
+            title: "Production Request approval needed",
+            body: `${record} was submitted by ${staff.name} and is waiting for your approval.`,
+            button: { label: "Open in IMS", link: requestsLink() },
+          },
+          { except: staff.id },
+        )
+      : Promise.resolve(),
+  ]);
 }
 export async function notifyRequester(username: string, decision: "approved" | "rejected", record: string) {
   const requester = await prisma.knownStaff.findFirst({ where: { Username: username } });

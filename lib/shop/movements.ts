@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { gatewayPort, WRITE_TIMEOUT_MS, type AuditEventInput } from "@/lib/gateway/audit";
+import { checkAndNotifyLowStock, type StockDrop } from "@/lib/inventory/low-stock-notify";
 import { productId, StockRefusal, warehouse, stockAvailability } from "./stock";
 
 const operations = ["reserve", "release", "deduct", "add_back"] as const;
@@ -67,7 +68,7 @@ export async function moveStock(input: Input) {
           if (input.operation === "reserve"
             || (input.operation === "release" && existing.State === "released")
             || (input.operation === "deduct" && ["deducted", "added_back"].includes(existing.State))
-            || (input.operation === "add_back" && existing.State === "added_back")) return existing;
+            || (input.operation === "add_back" && existing.State === "added_back")) return { line: existing, stockDrop: null as StockDrop | null };
           const nextState = input.operation === "release" && existing.State === "reserved" ? "released"
             : input.operation === "deduct" && existing.State === "reserved" ? "deducted"
             : input.operation === "add_back" && existing.State === "deducted" ? "added_back" : null;
@@ -103,7 +104,14 @@ export async function moveStock(input: Input) {
               } });
             }
           }
+          let stockDrop: StockDrop | null = null;
           if (input.operation !== "release") {
+            const before = input.operation === "deduct"
+              ? await tx.inventories.findUnique({
+                  where: { ItemId_LocationId: { ItemId: product.ItemId, LocationId: existing.WarehouseId } },
+                  select: { CurrentStock: true },
+                })
+              : null;
             const updated = await tx.inventories.updateMany({
               where: { ItemId: product.ItemId, LocationId: existing.WarehouseId,
                 ...(input.operation === "deduct" ? { CurrentStock: { gte: input.quantity } } : {}),
@@ -111,10 +119,19 @@ export async function moveStock(input: Input) {
               data: { CurrentStock: input.operation === "deduct" ? { decrement: input.quantity } : { increment: input.quantity } },
             });
             if (updated.count !== 1) throw new StockRefusal(409, "stock_changed", "Warehouse stock has changed. Ask IMS Staff to check it.");
+            if (before) {
+              const previousStock = Number(before.CurrentStock);
+              stockDrop = {
+                itemId: product.ItemId,
+                locationId: existing.WarehouseId,
+                previousStock,
+                currentStock: previousStock - input.quantity,
+              };
+            }
           }
           const line = await tx.shopStockLines.update({ where, data: { State: nextState } });
           await queueAudit(tx, input);
-          return line;
+          return { line, stockDrop };
         }
         if (input.operation !== "reserve") throw new StockRefusal(404, "line_not_found", "Reserve this Order line first.");
         const warehouseId = await warehouse(tx);
@@ -136,10 +153,13 @@ export async function moveStock(input: Input) {
           WarehouseId: warehouseId, Quantity: input.quantity, State: "reserved", Allocations: allocations,
         } });
         await queueAudit(tx, input);
-        return line;
+        return { line, stockDrop: null as StockDrop | null };
       }, { isolationLevel: "Serializable", timeout: 15_000 });
       await deliverAudit(input);
-      return { orderId: result.OrderId, lineId: result.LineId, productId: result.ProductId, warehouseId: result.WarehouseId, quantity: result.Quantity.toNumber(), state: result.State };
+      if (result.stockDrop) {
+        await checkAndNotifyLowStock([result.stockDrop]);
+      }
+      return { orderId: result.line.OrderId, lineId: result.line.LineId, productId: result.line.ProductId, warehouseId: result.line.WarehouseId, quantity: result.line.Quantity.toNumber(), state: result.line.State };
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && ["P2034", "P2002"].includes(error.code) && attempt < 4) continue;
       throw error;

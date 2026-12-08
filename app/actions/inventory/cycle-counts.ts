@@ -5,6 +5,7 @@ import { auditVersion } from "@/lib/audit";
 import { requireModule } from "@/lib/portal/staff";
 import { mutate, positiveId, refuse } from "@/lib/inventory/mutate";
 import { mapCycleCount } from "@/lib/inventory/dto";
+import { checkAndNotifyLowStock, type StockDrop } from "@/lib/inventory/low-stock-notify";
 import { resourceResult } from "@/lib/resources/result";
 
 export async function createCycleCount(input: { locationId: number; notes?: string }) {
@@ -39,11 +40,24 @@ export async function reconcileCycleCount(idInput: number) {
     const count = await tx.cycleCounts.findUnique({ where: { CycleCountId: id }, include: { CycleCountItems: true } });
     if (!count) refuse("Cycle count not found.");
     if (count.Status !== "Open") refuse(`Cannot reconcile a count with status "${count.Status}".`);
+    const stockDrops: StockDrop[] = [];
     for (const item of count.CycleCountItems) {
       const variance = Number(item.CountedQuantity) - Number(item.SystemQuantity);
       if (variance === 0) continue;
+      const existingInv = variance < 0
+        ? await tx.inventories.findUnique({ where: { ItemId_LocationId: { ItemId: item.ItemId, LocationId: count.LocationId } } })
+        : null;
       await tx.inventories.updateMany({ where: { ItemId: item.ItemId, LocationId: count.LocationId },
         data: { CurrentStock: { increment: variance } } });
+      if (existingInv && variance < 0) {
+        const previousStock = Number(existingInv.CurrentStock || 0);
+        stockDrops.push({
+          itemId: item.ItemId,
+          locationId: count.LocationId,
+          previousStock,
+          currentStock: previousStock + variance,
+        });
+      }
     }
     const updated = await tx.cycleCounts.update({ where: { CycleCountId: id }, data: {
       Status: "Reconciled", ReconciledDate: new Date(), ReconciledBy: staff.username,
@@ -51,6 +65,7 @@ export async function reconcileCycleCount(idInput: number) {
     return { result: resourceResult({ success: true, message: "Cycle count reconciled. Inventory adjusted.",
       data: { cycleCountId: updated.CycleCountId, status: updated.Status } }),
       audit: { module: "Inventory", action: "cycle_count.reconciled", target: { type: "cycle-count", id, name: count.CountNumber },
-        description: `${staff.name} reconciled cycle count ${count.CountNumber} and adjusted inventory` } };
+        description: `${staff.name} reconciled cycle count ${count.CountNumber} and adjusted inventory` },
+      after: stockDrops.length > 0 ? () => checkAndNotifyLowStock(stockDrops) : undefined };
   }, { module: "Inventory", action: "cycle_count.reconciled", target: { type: "operation", id: String(idInput), name: "reconcileCycleCount" }, description: "Validation refused for reconcileCycleCount", version: auditVersion([idInput]) });
 }

@@ -129,7 +129,7 @@ export async function createRequisition(body: RequisitionInput) {
         module: MODULE, action: body.submitForApproval ? "purchase_requisition.submitted" : "record.created", target: target(pr),
         description: `${staff.name} created purchase requisition ${pr.PrNumber}`,
       } satisfies AuditAction,
-      after: statusNotice(staff, pr.PrNumber, pr.RequestedBy, pr.Status),
+      after: statusNotice(staff, pr.PrNumber, pr.RequestedBy, pr.Status, { emailAdmins: true }),
     };
   }, { module: "Orders & Procurement", action: "record.updated", target: { type: "operation", id: "createRequisition", name: "createRequisition" }, description: "Validation refused for createRequisition", version: auditVersion([body]) });
 }
@@ -170,7 +170,7 @@ export async function updateRequisition(idInput: string | number, body: Requisit
         module: MODULE, action: body.submitForApproval ? "purchase_requisition.submitted" : "record.updated", target: target(updated),
         description: `${staff.name} updated purchase requisition ${updated.PrNumber}`,
       } satisfies AuditAction,
-      after: body.submitForApproval ? () => notifyApprovalRequested(staff, updated.PrNumber) : undefined,
+      after: body.submitForApproval ? () => notifyApprovalRequested(staff, updated.PrNumber, { emailAdmins: true }) : undefined,
     };
   }, { module: "Orders & Procurement", action: "record.updated", target: { type: "operation", id: String(idInput), name: "updateRequisition" }, description: "Validation refused for updateRequisition", version: auditVersion([idInput, body]) });
 }
@@ -200,7 +200,7 @@ export async function setRequisitionStatus(idInput: string | number, body: Statu
         module: MODULE, action: body.status === "Approved" ? "purchase_requisition.approved" : body.status === "Rejected" ? "purchase_requisition.rejected" : body.status === "PendingApproval" ? "purchase_requisition.submitted" : "record.updated", subjectUsername: updated.RequestedBy, target: target(updated),
         description: `${staff.name} ${change === "updated" ? `set purchase requisition ${updated.PrNumber} to ${body.status}` : `${change} purchase requisition ${updated.PrNumber}`}`,
       } satisfies AuditAction,
-      after: statusNotice(staff, updated.PrNumber, updated.RequestedBy, body.status),
+      after: statusNotice(staff, updated.PrNumber, updated.RequestedBy, body.status, { emailAdmins: true }),
     };
   }, { module: "Orders & Procurement", action: "record.updated", target: { type: "operation", id: String(idInput), name: "setRequisitionStatus" }, description: "Validation refused for setRequisitionStatus", version: auditVersion([idInput, body]) });
 }

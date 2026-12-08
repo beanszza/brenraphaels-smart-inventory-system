@@ -3,13 +3,16 @@ import { NextRequest } from "next/server";
 import { recordKnownStaff, type KnownStaffRecord, type KnownStaffStore } from "@/lib/known-staff";
 import {
   countUnreadNotifications,
+  emailAdmins,
+  emailLowStockRecipients,
   listNotifications,
   markAllNotificationsRead,
   markNotificationRead,
   notifyModule,
   notifyStaff,
 } from "@/lib/notifications";
-import type { NotificationGatewayPort, NotificationInput, NotificationRecord } from "@/lib/gateway/notifications";
+import { crossedIntoLowStock, formatLowStockMessage, notifyLowStockItems } from "@/lib/inventory/low-stock-notify";
+import type { AppEmailInput, NotificationGatewayPort, NotificationInput, NotificationRecord } from "@/lib/gateway/notifications";
 import type { Module } from "@/lib/portal/config";
 import { callback, login } from "@/lib/portal/handoff";
 import { HANDOFF_COOKIE } from "@/lib/portal/config";
@@ -25,12 +28,14 @@ function fakeStore(): KnownStaffStore & { rows: Map<string, KnownStaffRecord> } 
     rows,
     upsert: async (record) => void rows.set(record.staffId, record),
     holding: async (module) => [...rows.values()].filter((r) => r.modules.includes(module)),
+    all: async () => [...rows.values()],
   };
 }
 
 /** An in-memory notification service that, like the real one, keeps an inbox per user id. */
 function fakeGateway() {
   const sent: { userIds: string[]; input: NotificationInput }[] = [];
+  const emails: AppEmailInput[] = [];
   const inbox = new Map<string, NotificationRecord[]>();
   const gateway: NotificationGatewayPort = {
     issueLiveTicket: async () => ({ url: "wss://gateway.example/notifications/live", ticket: "ticket" }),
@@ -42,12 +47,15 @@ function fakeGateway() {
         inbox.set(userId, list);
       }
     },
+    async sendEmail(input) {
+      emails.push(input);
+    },
     list: async (userId, { limit }) => (inbox.get(userId) ?? []).slice(0, limit),
     countUnread: async (userId) => (inbox.get(userId) ?? []).filter((n) => !n.readAt).length,
     markRead: async (userId, id) => void (inbox.get(userId) ?? []).forEach((n) => n.id === id && (n.readAt = "now")),
     markAllRead: async (userId) => void (inbox.get(userId) ?? []).forEach((n) => (n.readAt = "now")),
   };
-  return { gateway, sent };
+  return { gateway, sent, emails };
 }
 
 async function known(store: KnownStaffStore, staff: typeof ada, modules: Module[]) {
@@ -66,7 +74,7 @@ describe("Known Staff", () => {
     await known(store, ada, ["Dashboard", "Inventory"]);
     await known(store, ada, ["Dashboard", "Goods Receiving"]);
     expect([...store.rows.values()]).toEqual([
-      { staffId: "u-ada", name: "Ada", username: "2026-AB-001", modules: ["Dashboard", "Goods Receiving"] },
+      { staffId: "u-ada", name: "Ada", username: "2026-AB-001", email: "ada@example.com", modules: ["Dashboard", "Goods Receiving"] },
     ]);
   });
 });
@@ -211,5 +219,118 @@ describe("sign-in", () => {
     };
     const response = await signIn(store);
     expect(response.headers.get("location")).toBe(`${origin}/`);
+  });
+});
+
+describe("email notifications", () => {
+  const admin = { id: "u-admin", name: "Jude Nitram", username: "2026-ADMIN-001", email: "admin@example.com" };
+  const imsInvManager = { id: "u-ims", name: "Vince Neil", username: "2026-VM-007", email: "vince@example.com" };
+  const imsNonInvManager = { id: "u-ims2", name: "Other IMS", username: "2026-IMS-002", email: "ims2@example.com" };
+  const qa = { id: "u-qa", name: "Jo Ann", username: "2026-JP-008", email: "qa@example.com" };
+  const emailMsg = {
+    title: "Approval needed",
+    body: "PR-2026-0001 is waiting for your approval.",
+    button: { label: "Open in IMS", link: "https://br-sims.vercel.app/orders-procurement" },
+  };
+
+  it("emails only Admins for request approvals and excludes the sender", async () => {
+    const store = fakeStore();
+    await known(store, admin, ["Dashboard", "Orders & Procurement"]);
+    await known(store, imsInvManager, ["Dashboard", "Inventory", "Orders & Procurement"]);
+    await known(store, qa, ["Dashboard", "Production & Quality"]);
+    const { gateway, emails } = fakeGateway();
+
+    await emailAdmins(emailMsg, { gateway, knownStaff: store, except: imsInvManager.id });
+    expect(emails.map((e) => e.to)).toEqual(["admin@example.com"]);
+
+    emails.length = 0;
+    await emailAdmins(emailMsg, { gateway, knownStaff: store, except: admin.id });
+    expect(emails).toEqual([]);
+  });
+
+  it("emails Admins and Inventory IMS Managers for low-stock alerts", async () => {
+    const store = fakeStore();
+    await known(store, admin, ["Dashboard"]);
+    await known(store, imsInvManager, ["Dashboard", "Inventory"]);
+    await known(store, imsNonInvManager, ["Dashboard", "Orders & Procurement"]);
+    await known(store, qa, ["Dashboard", "Inventory"]);
+    const { gateway, emails } = fakeGateway();
+
+    await emailLowStockRecipients(emailMsg, { gateway, knownStaff: store });
+    expect(emails.map((e) => e.to)).toEqual(["admin@example.com", "vince@example.com"]);
+  });
+
+  it("respects IMS_EMAIL_ENABLED=false and IMS_EMAIL_OVERRIDE_TO", async () => {
+    const store = fakeStore();
+    await known(store, admin, ["Dashboard"]);
+    const { gateway, emails } = fakeGateway();
+
+    vi.stubEnv("IMS_EMAIL_ENABLED", "false");
+    await emailAdmins(emailMsg, { gateway, knownStaff: store });
+    expect(emails).toEqual([]);
+
+    vi.stubEnv("IMS_EMAIL_ENABLED", "true");
+    vi.stubEnv("IMS_EMAIL_OVERRIDE_TO", "madejavinceneil@gmail.com");
+    await emailAdmins(emailMsg, { gateway, knownStaff: store });
+    expect(emails.map((e) => e.to)).toEqual(["madejavinceneil@gmail.com"]);
+  });
+
+  it("logs and never throws when the email gateway fails", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const store = fakeStore();
+    await known(store, admin, ["Dashboard"]);
+    const { gateway } = fakeGateway();
+    gateway.sendEmail = async () => {
+      throw new Error("gateway down");
+    };
+    await expect(emailAdmins(emailMsg, { gateway, knownStaff: store })).resolves.toBeUndefined();
+    expect(log).toHaveBeenCalled();
+  });
+
+  it("triggers low-stock alerts only when crossing minStockLevel or hitting zero", async () => {
+    expect(crossedIntoLowStock(15, 10, 10)).toBe(true);
+    expect(crossedIntoLowStock(10, 8, 10)).toBe(false);
+    expect(crossedIntoLowStock(8, 0, 10)).toBe(true);
+    expect(crossedIntoLowStock(5, 10, 10)).toBe(false);
+
+    vi.stubEnv("IMS_APP_URL", "https://br-sims.vercel.app");
+    const store = fakeStore();
+    await known(store, admin, ["Dashboard", "Inventory"]);
+    await known(store, imsInvManager, ["Dashboard", "Inventory"]);
+    const { gateway, sent, emails } = fakeGateway();
+
+    const formatted = formatLowStockMessage([
+      {
+        itemId: 1,
+        itemCode: "RM-001",
+        itemName: "Flour",
+        locationName: "Main Warehouse",
+        uom: "kg",
+        previousStock: 12,
+        currentStock: 8,
+        minStockLevel: 10,
+      },
+    ]);
+    expect(formatted.title).toBe("Low stock alert: Flour");
+    expect(formatted.body).toContain("8 kg remaining");
+
+    await notifyLowStockItems(
+      [
+        {
+          itemId: 1,
+          itemCode: "RM-001",
+          itemName: "Flour",
+          locationName: "Main Warehouse",
+          uom: "kg",
+          previousStock: 12,
+          currentStock: 8,
+          minStockLevel: 10,
+        },
+      ],
+      { gateway, knownStaff: store },
+    );
+    expect(sent).toHaveLength(1);
+    expect(emails.map((e) => e.to)).toEqual(["admin@example.com", "vince@example.com"]);
+    expect(emails[0].button).toEqual({ label: "Open in IMS", link: "https://br-sims.vercel.app/inventory" });
   });
 });

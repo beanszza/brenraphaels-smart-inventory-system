@@ -1337,6 +1337,8 @@ model KnownStaff {
   StaffId  String   @id(map: "PK_KnownStaff")
   Name     String
   Username String
+  Email    String   @default("")
+  Role     String?
   Modules  String[]
   SeenAt   DateTime @db.Timestamptz(6)
 }

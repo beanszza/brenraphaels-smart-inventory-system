@@ -42,3 +42,33 @@ it("uses the same service prefix for sending and marking notifications read", as
     "https://gateway.example/notifications/notifications/read-all",
   ]);
 });
+
+it("queues App emails through the gateway with app set to ims", async () => {
+  vi.stubEnv("IMS_GATEWAY_URL", "https://gateway.example/");
+  vi.stubEnv("IMS_GATEWAY_CALLER_KEY", "test-key");
+  const fetch = vi.fn<(input: string, init?: RequestInit) => Promise<Response>>()
+    .mockImplementation(async () => Response.json({ id: "mail-1", status: "queued" }, { status: 202 }));
+  vi.stubGlobal("fetch", fetch);
+
+  await notificationGateway.sendEmail!(
+    {
+      to: "admin@example.com",
+      title: "Approval needed",
+      body: "PR-2026-0001 is waiting for approval.",
+      button: { label: "Open in IMS", link: "https://br-sims.vercel.app/orders-procurement" },
+    },
+    AbortSignal.timeout(1000),
+  );
+
+  expect(fetch).toHaveBeenCalledTimes(1);
+  const [url, init] = fetch.mock.calls[0];
+  expect(url).toBe("https://gateway.example/notifications/emails/app");
+  expect(init?.method).toBe("POST");
+  expect(JSON.parse(String(init?.body))).toEqual({
+    to: "admin@example.com",
+    title: "Approval needed",
+    body: "PR-2026-0001 is waiting for approval.",
+    button: { label: "Open in IMS", link: "https://br-sims.vercel.app/orders-procurement" },
+    app: "ims",
+  });
+});

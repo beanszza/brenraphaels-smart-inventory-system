@@ -8,6 +8,7 @@ import { PRODUCTION_MODULES } from "@/lib/production/modules";
 import { resourceResult } from "@/lib/resources/result";
 import { mutate, refuse, positiveId, validateInput } from "@/lib/production/mutate";
 import { BATCH_SOURCE_INCLUDE, createBatchForRequest } from "@/lib/production/production-batches";
+import { checkAndNotifyLowStock, type StockDrop } from "@/lib/inventory/low-stock-notify";
 export async function issueMaterials(idInput: string | number, body: any = {}) {
     const staff = await requireAnyModule(PRODUCTION_MODULES);
     return mutate(staff, async (tx) => {
@@ -71,6 +72,29 @@ export async function issueMaterials(idInput: string | number, body: any = {}) {
                         qty: qtyToDeduct,
                     });
                 }
+            }
+        }
+
+        const preDeductionRows =
+            inventoryDeductions.size > 0
+                ? await tx.inventories.findMany({
+                      where: {
+                          OR: Array.from(inventoryDeductions.values()).map(({ itemId, locationId }) => ({
+                              ItemId: itemId,
+                              LocationId: locationId,
+                          })),
+                      },
+                      select: { ItemId: true, LocationId: true, CurrentStock: true },
+                  })
+                : [];
+        const preStockByKey = new Map(
+            preDeductionRows.map((row) => [`${row.ItemId}:${row.LocationId}`, Number(row.CurrentStock || 0)]),
+        );
+        const stockDrops: StockDrop[] = [];
+        for (const { itemId, locationId, qty } of inventoryDeductions.values()) {
+            const previousStock = preStockByKey.get(`${itemId}:${locationId}`);
+            if (previousStock !== undefined) {
+                stockDrops.push({ itemId, locationId, previousStock, currentStock: previousStock - qty });
             }
         }
 
@@ -166,6 +190,6 @@ export async function issueMaterials(idInput: string | number, body: any = {}) {
                 success: true,
                 message: `Materials issued successfully for ${issuance.ProductionRequests.ReqNumber}. The batch is now in Production Tracking, waiting for the Head Cook to start it.`,
                 data: mapMaterialIssuance(fullUpdated),
-            }), audit: { module: "Production & Quality", action: "material.issued", target: { type: "material-issuance", id: id, name: String(id) }, description: `${staff.name} issued production materials (${String(id)})` } };
+            }), audit: { module: "Production & Quality", action: "material.issued", target: { type: "material-issuance", id: id, name: String(id) }, description: `${staff.name} issued production materials (${String(id)})` }, after: stockDrops.length > 0 ? () => checkAndNotifyLowStock(stockDrops) : undefined };
     }, { module: "Production & Quality", action: "material.issued", target: { type: "operation", id: String(idInput), name: "issueMaterials" }, description: "Validation refused for issueMaterials", version: auditVersion([idInput, body]) });
 }

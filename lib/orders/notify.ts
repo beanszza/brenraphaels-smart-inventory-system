@@ -1,4 +1,4 @@
-import { notifyModule, notifyStaff } from "@/lib/notifications";
+import { emailAdmins, notifyModule, notifyStaff } from "@/lib/notifications";
 import { appOrigin } from "@/lib/portal/config";
 import type { Staff } from "@/lib/portal/client";
 import { prisma } from "@/lib/prisma";
@@ -6,12 +6,29 @@ import { prisma } from "@/lib/prisma";
 const link = () => `${appOrigin()}/orders-procurement`;
 
 /** A record is waiting for approval: tell the Known Staff who hold the Module, except the sender. */
-export function notifyApprovalRequested(staff: Staff, record: string) {
-  return notifyModule(
-    "Orders & Procurement",
-    { type: "approval-requested", title: "Approval needed", body: `${record} is waiting for approval.`, link: link() },
-    { except: staff.id },
-  );
+export async function notifyApprovalRequested(
+  staff: Staff,
+  record: string,
+  options: { emailAdmins?: boolean } = {},
+) {
+  const url = link();
+  await Promise.all([
+    notifyModule(
+      "Orders & Procurement",
+      { type: "approval-requested", title: "Approval needed", body: `${record} is waiting for approval.`, link: url },
+      { except: staff.id },
+    ),
+    options.emailAdmins
+      ? emailAdmins(
+          {
+            title: "Purchase Requisition approval needed",
+            body: `${record} was submitted by ${staff.name} and is waiting for your approval.`,
+            button: { label: "Open in IMS", link: url },
+          },
+          { except: staff.id },
+        )
+      : Promise.resolve(),
+  ]);
 }
 
 /**
@@ -35,8 +52,14 @@ export async function notifyRequester(requestedBy: string, decision: "approved" 
 }
 
 /** What a status change calls for: an approval request goes to the Module, a decision to the requester. */
-export function statusNotice(staff: Staff, record: string, requestedBy: string, status: string | null | undefined) {
-  if (status?.replace(/\s/g, "") === "PendingApproval") return () => notifyApprovalRequested(staff, record);
+export function statusNotice(
+  staff: Staff,
+  record: string,
+  requestedBy: string,
+  status: string | null | undefined,
+  options: { emailAdmins?: boolean } = {},
+) {
+  if (status?.replace(/\s/g, "") === "PendingApproval") return () => notifyApprovalRequested(staff, record, options);
   if (status === "Approved") return () => notifyRequester(requestedBy, "approved", record, staff);
   if (status === "Rejected") return () => notifyRequester(requestedBy, "rejected", record, staff);
   return undefined;

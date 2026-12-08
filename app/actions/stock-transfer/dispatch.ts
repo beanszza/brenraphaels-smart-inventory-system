@@ -11,6 +11,7 @@ import { isAdminStaff } from "@/lib/auth-roles";
 import { getTodayDateString } from "@/lib/date-limits";
 import { isFileId, linkSavedFile, TRANSFER_DISPATCH_PROOF } from "@/lib/files";
 import { filesGateway } from "@/lib/gateway/files";
+import { checkAndNotifyLowStock, type StockDrop } from "@/lib/inventory/low-stock-notify";
 
 export async function dispatchTransfer(idInput: number, body: any = {}) {
   const staff = await requireModule("Stock Transfer");
@@ -235,19 +236,28 @@ export async function dispatchTransfer(idInput: number, body: any = {}) {
       },
     });
 
+    const stockDrops: StockDrop[] = [];
     if (!inventory || Number(inventory.CurrentStock) < transferQty) {
       const altInv = await tx.inventories.findFirst({
         where: { ItemId: itemId, CurrentStock: { gte: transferQty } },
       });
       if (altInv) {
+        const previousStock = Number(altInv.CurrentStock);
         await tx.inventories.update({
           where: { ItemId_LocationId: { ItemId: itemId, LocationId: altInv.LocationId } },
           data: { CurrentStock: { decrement: transferQty } },
+        });
+        stockDrops.push({
+          itemId,
+          locationId: altInv.LocationId,
+          previousStock,
+          currentStock: previousStock - transferQty,
         });
       } else {
         return refuse("Insufficient source inventory.");
       }
     } else {
+      const previousStock = Number(inventory.CurrentStock);
       await tx.inventories.update({
         where: {
           ItemId_LocationId: {
@@ -258,6 +268,12 @@ export async function dispatchTransfer(idInput: number, body: any = {}) {
         data: {
           CurrentStock: { decrement: transferQty },
         },
+      });
+      stockDrops.push({
+        itemId,
+        locationId: sourceLocId,
+        previousStock,
+        currentStock: previousStock - transferQty,
       });
     }
 
@@ -351,6 +367,9 @@ export async function dispatchTransfer(idInput: number, body: any = {}) {
       }),
       // Link dispatch proof in file storage & sync external POS asynchronously after DB commit
       async () => {
+        if (stockDrops.length > 0) {
+          await checkAndNotifyLowStock(stockDrops);
+        }
         if (dispatchProofFileId) {
           await linkSavedFile(filesGateway, staff, TRANSFER_DISPATCH_PROOF, transfer.TransferId, dispatchProofFileId);
         }

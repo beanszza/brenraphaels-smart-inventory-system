@@ -241,7 +241,9 @@ export async function createProductionRequest(body: any = {}) {
                                 console.warn("Optional ApprovalRequests record creation skipped:", apprErr);
                             })
                         : Promise.resolve(),
-                    notifyApprovalRequested(staff, createdRequest.ReqNumber),
+                    notifyApprovalRequested(staff, createdRequest.ReqNumber, {
+                        emailAdmins: initialStatus === "Pending Approval",
+                    }),
                 ]);
             },
         };

@@ -22,6 +22,7 @@ import {
   notifyWriteOffApprovalRequested,
   notifyWriteOffRequester,
 } from "@/lib/inventory/write-off-notify";
+import { checkAndNotifyLowStock, type StockDrop } from "@/lib/inventory/low-stock-notify";
 import {
   confirmAndLink,
   FileError,
@@ -1072,6 +1073,7 @@ export async function removeWriteOffFromInventory(idInput: string | number) {
       }
 
       const now = new Date();
+      const stockDrops: StockDrop[] = [];
 
       // Re-verify all lots have sufficient quantity before deducting
       for (const item of writeOff.StockWriteOffItems) {
@@ -1176,7 +1178,8 @@ export async function removeWriteOffFromInventory(idInput: string | number) {
             },
           });
           if (inv) {
-            const nextStock = Number(Math.max(0, Number(inv.CurrentStock || 0) - qtyToRemove).toFixed(3));
+            const previousStock = Number(inv.CurrentStock || 0);
+            const nextStock = Number(Math.max(0, previousStock - qtyToRemove).toFixed(3));
             await tx.inventories.update({
               where: {
                 ItemId_LocationId: {
@@ -1187,6 +1190,12 @@ export async function removeWriteOffFromInventory(idInput: string | number) {
               data: {
                 CurrentStock: nextStock,
               },
+            });
+            stockDrops.push({
+              itemId: item.ItemId,
+              locationId: lot.LocationId,
+              previousStock,
+              currentStock: nextStock,
             });
           }
 
@@ -1241,6 +1250,7 @@ export async function removeWriteOffFromInventory(idInput: string | number) {
           target: { type: "stock-write-off", id: updated.WriteOffId, name: updated.SwoNumber },
           description: `${staff.name} removed inventory items for Stock Write-Off ${updated.SwoNumber}`,
         },
+        after: stockDrops.length > 0 ? () => checkAndNotifyLowStock(stockDrops) : undefined,
       };
     },
     {
