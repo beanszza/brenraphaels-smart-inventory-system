@@ -12,13 +12,14 @@ import { lossReportsFromBatches } from "@/lib/production/loss-reports";
 import { filterProductionRequests } from "@/lib/production/filters";
 
 const fake = vi.hoisted(() => ({ guard: vi.fn(), shell: vi.fn(), requests: vi.fn(), issuances: vi.fn(), batches: vi.fn(),
-  qa: vi.fn(), products: vi.fn(), items: vi.fn() }));
+  qa: vi.fn(), losses: vi.fn(), products: vi.fn(), items: vi.fn() }));
 vi.mock("@/lib/portal/staff", () => ({ requireModule: fake.guard, requireShell: fake.shell }));
 vi.mock("next/navigation", () => ({ redirect: (url: string) => { throw new Error(`Redirect: ${url}`); } }));
 vi.mock("@/app/actions/production/requests", () => ({ listProductionRequests: fake.requests }));
 vi.mock("@/app/actions/production/issuances", () => ({ listIssuances: fake.issuances }));
 vi.mock("@/app/actions/production/batches", () => ({ listBatches: fake.batches }));
 vi.mock("@/app/actions/production/quality", () => ({ listProductionQa: fake.qa }));
+vi.mock("@/app/actions/production/loss-reports", () => ({ listProductionLossReports: fake.losses }));
 vi.mock("@/app/actions/production/products", () => ({ listFinishedProducts: fake.products }));
 vi.mock("@/app/actions/production/lookups", () => ({ listItems: fake.items }));
 vi.mock("@/components/pages/ViewProduction", () => ({ default: ({ activeTab, initialRows, initialItems }: {
@@ -30,7 +31,7 @@ const pages = { operations: ProductionOperationsPage, kitchen: KitchenOperations
 const pageFor = (tab: string) => pages[areaForTab(tab)!];
 const ProductionPage = ProductionOperationsPage;
 
-const readers = () => [fake.requests, fake.issuances, fake.batches, fake.qa, fake.products, fake.items];
+const readers = () => [fake.requests, fake.issuances, fake.batches, fake.qa, fake.losses, fake.products, fake.items];
 beforeEach(() => {
   vi.resetAllMocks();
   for (const reader of readers()) reader.mockResolvedValue({ success: true, data: [{ name: "Persisted product" }] });

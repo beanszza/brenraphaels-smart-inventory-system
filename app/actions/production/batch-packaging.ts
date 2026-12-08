@@ -89,6 +89,8 @@ export async function packageBatch(idInput: string | number, body: any = {}) {
         const fgLotCode = `${itemAbbrev}-${yymmdd}-${String(seq.LastNumber).padStart(2, "0")}`;
         const reqQty = Number(batch.ProductionRequests?.Quantity || batch.EstimatedQuantity);
         const yieldPercentage = reqQty > 0 ? (finalQuantity / reqQty) * 100 : 100;
+        const shortfallQuantity = reqQty > finalQuantity ? Number((reqQty - finalQuantity).toFixed(3)) : 0;
+        const dateStr = now.toISOString().slice(0, 10).replace(/-/g, "");
         // Get location for Finished Goods lot creation (prefers IMS_SHOP_WAREHOUSE_ID for CREOMS sync)
         const defaultLocation = await resolveFinishedGoodsLocation(tx);
         const locationId = defaultLocation?.LocationId || 1;
@@ -115,8 +117,37 @@ export async function packageBatch(idInput: string | number, body: any = {}) {
                     IsOpeningBalance: false,
                 },
             });
+            // 1b. Automatically create a Production Loss Report if packed quantity is less than proposed/requested quantity
+            let lossReportNumber: string | null = null;
+            if (shortfallQuantity > 0) {
+                const lossSeq = await tx.documentSequences.upsert({
+                    where: { DocType_Year: { DocType: "LossReport_Packaging", Year: year } },
+                    update: { LastNumber: { increment: 1 } },
+                    create: { DocType: "LossReport_Packaging", Year: year, LastNumber: 1 },
+                });
+                lossReportNumber = `LR-PKG-${dateStr}-${String(lossSeq.LastNumber).padStart(4, "0")}`;
+                await tx.lossReports.create({
+                    data: {
+                        LossReportNumber: lossReportNumber,
+                        LotId: fgLot.LotId,
+                        ItemId: batch.FinishedProducts?.ItemId || batch.ProductId,
+                        UomId: batch.FinishedProducts?.Items?.UomId || 1,
+                        LostQuantity: shortfallQuantity,
+                        Reason: `Packaging Yield Shortfall (${batch.BatchNumber}): Packed ${finalQuantity} of ${reqQty} proposed units`,
+                        Notes: `Batch: ${batch.BatchNumber}. Lot: ${fgLotCode}. PR: ${batch.ProductionRequests?.ReqNumber || "N/A"}. Packer: ${staff.name || packedBy}. Proposed: ${reqQty}, Actual Packed: ${finalQuantity}.${notes ? ` Notes: ${notes}` : ""}`,
+                        LossCategory: "Packaging Shortfall",
+                        IncidentDate: packageDate,
+                        DiscoveredBy: staff.name || packedBy,
+                        AuthorisedBy: staff.username,
+                        CreatedBy: staff.username,
+                        CreatedAt: now,
+                        IsAcknowledged: false,
+                    },
+                });
+            }
             const retentionTag = retentionQuantity > 0 ? ` (${retentionQuantity.toLocaleString()} for retention)` : "";
-            const activityLog = `[ACTIVITY:${now.toISOString()}|TITLE:Production finished: packed ${finalQuantity.toLocaleString()} of ${reqQty.toLocaleString()} jars${retentionTag}, sent to QA|ACTOR:${packedBy}]`;
+            const shortfallTag = lossReportNumber ? ` | Loss Report: ${lossReportNumber} (${shortfallQuantity.toLocaleString()} short)` : "";
+            const activityLog = `[ACTIVITY:${now.toISOString()}|TITLE:Production finished: packed ${finalQuantity.toLocaleString()} of ${reqQty.toLocaleString()} jars${retentionTag}, sent to QA${shortfallTag}|ACTOR:${packedBy}]`;
             const updatedNotes = [batch.Notes, activityLog, notes ? `[Packaging] ${notes}` : ""].filter(Boolean).join("\n");
             // 2. Update Production Batch
             const updatedBatch = await tx.productionBatches.update({
@@ -147,11 +178,13 @@ export async function packageBatch(idInput: string | number, body: any = {}) {
                     },
                 });
             }
-            return { updatedBatch, fgLot };
+            return { updatedBatch, fgLot, lossReportNumber };
         })();
         return { result: resourceResult({
                 success: true,
-                message: `Packaging completed! Finished Goods Lot ${fgLotCode} registered and sent to QA.`,
+                message: result.lossReportNumber
+                    ? `Packaging completed! Finished Goods Lot ${fgLotCode} registered and sent to QA. Loss Report ${result.lossReportNumber} automatically created for ${shortfallQuantity} unfulfilled units.`
+                    : `Packaging completed! Finished Goods Lot ${fgLotCode} registered and sent to QA.`,
                 data: {
                     batchId: result.updatedBatch.BatchId,
                     fgLotCode: fgLotCode,
@@ -160,6 +193,8 @@ export async function packageBatch(idInput: string | number, body: any = {}) {
                     yieldPercentage: result.updatedBatch.YieldPercentage,
                     finalQuantity: result.updatedBatch.FinalQuantity,
                     retentionQuantity: Number(result.updatedBatch.RetentionQuantity ?? 0),
+                    shortfallQuantity,
+                    lossReportNumber: result.lossReportNumber,
                 },
             }), audit: { module: "Production & Quality", action: "production_batch.stage_changed", target: { type: "production-batch", id, name: batch.BatchNumber }, description: `${staff.name} packaged batch ${batch.BatchNumber} for QA` }, after: () => notifyApprovalRequested(staff, batch.BatchNumber) };
     }, { module: "Production & Quality", action: "production_batch.stage_changed", target: { type: "operation", id: String(idInput), name: "packageBatch" }, description: "Validation refused for packageBatch", version: auditVersion([idInput, body]) });

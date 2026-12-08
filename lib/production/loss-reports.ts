@@ -12,7 +12,9 @@ export function lossReportsFromBatches(batches: LossBatch[]): LossReport[] {
   return batches.filter(b => b.status?.toLowerCase() === "rejected" || b.qualityStatus?.toLowerCase() === "rejected")
     .map(b => ({ lossId: `LOSS-${b.batchNumber}`, batchId: b.batchId, batchNumber: b.batchNumber,
       productName: b.productName, variant: b.variant || "Standard", targetYield: b.estimatedQuantity,
+      lostQuantity: b.estimatedQuantity,
       failureStage: b.stage || "Quality Control", date: b.productionDate || "",
+      loggedAt: b.productionDate || "",
       rejectionReason: b.rejectionReason || "QA Inspection Rejection", inspector: b.assignedCook || "",
       notes: b.notes || "", totalEstimatedLoss: b.totalMaterialCost ?? 0,
       items: (b.consumptions ?? []).map(c => ({ itemName: c.itemName, lotNumber: c.lotCode,

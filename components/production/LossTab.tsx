@@ -1,11 +1,12 @@
 "use client";
+
 import { FilterCard, FilterRow } from "@/components/shared/StatusTabs";
 import { ProductionSkeleton } from "./ProductionSkeleton";
-import { listBatches as productionListBatches } from "@/app/actions/production/batches";
+import { listProductionLossReports } from "@/app/actions/production/loss-reports";
 import { actionResponse } from "@/lib/resources/action-response";
 
-import React, { useState } from "react";
-import { AlertOctagon, FileText, X, Eye, RefreshCw, MoreHorizontal } from "lucide-react";
+import React, { useState, useEffect } from "react";
+import { AlertOctagon, Download, Eye, RefreshCw, MoreHorizontal } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -14,45 +15,90 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
 import { SearchInput } from "@/components/shared/SearchInput";
-import { LossReport } from "./types";
+import type { LossReport } from "./types";
 import { toast } from "sonner";
+import ProductionLossDetailView from "./ProductionLossDetailView";
+import { downloadProductionLossPdf } from "./downloadProductionLossPdf";
 
-import { lossReportsFromBatches } from "@/lib/production/loss-reports";
-import { useConfirmedClose } from "@/components/shared/ModalCloseContext";
+function formatDateAndTime(raw?: string | null): { date: string; time: string } {
+  if (!raw) return { date: "—", time: "" };
+  const d = new Date(raw);
+  if (isNaN(d.getTime())) return { date: raw, time: "" };
+  return {
+    date: d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }),
+    time: d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true }),
+  };
+}
 
-export default function LossTab({ initialRows }: { initialRows: Parameters<typeof lossReportsFromBatches>[0] }) {
-  const [lossReports, setLossReports] = useState<LossReport[]>(() => lossReportsFromBatches(initialRows));
+function getSourceBadgeClasses(sourceType?: string): string {
+  if (sourceType === "Packaging Shortfall") {
+    return "bg-status-amber-bg text-status-amber-fg";
+  }
+  if (sourceType === "Partial QA Rejection") {
+    return "bg-status-purple-bg text-status-purple-fg";
+  }
+  return "bg-status-red-bg text-status-red-fg";
+}
+
+export default function LossTab({
+  initialRows,
+  onViewOpenChange,
+}: {
+  initialRows: LossReport[];
+  onViewOpenChange?: (open: boolean) => void;
+}) {
+  const [lossReports, setLossReports] = useState<LossReport[]>(() =>
+    Array.isArray(initialRows) ? initialRows : []
+  );
   const [loading, setLoading] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedReport, setSelectedReport] = useState<LossReport | null>(null);
-  const { requestClose: requestCloseReport, confirmModal: reportCloseConfirm } = useConfirmedClose(() =>
-    setSelectedReport(null)
-  );
+
+  useEffect(() => {
+    onViewOpenChange?.(Boolean(selectedReport));
+    return () => onViewOpenChange?.(false);
+  }, [selectedReport, onViewOpenChange]);
 
   const fetchLossReports = async () => {
     try {
       setLoading(true);
-
-      // Fetch rejected batches from backend API
-      const batchesRes = await actionResponse(productionListBatches());
-      const batches = Array.isArray(batchesRes.data)
-        ? batchesRes.data
-        : Array.isArray(batchesRes.data?.data)
-          ? batchesRes.data.data
+      const res = await actionResponse(listProductionLossReports());
+      const rows = Array.isArray(res.data)
+        ? res.data
+        : Array.isArray(res.data?.data)
+          ? res.data.data
           : [];
-
-      setLossReports(lossReportsFromBatches(batches));
-    } catch (err: any) {
-      toast.error(err?.response?.data?.message || "Failed to load loss reports");
+      setLossReports(rows);
+    } catch (err: unknown) {
+      const msg =
+        err && typeof err === "object" && "response" in err
+          ? (err as { response?: { data?: { message?: string } } }).response?.data?.message
+          : err instanceof Error
+            ? err.message
+            : undefined;
+      toast.error(msg || "Failed to load production loss reports");
     } finally {
       setLoading(false);
     }
   };
 
+  if (selectedReport) {
+    return (
+      <ProductionLossDetailView
+        report={selectedReport}
+        onClose={() => setSelectedReport(null)}
+      />
+    );
+  }
 
-  const totalLossBatches = lossReports.length;
-  const totalFinancialLoss = lossReports.reduce((sum, r) => sum + r.totalEstimatedLoss, 0);
-  const totalUnitsLost = lossReports.reduce((sum, r) => sum + (r.targetYield || 0), 0);
+  const totalLossReports = lossReports.length;
+  const totalUnitsLost = lossReports.reduce(
+    (sum, r) => sum + Number(r.lostQuantity ?? r.targetYield ?? 0),
+    0
+  );
+  const affectedBatchCount = new Set(
+    lossReports.map((r) => r.batchNumber || String(r.batchId)).filter(Boolean)
+  ).size;
 
   const filteredReports = lossReports.filter((r) => {
     const q = searchQuery.toLowerCase().trim();
@@ -60,10 +106,22 @@ export default function LossTab({ initialRows }: { initialRows: Parameters<typeo
     return (
       r.lossId?.toLowerCase().includes(q) ||
       r.batchNumber?.toLowerCase().includes(q) ||
+      r.fgLotCode?.toLowerCase().includes(q) ||
       r.productName?.toLowerCase().includes(q) ||
+      r.sourceType?.toLowerCase().includes(q) ||
+      r.failureStage?.toLowerCase().includes(q) ||
       r.rejectionReason?.toLowerCase().includes(q)
     );
   });
+
+  const handleQuickDownload = async (report: LossReport) => {
+    try {
+      await downloadProductionLossPdf(report);
+    } catch (err) {
+      console.error("Failed to download production loss PDF:", err);
+      toast.error("Unable to generate production loss PDF.");
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -72,7 +130,7 @@ export default function LossTab({ initialRows }: { initialRows: Parameters<typeo
         <div>
           <h2 className="type-page-title text-text-primary">Production Loss Reports</h2>
           <p className="type-body text-text-muted mt-0.5">
-            Automatic loss tracking and cost accounting for QA-rejected and compromised batches.
+            Automatic loss tracking for rejected batches, packaging shortfalls, and QA rejections.
           </p>
         </div>
 
@@ -83,18 +141,18 @@ export default function LossTab({ initialRows }: { initialRows: Parameters<typeo
           disabled={loading}
           className="flex items-center gap-1.5 h-9 rounded-control border border-divider bg-surface hover:bg-surface-hover font-semibold type-caption text-text-primary cursor-pointer shadow-xs"
         >
-          <RefreshCw className="w-3.5 h-3.5" />
+          <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
           Refresh
         </Button>
       </div>
 
-      {/* 3 KPI Summary Cards */}
+      {/* 3 KPI Summary Cards (No Pricing) */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {/* Card 1 */}
         <div className="rounded-card border border-divider bg-surface p-5 sm:p-6 shadow-card flex flex-col justify-between">
           <div className="flex items-center justify-between">
             <span className="type-overline tracking-wider text-text-muted uppercase">
-              Total Loss Batches
+              Total Loss Reports
             </span>
             <svg className="w-20 h-6 text-text-primary" viewBox="0 0 80 24" fill="none">
               <path
@@ -108,11 +166,11 @@ export default function LossTab({ initialRows }: { initialRows: Parameters<typeo
             </svg>
           </div>
           <div className="mt-4">
-            <div className="type-kpi font-semibold tracking-tight text-text-primary">
-              {totalLossBatches}
+            <div className="type-kpi font-semibold tracking-tight text-text-primary tabular-nums">
+              {totalLossReports}
             </div>
             <p className="type-caption text-text-muted mt-1">
-              Batches rejected during QA or preparation
+              Kitchen rejections, packaging shortfalls &amp; QA rejections
             </p>
           </div>
         </div>
@@ -121,34 +179,7 @@ export default function LossTab({ initialRows }: { initialRows: Parameters<typeo
         <div className="rounded-card border border-divider bg-surface p-5 sm:p-6 shadow-card flex flex-col justify-between">
           <div className="flex items-center justify-between">
             <span className="type-overline tracking-wider text-text-muted uppercase">
-              Estimated Financial Loss
-            </span>
-            <svg className="w-20 h-6 text-text-muted/70" viewBox="0 0 80 24" fill="none">
-              <path
-                d="M 2 6 C 14 8, 26 18, 40 12 C 54 18, 64 20, 76 22"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-              <circle cx="76" cy="22" r="2.5" fill="currentColor" />
-            </svg>
-          </div>
-          <div className="mt-4">
-            <div className="type-kpi font-semibold tracking-tight text-text-primary">
-              ₱{totalFinancialLoss.toLocaleString()}
-            </div>
-            <p className="type-caption text-text-muted mt-1">
-              Cost of consumed ingredients &amp; supplies
-            </p>
-          </div>
-        </div>
-
-        {/* Card 3 */}
-        <div className="rounded-card border border-divider bg-surface p-5 sm:p-6 shadow-card flex flex-col justify-between">
-          <div className="flex items-center justify-between">
-            <span className="type-overline tracking-wider text-text-muted uppercase">
-              Total Volume Forfeited
+              Total Units Forfeited
             </span>
             <svg className="w-20 h-6 text-text-primary" viewBox="0 0 80 24" fill="none">
               <path
@@ -162,11 +193,38 @@ export default function LossTab({ initialRows }: { initialRows: Parameters<typeo
             </svg>
           </div>
           <div className="mt-4">
-            <div className="type-kpi font-semibold tracking-tight text-text-primary">
-              {totalUnitsLost.toLocaleString()} PCS
+            <div className="type-kpi font-semibold tracking-tight text-text-primary tabular-nums">
+              {totalUnitsLost.toLocaleString()}
             </div>
             <p className="type-caption text-text-muted mt-1">
-              Target units that failed food safety / sensory
+              Total unfulfilled or rejected finished units
+            </p>
+          </div>
+        </div>
+
+        {/* Card 3 */}
+        <div className="rounded-card border border-divider bg-surface p-5 sm:p-6 shadow-card flex flex-col justify-between">
+          <div className="flex items-center justify-between">
+            <span className="type-overline tracking-wider text-text-muted uppercase">
+              Affected Batches
+            </span>
+            <svg className="w-20 h-6 text-text-muted/70" viewBox="0 0 80 24" fill="none">
+              <path
+                d="M 2 6 C 14 8, 26 18, 40 12 C 54 18, 64 20, 76 22"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+              <circle cx="76" cy="22" r="2.5" fill="currentColor" />
+            </svg>
+          </div>
+          <div className="mt-4">
+            <div className="type-kpi font-semibold tracking-tight text-text-primary tabular-nums">
+              {affectedBatchCount}
+            </div>
+            <p className="type-caption text-text-muted mt-1">
+              Production batches with recorded loss events
             </p>
           </div>
         </div>
@@ -176,11 +234,9 @@ export default function LossTab({ initialRows }: { initialRows: Parameters<typeo
       <FilterCard>
         <FilterRow>
           <SearchInput
-            placeholder="Search loss ID, batch, or product..."
+            placeholder="Search loss ID, batch, lot, product, or stage..."
             value={searchQuery}
-            onChange={(e) => {
-              setSearchQuery(e.target.value);
-            }}
+            onChange={(e) => setSearchQuery(e.target.value)}
           />
           <span className="ml-auto type-caption text-ink-muted hidden sm:inline">
             Showing {filteredReports.length} records
@@ -196,227 +252,123 @@ export default function LossTab({ initialRows }: { initialRows: Parameters<typeo
           <div className="py-12 text-center text-ink-muted type-body">
             {searchQuery
               ? `No loss reports found matching "${searchQuery}".`
-              : "No production losses recorded. All active batches have passed inspections."}
+              : "No production losses recorded. All active batches met targets and passed inspections."}
           </div>
         ) : (
           <div className="overflow-x-auto custom-scrollbar">
             <table className="w-full min-w-[820px] text-left border-collapse">
               <thead>
                 <tr className="border-b border-divider">
-                  <th className="sticky left-0 z-20 bg-surface pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap min-w-[130px]">Loss ID</th>
-                  <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">Batch number</th>
-                  <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">Product name</th>
-                  <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">Variant</th>
-                  <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">Failure stage</th>
-                  <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">Date logged</th>
-                  <th className="pb-2.5 pt-1 pr-6 type-table-header text-ink-muted text-right whitespace-nowrap">Estimated loss</th>
-                  <th className="w-16 pb-2.5 pt-1 pl-4 type-table-header text-ink-muted text-right whitespace-nowrap">Actions</th>
+                  <th className="sticky left-0 z-20 bg-surface pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap min-w-[140px]">
+                    Loss Report No.
+                  </th>
+                  <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">
+                    Batch / Lot
+                  </th>
+                  <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">
+                    Product
+                  </th>
+                  <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">
+                    Loss Source
+                  </th>
+                  <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-right whitespace-nowrap">
+                    Qty Lost
+                  </th>
+                  <th className="pb-2.5 pt-1 pr-4 type-table-header text-ink-muted text-left whitespace-nowrap">
+                    Date &amp; Time
+                  </th>
+                  <th className="w-16 pb-2.5 pt-1 pl-4 type-table-header text-ink-muted text-right whitespace-nowrap">
+                    Actions
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-divider">
-                {filteredReports.map((report) => (
-                  <tr
-                    key={report.lossId}
-                    onClick={() => setSelectedReport(report)}
-                    className="group hover:bg-page transition-colors cursor-pointer"
-                  >
-                    <td className="sticky left-0 z-10 bg-surface group-hover:bg-page transition-colors py-3 pr-4 type-body font-medium text-primary whitespace-nowrap tabular-nums min-w-[130px]">
-                      {report.lossId}
-                    </td>
-                    <td className="py-3 pr-4 type-body text-ink-muted whitespace-nowrap tabular-nums">
-                      {report.batchNumber}
-                    </td>
-                    <td className="py-3 pr-4 type-body text-ink whitespace-nowrap">
-                      {report.productName}
-                    </td>
-                    <td className="py-3 pr-4 type-body text-ink-muted whitespace-nowrap">
-                      {report.variant}
-                    </td>
-                    <td className="py-3 pr-4 type-body whitespace-nowrap">
-                      <span className="inline-flex items-center gap-1 font-medium text-destructive">
-                        <AlertOctagon size={13} /> {report.failureStage}
-                      </span>
-                    </td>
-                    <td className="py-3 pr-4 type-body text-ink whitespace-nowrap">
-                      {new Date(report.date).toLocaleDateString()}
-                    </td>
-                    <td className="py-3 pr-6 type-body font-medium text-destructive text-right whitespace-nowrap tabular-nums">
-                      ₱{report.totalEstimatedLoss.toLocaleString()}
-                    </td>
-                    <td className="w-16 py-3 pl-4 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <button
-                            type="button"
-                            className="p-1.5 rounded-control text-ink-muted hover:text-ink hover:bg-subtle transition-colors cursor-pointer focus:outline-none"
-                            title="Actions"
-                            aria-label="Actions"
-                          >
-                            <MoreHorizontal size={18} />
-                          </button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end" className="w-44">
-                          <DropdownMenuItem
-                            onClick={() => setSelectedReport(report)}
-                            className="cursor-pointer type-body-secondary"
-                          >
-                            <Eye size={14} className="shrink-0" />
-                            <span>View Breakdown</span>
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    </td>
-                  </tr>
-                ))}
+                {filteredReports.map((report) => {
+                  const dt = formatDateAndTime(report.loggedAt || report.date);
+                  const sourceLabel = report.sourceType || report.failureStage || "Production Loss";
+                  const uom = report.yieldUom || "PCS";
+                  return (
+                    <tr
+                      key={report.lossId}
+                      onClick={() => setSelectedReport(report)}
+                      className="group hover:bg-page transition-colors cursor-pointer"
+                    >
+                      <td className="sticky left-0 z-10 bg-surface group-hover:bg-page transition-colors py-3 pr-4 type-body font-medium text-primary whitespace-nowrap tabular-nums min-w-[140px]">
+                        {report.lossId}
+                      </td>
+                      <td className="py-3 pr-4 type-body whitespace-nowrap">
+                        <div className="text-ink tabular-nums">{report.batchNumber || "—"}</div>
+                        {report.fgLotCode && (
+                          <div className="type-caption text-ink-muted tabular-nums">
+                            Lot: {report.fgLotCode}
+                          </div>
+                        )}
+                      </td>
+                      <td className="py-3 pr-4 type-body whitespace-nowrap">
+                        <div className="text-ink font-medium">{report.productName}</div>
+                        {report.variant && report.variant !== "Standard" && (
+                          <div className="type-caption text-ink-muted">{report.variant}</div>
+                        )}
+                      </td>
+                      <td className="py-3 pr-4 type-body whitespace-nowrap">
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-pill px-2.5 py-0.5 type-badge ${getSourceBadgeClasses(
+                            report.sourceType
+                          )}`}
+                        >
+                          <AlertOctagon size={12} /> {sourceLabel}
+                        </span>
+                      </td>
+                      <td className="py-3 pr-4 type-body font-semibold text-destructive text-right whitespace-nowrap tabular-nums">
+                        {Number(report.lostQuantity ?? report.targetYield ?? 0).toLocaleString()} {uom}
+                      </td>
+                      <td className="py-3 pr-4 type-body whitespace-nowrap">
+                        <div className="text-ink">{dt.date}</div>
+                        {dt.time && (
+                          <div className="type-caption text-ink-muted tabular-nums">{dt.time}</div>
+                        )}
+                      </td>
+                      <td
+                        className="w-16 py-3 pl-4 text-right whitespace-nowrap"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <button
+                              type="button"
+                              className="p-1.5 rounded-control text-ink-muted hover:text-ink hover:bg-subtle transition-colors cursor-pointer focus:outline-none"
+                              title="Actions"
+                              aria-label="Actions"
+                            >
+                              <MoreHorizontal size={18} />
+                            </button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end" className="w-48">
+                            <DropdownMenuItem
+                              onClick={() => setSelectedReport(report)}
+                              className="cursor-pointer type-body-secondary"
+                            >
+                              <Eye size={14} className="shrink-0" />
+                              <span>View Details</span>
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              onClick={() => handleQuickDownload(report)}
+                              className="cursor-pointer type-body-secondary"
+                            >
+                              <Download size={14} className="shrink-0" />
+                              <span>Download PDF</span>
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
         )}
       </div>
-
-      {/* Loss Report Breakdown Modal */}
-      {selectedReport && (
-        <div className="font-sans fixed inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-sm p-4">
-          {reportCloseConfirm}
-          <div className="bg-card border border-border rounded-2xl w-full max-w-2xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200">
-            {/* Header */}
-            <div className="flex items-center justify-between p-5 border-b border-border bg-muted/20">
-              <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-lg bg-destructive text-destructive-foreground flex items-center justify-center">
-                  <FileText size={16} />
-                </div>
-                <div>
-                  <h3 className="text-lg font-semibold text-foreground">
-                    Loss Report: {selectedReport.lossId}
-                  </h3>
-                  <p className="text-xs text-muted-foreground">
-                    Batch {selectedReport.batchNumber} &bull; {selectedReport.productName}
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={requestCloseReport}
-                className="p-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted cursor-pointer"
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            {/* Content */}
-            <div className="p-6 space-y-5 max-h-[75vh] overflow-y-auto type-body">
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-4 rounded-control border border-divider bg-surface-secondary/40 type-caption">
-                <div>
-                  <span className="type-overline text-text-muted uppercase font-semibold block">
-                    Product &amp; Variant
-                  </span>
-                  <span className="font-semibold type-body text-text-primary">{selectedReport.productName}</span>
-                  <div className="text-text-muted type-caption">{selectedReport.variant}</div>
-                </div>
-                <div>
-                  <span className="type-overline text-text-muted uppercase font-semibold block">
-                    Target Yield
-                  </span>
-                  <span className="font-semibold type-body text-text-primary">
-                    {selectedReport.targetYield} PCS
-                  </span>
-                </div>
-                <div>
-                  <span className="type-overline text-text-muted uppercase font-semibold block">
-                    Logged Date
-                  </span>
-                  <span className="font-semibold type-body text-text-primary">
-                    {new Date(selectedReport.date).toLocaleDateString()}
-                  </span>
-                </div>
-                <div>
-                  <span className="type-overline text-text-muted uppercase font-semibold block">
-                    Estimated Loss
-                  </span>
-                  <span className="font-semibold text-badge-danger-text type-body">
-                    ₱{selectedReport.totalEstimatedLoss.toLocaleString()}
-                  </span>
-                </div>
-              </div>
-
-              {/* Rejection reason & inspector */}
-              <div className="p-4 rounded-control border border-divider bg-surface-secondary/40 space-y-1.5 type-caption">
-                <span className="type-table-header uppercase tracking-wider text-text-muted block">
-                  Rejection Reason &amp; Inspector Assessment
-                </span>
-                <p className="font-semibold text-text-primary type-body">{selectedReport.rejectionReason}</p>
-                {selectedReport.notes && (
-                  <p className="text-text-muted type-caption italic">"{selectedReport.notes}"</p>
-                )}
-                <p className="type-caption text-text-muted pt-1">
-                  Evaluated by: <span className="font-semibold text-text-primary">{selectedReport.inspector}</span>
-                </p>
-              </div>
-
-              {/* Lost Ingredients Breakdown Table */}
-              <div>
-                <h4 className="type-table-header uppercase tracking-wider text-text-primary mb-2">
-                  Issued Ingredients &amp; Supplies Forfeited ({selectedReport.items.length})
-                </h4>
-                <div className="rounded-card border border-border overflow-hidden bg-surface">
-                  <table className="w-full text-left border-collapse type-body">
-                    <thead className="border-b border-divider bg-surface">
-                      <tr className="table-head-row text-left type-table-header text-text-muted whitespace-nowrap">
-                        <th className="table-th px-4 py-3">Item name</th>
-                        <th className="table-th px-4 py-3">Lot number</th>
-                        <th className="table-th px-4 py-3">Quantity</th>
-                        <th className="table-th px-4 py-3">Unit cost</th>
-                        <th className="table-th px-4 py-3 text-right">Total cost</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-divider">
-                      {selectedReport.items.map((item, idx) => (
-                        <tr key={idx} className="table-row hover:bg-surface-hover/50">
-                          <td className="table-td px-4 py-3 type-body font-semibold text-text-primary">
-                            {item.itemName}
-                          </td>
-                          <td className="table-td px-4 py-3 type-body text-text-muted">
-                            {item.lotNumber}
-                          </td>
-                          <td className="table-td px-4 py-3 type-body text-text-muted">
-                            {item.quantity} {item.uom}
-                          </td>
-                          <td className="table-td px-4 py-3 type-body text-text-muted">₱{item.unitCost.toFixed(2)}</td>
-                          <td className="table-td px-4 py-3 type-body font-semibold text-text-primary text-right">
-                            ₱{item.totalCost.toFixed(2)}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                    <tfoot className="bg-surface-secondary font-semibold border-t border-divider">
-                      <tr className="table-head-row">
-                        <td colSpan={4} className="table-td py-3 px-4 text-right uppercase type-caption font-semibold text-text-muted">
-                          Total Loss Value:
-                        </td>
-                        <td className="table-td py-3 px-4 text-right type-body font-semibold text-badge-danger-text">
-                          ₱{selectedReport.totalEstimatedLoss.toLocaleString()}
-                        </td>
-                      </tr>
-                    </tfoot>
-                  </table>
-                </div>
-              </div>
-            </div>
-
-            {/* Footer */}
-            <div className="flex justify-end p-4 border-t border-divider bg-surface-secondary/40">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={requestCloseReport}
-                className="type-caption font-semibold rounded-control border border-divider bg-surface hover:bg-surface-hover text-text-primary cursor-pointer px-5 py-2"
-              >
-                Close Report
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

@@ -22,25 +22,48 @@ export interface ConfigProduct {
 export interface LossItemDetail {
   itemName: string;
   lotNumber: string;
+  requiredQuantity?: number;
   quantity: number;
   uom: string;
-  unitCost: number;
-  totalCost: number;
+  unitCost?: number;
+  totalCost?: number;
 }
 
+export type ProductionLossSourceType =
+  | "Kitchen Rejection"
+  | "Packaging Shortfall"
+  | "QA Rejection"
+  | "Partial QA Rejection";
+
 export interface LossReport {
+  lossReportId?: number;
   lossId: string;
   batchId: number;
   batchNumber: string;
+  reqNumber?: string;
+  fgLotCode?: string;
   productName: string;
   variant: string;
+  recipeName?: string;
+  yieldUom?: string;
+  sourceType?: ProductionLossSourceType;
+  batchStatus?: string;
   targetYield: number;
+  actualPacked?: number | null;
+  acceptedQty?: number | null;
+  lostQuantity: number;
   failureStage: string;
   date: string;
+  loggedAt?: string;
+  productionDate?: string | null;
+  packagedAt?: string | null;
+  inspectedAt?: string | null;
+  pqaNumber?: string | null;
+  qaStatus?: string | null;
   rejectionReason: string;
   inspector: string;
   notes: string;
-  totalEstimatedLoss: number;
+  totalEstimatedLoss?: number;
   items: LossItemDetail[];
 }
 

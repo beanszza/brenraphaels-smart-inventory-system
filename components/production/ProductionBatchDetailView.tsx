@@ -549,6 +549,11 @@ export default function ProductionBatchDetailView({
 
       if (res.data?.success) {
         toast.success(`Packaging completed! Lot ${(res.data.data.fgLotCode || "").replace(/^FG-/i, "")} forwarded to QA.`);
+        if (res.data.data.lossReportNumber) {
+          toast.warning(
+            `Loss report ${res.data.data.lossReportNumber} automatically generated for ${res.data.data.shortfallQuantity} unfulfilled units.`
+          );
+        }
         setConfirmPackagingModal(false);
         if (onRefreshList) onRefreshList();
         onBack();
