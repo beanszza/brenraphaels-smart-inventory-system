@@ -27,6 +27,7 @@ interface SupplyTabProps {
   isAuthorizedForReports: boolean;
   canConfigure?: boolean;
   onAddNew: () => void;
+  onImport?: () => void;
   onEdit: (item: SupplyItem) => void;
   onView?: (item: SupplyItem) => void;
 }
@@ -45,6 +46,7 @@ export default function SupplyTab({
   isAuthorizedForReports,
   canConfigure = true,
   onAddNew,
+  onImport,
   onEdit,
   onView,
 }: SupplyTabProps) {
@@ -111,6 +113,17 @@ export default function SupplyTab({
               <Link href="/resources-suppliers/logs">
                 <FileText className="w-4 h-4" /> Transaction History
               </Link>
+            </Button>
+          )}
+          {canConfigure && onImport && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={onImport}
+              className="flex items-center justify-center rounded-control bg-surface border border-border px-3.5 py-2 type-label-button text-ink hover:bg-subtle transition-colors h-9 shadow-none cursor-pointer"
+            >
+              Import Spreadsheet
             </Button>
           )}
           {canConfigure && (

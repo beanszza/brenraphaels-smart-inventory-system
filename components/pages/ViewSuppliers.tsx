@@ -33,6 +33,8 @@ import SupplyDetailsModal from "@/components/resources-suppliers/SupplyDetailsMo
 import SupplierModal from "@/components/resources-suppliers/SupplierModal";
 import SupplierDetailsModal from "@/components/resources-suppliers/SupplierDetailsModal";
 import RecipeModal from "@/components/resources-suppliers/RecipeModal";
+import ImportSpreadsheetModal from "@/components/resources-suppliers/ImportSpreadsheetModal";
+import type { ImportTarget } from "@/lib/resources/import-types";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { ActionConfirmModal } from "@/components/shared/ActionConfirmModal";
 
@@ -125,6 +127,8 @@ export default function ResourcesSuppliersPage({ data }: { data: ResourcesData }
 
   const [openRecipeModal, setOpenRecipeModal] = useState(false);
   const [editingRecipe, setEditingRecipe] = useState<Recipe | null>(null);
+
+  const [importModalTarget, setImportModalTarget] = useState<ImportTarget | null>(null);
 
   const handleSaveCategory = async (input: { categoryName: string; description: string; isActive: boolean; hasExpiry: boolean }) => {
     const result = await saveCategory(input, editingCategory?.categoryId);
@@ -297,6 +301,10 @@ export default function ResourcesSuppliersPage({ data }: { data: ResourcesData }
             setEditingSupplier(null);
             setOpenSupplierModal(true);
           }}
+          onImport={() => {
+            if (!canConfigureCatalog) return;
+            setImportModalTarget("supplier");
+          }}
           onEdit={(s) => {
             if (!canConfigureCatalog) return;
             setEditingSupplier(s);
@@ -324,6 +332,10 @@ export default function ResourcesSuppliersPage({ data }: { data: ResourcesData }
             if (!canConfigureCatalog) return;
             setEditingSupply(null);
             setOpenSupplyModal(true);
+          }}
+          onImport={() => {
+            if (!canConfigureCatalog) return;
+            setImportModalTarget("supply");
           }}
           onEdit={(item) => {
             if (!canConfigureCatalog) return;
@@ -417,6 +429,18 @@ export default function ResourcesSuppliersPage({ data }: { data: ResourcesData }
         />
       )}
       <SupplierDetailsModal supplier={viewSupplier} onClose={() => setViewSupplier(null)} />
+      {canConfigureCatalog && importModalTarget && (
+        <ImportSpreadsheetModal
+          open={Boolean(importModalTarget)}
+          target={importModalTarget}
+          onClose={() => setImportModalTarget(null)}
+          onImportSuccess={() => {
+            if (importModalTarget === "supplier") setSupplierPage(1);
+            if (importModalTarget === "supply") setSupplyPage(1);
+            router.refresh();
+          }}
+        />
+      )}
       {canSeeBom && (
         <RecipeModal
           open={openRecipeModal}
