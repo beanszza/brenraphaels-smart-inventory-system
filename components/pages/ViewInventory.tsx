@@ -22,7 +22,7 @@ import { StockWriteOffTab } from "@/components/inventory/write-off/StockWriteOff
 import type { StockWriteOffDto } from "@/components/inventory/write-off/types";
 import LiveStock from "@/components/inventory/LiveStock";
 import RetentionInventoryView from "@/components/inventory/RetentionInventoryView";
-import type { RetentionInventoryResponse } from "@/app/actions/inventory/retention";
+import type { RetentionInventoryResponse } from "@/lib/inventory/retention";
 
 export type InventorySection = "raw-materials" | "tools" | "finished-products" | "write-off";
 

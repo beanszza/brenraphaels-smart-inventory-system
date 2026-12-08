@@ -17,11 +17,11 @@ import { FilterSelect } from "@/components/shared/FilterSelect";
 import { FilterRow } from "@/components/shared/StatusTabs";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import Pagination from "@/components/Pagination";
-import {
-  listRetentionInventory,
-  type RetentionInventoryResponse,
-  type RetentionLotDto,
-} from "@/app/actions/inventory/retention";
+import { listRetentionInventory } from "@/app/actions/inventory/retention";
+import type {
+  RetentionInventoryResponse,
+  RetentionLotDto,
+} from "@/lib/inventory/retention";
 
 interface RetentionInventoryViewProps {
   initialData?: RetentionInventoryResponse | null;
