@@ -6,6 +6,105 @@ import { filesGateway } from "@/lib/gateway/files";
 import { resourceResult } from "@/lib/resources/result";
 
 const MODULE = "Stock Transfer";
+const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp", "application/pdf"];
+
+function resolveContentType(rawType: string | undefined, filename: string): string {
+  let contentType = (rawType || "").toLowerCase().trim();
+  if (!contentType || contentType === "application/octet-stream") {
+    const lower = filename.toLowerCase();
+    if (lower.endsWith(".pdf")) contentType = "application/pdf";
+    else if (lower.endsWith(".png")) contentType = "image/png";
+    else if (lower.endsWith(".webp")) contentType = "image/webp";
+    else contentType = "image/jpeg";
+  }
+  return contentType;
+}
+
+/** Step 1 of fast direct browser-to-storage upload: mint a signed PUT URL without proxying file bytes. */
+export async function requestTransferAttachmentUpload(meta: {
+  filename: string;
+  contentType: string;
+  size: number;
+}) {
+  const staff = await requireModule(MODULE);
+  const filename = (meta.filename || "transfer-document").slice(0, 250);
+  const contentType = resolveContentType(meta.contentType, filename);
+
+  if (!ALLOWED_TYPES.includes(contentType)) {
+    return resourceResult({
+      success: false,
+      message: "Only JPG, PNG, WEBP, or PDF files are allowed.",
+    });
+  }
+
+  if (!Number.isInteger(meta.size) || meta.size <= 0 || meta.size > MAX_FILE_BYTES) {
+    return resourceResult({
+      success: false,
+      message: "The file must be between 1 byte and 10 MB.",
+    });
+  }
+
+  try {
+    const address = await requestUpload(filesGateway, staff, {
+      kind: "transfer-attachment",
+      filename,
+      contentType,
+      size: meta.size,
+    });
+
+    if (!address?.uploadUrl || !address?.id) {
+      throw new Error("Invalid upload address from file gateway.");
+    }
+
+    return resourceResult({
+      success: true,
+      message: "Upload URL generated.",
+      data: {
+        fileId: address.id,
+        uploadUrl: address.uploadUrl,
+        contentType,
+        filename,
+      },
+    });
+  } catch (error: any) {
+    console.error("Request transfer attachment upload error:", error);
+    return resourceResult({
+      success: false,
+      message: error?.message || "Failed to initialize file upload.",
+    });
+  }
+}
+
+/** Step 2 of fast direct browser-to-storage upload: confirm the uploaded bytes with file storage. */
+export async function confirmTransferAttachmentUpload(fileId: string) {
+  const staff = await requireModule(MODULE);
+  if (!fileId || !isFileId(fileId)) {
+    return resourceResult({ success: false, message: "Invalid file ID." });
+  }
+
+  let lastConfirmError: any = null;
+  for (let attempt = 1; attempt <= 4; attempt++) {
+    try {
+      if (attempt > 1) {
+        await new Promise((r) => setTimeout(r, attempt * 250));
+      }
+      await filesGateway.confirm(fileId, staff.id);
+      return resourceResult({
+        success: true,
+        message: "Attachment confirmed in file storage.",
+        data: { fileId },
+      });
+    } catch (err: any) {
+      lastConfirmError = err;
+      console.warn(`Confirm transfer attachment attempt ${attempt} failed:`, err?.message || err);
+    }
+  }
+
+  return resourceResult({
+    success: false,
+    message: lastConfirmError?.message || "Failed to confirm attachment with file gateway.",
+  });
+}
 
 export async function uploadTransferAttachmentDirect(formData: FormData) {
   const staff = await requireModule(MODULE);
@@ -14,18 +113,10 @@ export async function uploadTransferAttachmentDirect(formData: FormData) {
     return resourceResult({ success: false, message: "No attachment file provided." });
   }
 
-  let contentType = (file.type || "").toLowerCase();
   const filename = (file.name || "transfer-document").slice(0, 250);
-  if (!contentType || contentType === "application/octet-stream") {
-    const lower = filename.toLowerCase();
-    if (lower.endsWith(".pdf")) contentType = "application/pdf";
-    else if (lower.endsWith(".png")) contentType = "image/png";
-    else if (lower.endsWith(".webp")) contentType = "image/webp";
-    else contentType = "image/jpeg";
-  }
+  const contentType = resolveContentType(file.type, filename);
 
-  const allowedTypes = ["image/jpeg", "image/png", "image/webp", "application/pdf"];
-  if (!allowedTypes.includes(contentType)) {
+  if (!ALLOWED_TYPES.includes(contentType)) {
     return resourceResult({
       success: false,
       message: "Only JPG, PNG, WEBP, or PDF files are allowed.",

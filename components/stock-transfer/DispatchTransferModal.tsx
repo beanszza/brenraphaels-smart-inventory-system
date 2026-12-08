@@ -1,11 +1,11 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
-import { Calendar, Clock, Upload, AlertCircle, FileCheck } from "lucide-react";
+import { Calendar, Clock, Upload, AlertCircle, FileText, Trash2, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { actionResponse } from "@/lib/resources/action-response";
 import { dispatchTransfer } from "@/app/actions/stock-transfer/dispatch";
-import { uploadTransferAttachmentDirect } from "@/app/actions/stock-transfer/transfer-files";
+import { uploadTransferAttachmentFast } from "@/lib/stock-transfer/upload-attachment";
 import { StockTransfer, StockTransferRequest } from "./types";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -29,8 +29,14 @@ export interface DispatchTransferModalProps extends DispatchTransferFormProps {
   open: boolean;
 }
 
-const ALLOWED_FILE_EXTENSIONS = [".jpg", ".jpeg", ".png", ".pdf"];
-const MAX_FILE_SIZE_BYTES = 8 * 1024 * 1024;
+const ALLOWED_FILE_EXTENSIONS = [".jpg", ".jpeg", ".png", ".webp", ".pdf"];
+const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024;
+
+function formatFileSize(bytes: number) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
 
 function formatDateDisplay(dateStr: string | null | undefined) {
   if (!dateStr) return "—";
@@ -66,9 +72,24 @@ function DispatchTransferBody({
   const [actualDispatchDate, setActualDispatchDate] = useState<string>("");
   const [actualDispatchTime, setActualDispatchTime] = useState<string>("");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string>("");
+  const [uploadedProofId, setUploadedProofId] = useState<string | null>(null);
+  const [uploadStatus, setUploadStatus] = useState<"idle" | "uploading" | "uploaded" | "error">("idle");
   const [dispatchRemarks, setDispatchRemarks] = useState<string>("");
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const uploadSeqRef = useRef(0);
+  const uploadPromiseRef = useRef<Promise<string> | null>(null);
+  const previewUrlRef = useRef<string>("");
+
+  useEffect(() => {
+    return () => {
+      if (previewUrlRef.current) {
+        URL.revokeObjectURL(previewUrlRef.current);
+        previewUrlRef.current = "";
+      }
+    };
+  }, []);
 
   const today = new Date();
   const todayStr = today.toISOString().split("T")[0];
@@ -87,7 +108,16 @@ function DispatchTransferBody({
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setActualDispatchDate(currentToday);
       setActualDispatchTime(timeStr);
+      uploadSeqRef.current += 1;
+      uploadPromiseRef.current = null;
+      if (previewUrlRef.current) {
+        URL.revokeObjectURL(previewUrlRef.current);
+        previewUrlRef.current = "";
+      }
       setSelectedFile(null);
+      setPreviewUrl("");
+      setUploadedProofId(null);
+      setUploadStatus("idle");
       setDispatchRemarks("");
       setError(null);
       setShowConfirm(false);
@@ -143,17 +173,61 @@ function DispatchTransferBody({
     const lowerName = file.name.toLowerCase();
     const validExt = ALLOWED_FILE_EXTENSIONS.some((ext) => lowerName.endsWith(ext));
     if (!validExt) {
-      setError("Invalid file format. Please upload a JPG, PNG, or PDF file.");
+      setError("Invalid file format. Please upload a JPG, PNG, WebP, or PDF file.");
       e.target.value = "";
       return;
     }
     if (file.size > MAX_FILE_SIZE_BYTES) {
-      setError("File size exceeds the 8MB limit.");
+      setError("File size exceeds the 10MB limit.");
       e.target.value = "";
       return;
     }
+
+    if (previewUrlRef.current) {
+      URL.revokeObjectURL(previewUrlRef.current);
+      previewUrlRef.current = "";
+    }
+    const nextPreview = file.type.startsWith("image/") ? URL.createObjectURL(file) : "";
+    previewUrlRef.current = nextPreview;
+
     setSelectedFile(file);
+    setPreviewUrl(nextPreview);
+    setUploadedProofId(null);
+    setUploadStatus("uploading");
     setError(null);
+
+    const seq = ++uploadSeqRef.current;
+    const promise = uploadTransferAttachmentFast(file).then(
+      (res) => {
+        if (uploadSeqRef.current === seq) {
+          setUploadedProofId(res.fileId);
+          setUploadStatus("uploaded");
+        }
+        return res.fileId;
+      },
+      (err) => {
+        if (uploadSeqRef.current === seq) {
+          setUploadStatus("error");
+          uploadPromiseRef.current = null;
+        }
+        throw err;
+      }
+    );
+    promise.catch(() => {});
+    uploadPromiseRef.current = promise;
+  };
+
+  const handleRemoveFile = () => {
+    uploadSeqRef.current += 1;
+    uploadPromiseRef.current = null;
+    if (previewUrlRef.current) {
+      URL.revokeObjectURL(previewUrlRef.current);
+      previewUrlRef.current = "";
+    }
+    setSelectedFile(null);
+    setPreviewUrl("");
+    setUploadedProofId(null);
+    setUploadStatus("idle");
   };
 
   const handlePreSubmit = (e: React.FormEvent) => {
@@ -208,18 +282,25 @@ function DispatchTransferBody({
     setLoading(true);
     setError(null);
     try {
-      let uploadedFileId: string | null = null;
-      if (selectedFile) {
-        const fd = new FormData();
-        fd.append("file", selectedFile);
-        const upRes = await uploadTransferAttachmentDirect(fd);
-        if (!upRes.success || !upRes.data?.fileId) {
-          setError(upRes.message || "Failed to upload dispatch proof to file storage.");
+      let uploadedFileId: string | null = uploadedProofId;
+      if (selectedFile && !uploadedFileId) {
+        try {
+          uploadedFileId = uploadPromiseRef.current
+            ? await uploadPromiseRef.current
+            : (await uploadTransferAttachmentFast(selectedFile)).fileId;
+          setUploadedProofId(uploadedFileId);
+          setUploadStatus("uploaded");
+        } catch (upErr: unknown) {
+          setError(
+            upErr instanceof Error
+              ? upErr.message
+              : "Failed to upload dispatch proof to file storage."
+          );
+          setUploadStatus("error");
           setLoading(false);
           setShowConfirm(false);
           return;
         }
-        uploadedFileId = upRes.data.fileId;
       }
 
       const dispatchMetadata = {
@@ -481,49 +562,112 @@ function DispatchTransferBody({
               </div>
             </div>
 
-            {/* Compact horizontal upload dropzone */}
+            {/* Upload photo dropzone */}
             <div className="space-y-2.5">
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept=".pdf,.jpg,.jpeg,.png"
-                onChange={handleFileChange}
-                className="hidden"
-              />
-              <div
-                onClick={() => fileInputRef.current?.click()}
-                className="rounded-inner border border-dashed border-input hover:border-primary/50 bg-surface hover:bg-page px-3.5 py-3 flex items-center gap-3 cursor-pointer transition-colors"
-              >
-                <Upload className="w-4.5 h-4.5 text-primary shrink-0" />
-                <div className="min-w-0 flex-1">
-                  <p className="type-body font-medium text-ink">
-                    Dispatch documents or proof photo <span className="text-destructive">*</span>
-                  </p>
-                  <p className="type-caption text-ink-muted">
-                    Delivery receipt, loading photo, or signed slip · JPG, PNG, PDF up to 8MB
-                  </p>
-                </div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="flex items-center gap-1 type-label-field text-ink-strong">
+                  <span>Dispatch documents or proof photo</span>
+                  <span className="text-destructive">*</span>
+                </label>
+                {!selectedFile ? (
+                  <span className="type-caption font-medium text-destructive">
+                    Required to confirm dispatch
+                  </span>
+                ) : (
+                  <span className="type-caption text-ink-disabled">
+                    JPG, PNG, or PDF up to 10 MB
+                  </span>
+                )}
               </div>
 
-              {selectedFile && (
-                <div className="flex items-center justify-between px-3 py-2.5 rounded-control border border-border bg-page">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <FileCheck className="w-4 h-4 text-status-green-fg shrink-0" />
-                    <span className="type-body-secondary text-ink truncate">
-                      {selectedFile.name} · {(selectedFile.size / 1024).toFixed(1)} KB
-                    </span>
+              {selectedFile ? (
+                <div className="rounded-inner border border-input bg-page p-3 space-y-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="size-9 rounded-control bg-status-purple-bg text-status-purple-fg flex items-center justify-center shrink-0">
+                        <FileText className="w-4 h-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="type-body-secondary font-medium text-ink truncate">
+                          {selectedFile.name}
+                        </p>
+                        <p className="type-caption text-ink-muted flex items-center gap-1.5">
+                          <span>{formatFileSize(selectedFile.size)}</span>
+                          <span>·</span>
+                          {uploadStatus === "uploading" ? (
+                            <span className="inline-flex items-center gap-1 text-primary font-medium">
+                              <Loader2 className="w-3 h-3 animate-spin" />
+                              Uploading...
+                            </span>
+                          ) : uploadStatus === "uploaded" ? (
+                            <span className="text-status-green-fg font-medium">Saved to storage</span>
+                          ) : uploadStatus === "error" ? (
+                            <span className="text-destructive font-medium">Will retry on submit</span>
+                          ) : (
+                            <span>Ready to upload</span>
+                          )}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <label className="cursor-pointer h-8 px-2.5 rounded-control border border-border bg-surface hover:bg-subtle type-caption font-medium text-ink transition-colors inline-flex items-center gap-1.5">
+                        <Upload className="w-3.5 h-3.5" />
+                        <span>Change</span>
+                        <input
+                          ref={fileInputRef}
+                          type="file"
+                          accept=".pdf,.jpg,.jpeg,.png,.webp"
+                          onClick={(e) => {
+                            (e.target as HTMLInputElement).value = "";
+                          }}
+                          onChange={handleFileChange}
+                          className="hidden"
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        onClick={handleRemoveFile}
+                        className="h-8 px-2.5 rounded-control border border-notice-danger-border bg-surface text-destructive hover:bg-notice-danger-bg type-caption font-medium transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Remove</span>
+                      </button>
+                    </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setSelectedFile(null);
-                    }}
-                    className="type-body-secondary font-medium text-destructive hover:underline px-2 py-0.5 cursor-pointer shrink-0"
-                  >
-                    Remove
-                  </button>
+
+                  {previewUrl && (
+                    <div className="flex justify-center rounded-control border border-topbar bg-surface p-2">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={previewUrl}
+                        alt="Dispatch proof"
+                        className="max-h-48 rounded-control object-contain"
+                      />
+                    </div>
+                  )}
                 </div>
+              ) : (
+                <label className="flex flex-col items-center justify-center rounded-inner border border-dashed border-input bg-page py-6 px-4 text-center hover:border-primary hover:bg-tint-selected/40 transition-colors cursor-pointer">
+                  <div className="size-9 rounded-pill border border-input bg-surface flex items-center justify-center text-ink-muted mb-2">
+                    <Upload className="w-4 h-4" />
+                  </div>
+                  <span className="type-body-secondary font-medium text-ink">
+                    Click to upload dispatch proof or photo
+                  </span>
+                  <span className="type-caption text-ink-muted mt-0.5">
+                    Delivery receipt, loading photo, or signed slip · JPG, PNG, or PDF up to 10 MB
+                  </span>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept=".pdf,.jpg,.jpeg,.png,.webp"
+                    onClick={(e) => {
+                      (e.target as HTMLInputElement).value = "";
+                    }}
+                    onChange={handleFileChange}
+                    className="hidden"
+                  />
+                </label>
               )}
             </div>
 

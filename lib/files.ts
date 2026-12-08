@@ -43,6 +43,7 @@ export function requireFileRef(ref: unknown): string | null {
 export const DELIVERY_SCHEDULED_PROOF = { entityType: "delivery", role: "scheduled proof" } as const;
 export const DELIVERY_ARRIVAL_PROOF = { entityType: "delivery", role: "arrival proof" } as const;
 export const TRANSFER_BOOKING_PROOF = { entityType: "stock-transfer", role: "booking proof" } as const;
+export const TRANSFER_DISPATCH_PROOF = { entityType: "stock-transfer", role: "dispatch proof" } as const;
 
 /**
  * Labels an already-confirmed file with the record that now holds it. Best effort: the record is

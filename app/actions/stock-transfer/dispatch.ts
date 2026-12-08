@@ -9,6 +9,8 @@ import { dispatchTransferManifestToPos } from "@/lib/pos/client";
 import { ensureBranchRequestColumns } from "@/lib/stock-transfer/ensure-branch-request-tables";
 import { isAdminStaff } from "@/lib/auth-roles";
 import { getTodayDateString } from "@/lib/date-limits";
+import { isFileId, linkSavedFile, TRANSFER_DISPATCH_PROOF } from "@/lib/files";
+import { filesGateway } from "@/lib/gateway/files";
 
 export async function dispatchTransfer(idInput: number, body: any = {}) {
   const staff = await requireModule("Stock Transfer");
@@ -22,7 +24,7 @@ export async function dispatchTransfer(idInput: number, body: any = {}) {
     if (isNaN(transferId)) {
       return refuse("Invalid transfer ID.");
     }
-    const { driverName, vehiclePlate, courierName, actualDispatchDate, actualDispatchTime, proofFileName, notes } = body;
+    const { driverName, vehiclePlate, courierName, actualDispatchDate, actualDispatchTime, proofFileName, proofDataUrl, notes } = body;
 
     if (actualDispatchDate !== undefined && actualDispatchDate !== null) {
       const dateStr = String(actualDispatchDate).split("T")[0];
@@ -36,6 +38,8 @@ export async function dispatchTransfer(idInput: number, body: any = {}) {
       return refuse("Dispatch proof document or photo is required.");
     }
 
+    let dispatchProofFileId: string | null =
+      typeof proofDataUrl === "string" && isFileId(proofDataUrl.trim()) ? proofDataUrl.trim() : null;
     let finalNotes = notes;
     if (notes && typeof notes === "string") {
       let parsed: any = null;
@@ -47,6 +51,17 @@ export async function dispatchTransfer(idInput: number, body: any = {}) {
       if (parsed && typeof parsed === "object") {
         if ("proofFileName" in parsed && !String(parsed.proofFileName || "").trim()) {
           return refuse("Dispatch proof document or photo is required.");
+        }
+        if (!dispatchProofFileId) {
+          const candidate =
+            typeof parsed.proofFileId === "string"
+              ? parsed.proofFileId.trim()
+              : typeof parsed.proofDataUrl === "string"
+                ? parsed.proofDataUrl.trim()
+                : "";
+          if (candidate && isFileId(candidate)) {
+            dispatchProofFileId = candidate;
+          }
         }
         if (parsed.actualDispatchDate) {
           const dStr = String(parsed.actualDispatchDate).split("T")[0];
@@ -334,8 +349,11 @@ export async function dispatchTransfer(idInput: number, body: any = {}) {
           lotDeductions,
         },
       }),
-      // External POS sync runs asynchronously after the DB transaction commits
+      // Link dispatch proof in file storage & sync external POS asynchronously after DB commit
       async () => {
+        if (dispatchProofFileId) {
+          await linkSavedFile(filesGateway, staff, TRANSFER_DISPATCH_PROOF, transfer.TransferId, dispatchProofFileId);
+        }
         try {
           await dispatchTransferManifestToPos({
             transferId: unifiedNumber,

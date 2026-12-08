@@ -1,11 +1,11 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
-import { AlertCircle, Upload, FileCheck } from "lucide-react";
+import { AlertCircle, Upload, FileText, Trash2, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { actionResponse } from "@/lib/resources/action-response";
 import { scheduleTransfer } from "@/app/actions/stock-transfer/transfers";
-import { uploadTransferAttachmentDirect } from "@/app/actions/stock-transfer/transfer-files";
+import { uploadTransferAttachmentFast } from "@/lib/stock-transfer/upload-attachment";
 import { StockTransferRequest } from "./types";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
@@ -28,8 +28,14 @@ export interface ScheduleTransferModalProps extends ScheduleTransferFormProps {
   open: boolean;
 }
 
-const ALLOWED_FILE_EXTENSIONS = [".jpg", ".jpeg", ".png", ".pdf"];
-const MAX_FILE_SIZE_BYTES = 8 * 1024 * 1024;
+const ALLOWED_FILE_EXTENSIONS = [".jpg", ".jpeg", ".png", ".webp", ".pdf"];
+const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024;
+
+function formatFileSize(bytes: number) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
 const NAME_PATTERN = /^[A-Za-zÀ-ÖØ-öø-ÿ\s'\-.]+$/;
 const PLATE_PATTERN = /^[A-Za-z0-9\s\-]{1,10}$/;
 const BOOKING_REF_PATTERN = /^[A-Za-z0-9\-]{1,40}$/;
@@ -101,9 +107,24 @@ function ScheduleTransferBody({
 
   // Document attachment
   const [attachmentFile, setAttachmentFile] = useState<File | null>(null);
+  const [attachmentPreviewUrl, setAttachmentPreviewUrl] = useState<string>("");
+  const [uploadedAttachmentId, setUploadedAttachmentId] = useState<string | null>(null);
+  const [uploadStatus, setUploadStatus] = useState<"idle" | "uploading" | "uploaded" | "error">("idle");
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const uploadSeqRef = useRef(0);
+  const uploadPromiseRef = useRef<Promise<string> | null>(null);
+  const previewUrlRef = useRef<string>("");
 
   const [schedulingRemarks, setSchedulingRemarks] = useState<string>("");
+
+  useEffect(() => {
+    return () => {
+      if (previewUrlRef.current) {
+        URL.revokeObjectURL(previewUrlRef.current);
+        previewUrlRef.current = "";
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (active && request) {
@@ -117,7 +138,16 @@ function ScheduleTransferBody({
       setDriverLastName("");
       setDriverContact("");
       setTransferFee("");
+      uploadSeqRef.current += 1;
+      uploadPromiseRef.current = null;
+      if (previewUrlRef.current) {
+        URL.revokeObjectURL(previewUrlRef.current);
+        previewUrlRef.current = "";
+      }
       setAttachmentFile(null);
+      setAttachmentPreviewUrl("");
+      setUploadedAttachmentId(null);
+      setUploadStatus("idle");
       setSchedulingRemarks("");
       setFormError(null);
       setShowConfirm(false);
@@ -139,17 +169,62 @@ function ScheduleTransferBody({
     const lowerName = file.name.toLowerCase();
     const validExt = ALLOWED_FILE_EXTENSIONS.some((ext) => lowerName.endsWith(ext));
     if (!validExt) {
-      setFormError("Invalid file format. Please upload a JPG, PNG, or PDF file.");
+      setFormError("Invalid file format. Please upload a JPG, PNG, WebP, or PDF file.");
       e.target.value = "";
       return;
     }
     if (file.size > MAX_FILE_SIZE_BYTES) {
-      setFormError("File size exceeds the 8MB limit.");
+      setFormError("File size exceeds the 10MB limit.");
       e.target.value = "";
       return;
     }
+
+    if (previewUrlRef.current) {
+      URL.revokeObjectURL(previewUrlRef.current);
+      previewUrlRef.current = "";
+    }
+    const nextPreview = file.type.startsWith("image/") ? URL.createObjectURL(file) : "";
+    previewUrlRef.current = nextPreview;
+
     setAttachmentFile(file);
+    setAttachmentPreviewUrl(nextPreview);
+    setUploadedAttachmentId(null);
+    setUploadStatus("uploading");
     setFormError(null);
+
+    const seq = ++uploadSeqRef.current;
+    const promise = uploadTransferAttachmentFast(file).then(
+      (res) => {
+        if (uploadSeqRef.current === seq) {
+          setUploadedAttachmentId(res.fileId);
+          setUploadStatus("uploaded");
+        }
+        return res.fileId;
+      },
+      (err) => {
+        if (uploadSeqRef.current === seq) {
+          setUploadStatus("error");
+          uploadPromiseRef.current = null;
+        }
+        throw err;
+      }
+    );
+    // Prevent unhandled rejection if user doesn't submit immediately
+    promise.catch(() => {});
+    uploadPromiseRef.current = promise;
+  };
+
+  const handleRemoveFile = () => {
+    uploadSeqRef.current += 1;
+    uploadPromiseRef.current = null;
+    if (previewUrlRef.current) {
+      URL.revokeObjectURL(previewUrlRef.current);
+      previewUrlRef.current = "";
+    }
+    setAttachmentFile(null);
+    setAttachmentPreviewUrl("");
+    setUploadedAttachmentId(null);
+    setUploadStatus("idle");
   };
 
   const handlePreSubmit = (e: React.FormEvent) => {
@@ -240,18 +315,25 @@ function ScheduleTransferBody({
         throw new Error("No products found in this request to schedule.");
       }
 
-      let uploadedFileId: string | null = null;
-      if (attachmentFile) {
-        const fd = new FormData();
-        fd.append("file", attachmentFile);
-        const upRes = await uploadTransferAttachmentDirect(fd);
-        if (!upRes.success || !upRes.data?.fileId) {
-          setFormError(upRes.message || "Failed to upload transfer attachment to file storage.");
+      let uploadedFileId: string | null = uploadedAttachmentId;
+      if (attachmentFile && !uploadedFileId) {
+        try {
+          uploadedFileId = uploadPromiseRef.current
+            ? await uploadPromiseRef.current
+            : (await uploadTransferAttachmentFast(attachmentFile)).fileId;
+          setUploadedAttachmentId(uploadedFileId);
+          setUploadStatus("uploaded");
+        } catch (upErr: unknown) {
+          setFormError(
+            upErr instanceof Error
+              ? upErr.message
+              : "Failed to upload transfer attachment to file storage."
+          );
+          setUploadStatus("error");
           setLoading(false);
           setShowConfirm(false);
           return;
         }
-        uploadedFileId = upRes.data.fileId;
       }
 
       const scheduleMetadata = {
@@ -599,47 +681,110 @@ function ScheduleTransferBody({
             </div>
 
             <div className="space-y-2.5">
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept=".jpg,.jpeg,.png,.pdf"
-                onChange={handleFileChange}
-                className="hidden"
-              />
-              <div
-                onClick={() => fileInputRef.current?.click()}
-                className="rounded-inner border border-dashed border-input hover:border-primary/50 bg-surface hover:bg-page px-3.5 py-3 flex items-center gap-3 cursor-pointer transition-colors"
-              >
-                <Upload className="w-4.5 h-4.5 text-primary shrink-0" />
-                <div className="min-w-0 flex-1">
-                  <p className="type-body font-medium text-ink">
-                    Proof of booking / transaction receipt <span className="text-destructive">*</span>
-                  </p>
-                  <p className="type-caption text-ink-muted">
-                    Lalamove/Grab screenshot or delivery receipt · JPG, PNG, PDF up to 8MB
-                  </p>
-                </div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="flex items-center gap-1 type-label-field text-ink-strong">
+                  <span>Proof of booking / transaction receipt</span>
+                  <span className="text-destructive">*</span>
+                </label>
+                {!attachmentFile ? (
+                  <span className="type-caption font-medium text-destructive">
+                    Required to schedule transfer
+                  </span>
+                ) : (
+                  <span className="type-caption text-ink-disabled">
+                    JPG, PNG, or PDF up to 10 MB
+                  </span>
+                )}
               </div>
 
-              {attachmentFile && (
-                <div className="flex items-center justify-between px-3 py-2.5 rounded-control border border-border bg-page">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <FileCheck className="w-4 h-4 text-status-green-fg shrink-0" />
-                    <span className="type-body-secondary text-ink truncate">
-                      {attachmentFile.name} · {(attachmentFile.size / 1024).toFixed(1)} KB
-                    </span>
+              {attachmentFile ? (
+                <div className="rounded-inner border border-input bg-page p-3 space-y-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="size-9 rounded-control bg-status-purple-bg text-status-purple-fg flex items-center justify-center shrink-0">
+                        <FileText className="w-4 h-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="type-body-secondary font-medium text-ink truncate">
+                          {attachmentFile.name}
+                        </p>
+                        <p className="type-caption text-ink-muted flex items-center gap-1.5">
+                          <span>{formatFileSize(attachmentFile.size)}</span>
+                          <span>·</span>
+                          {uploadStatus === "uploading" ? (
+                            <span className="inline-flex items-center gap-1 text-primary font-medium">
+                              <Loader2 className="w-3 h-3 animate-spin" />
+                              Uploading...
+                            </span>
+                          ) : uploadStatus === "uploaded" ? (
+                            <span className="text-status-green-fg font-medium">Saved to storage</span>
+                          ) : uploadStatus === "error" ? (
+                            <span className="text-destructive font-medium">Will retry on submit</span>
+                          ) : (
+                            <span>Ready to upload</span>
+                          )}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <label className="cursor-pointer h-8 px-2.5 rounded-control border border-border bg-surface hover:bg-subtle type-caption font-medium text-ink transition-colors inline-flex items-center gap-1.5">
+                        <Upload className="w-3.5 h-3.5" />
+                        <span>Change</span>
+                        <input
+                          ref={fileInputRef}
+                          type="file"
+                          accept=".jpg,.jpeg,.png,.webp,.pdf"
+                          onClick={(e) => {
+                            (e.target as HTMLInputElement).value = "";
+                          }}
+                          onChange={handleFileChange}
+                          className="hidden"
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        onClick={handleRemoveFile}
+                        className="h-8 px-2.5 rounded-control border border-notice-danger-border bg-surface text-destructive hover:bg-notice-danger-bg type-caption font-medium transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Remove</span>
+                      </button>
+                    </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setAttachmentFile(null);
-                    }}
-                    className="type-body-secondary font-medium text-destructive hover:underline px-2 py-0.5 cursor-pointer shrink-0"
-                  >
-                    Remove
-                  </button>
+
+                  {attachmentPreviewUrl && (
+                    <div className="flex justify-center rounded-control border border-topbar bg-surface p-2">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={attachmentPreviewUrl}
+                        alt="Proof of booking"
+                        className="max-h-48 rounded-control object-contain"
+                      />
+                    </div>
+                  )}
                 </div>
+              ) : (
+                <label className="flex flex-col items-center justify-center rounded-inner border border-dashed border-input bg-page py-6 px-4 text-center hover:border-primary hover:bg-tint-selected/40 transition-colors cursor-pointer">
+                  <div className="size-9 rounded-pill border border-input bg-surface flex items-center justify-center text-ink-muted mb-2">
+                    <Upload className="w-4 h-4" />
+                  </div>
+                  <span className="type-body-secondary font-medium text-ink">
+                    Click to upload receipt or proof photo
+                  </span>
+                  <span className="type-caption text-ink-muted mt-0.5">
+                    Lalamove/Grab screenshot or delivery receipt · JPG, PNG, or PDF up to 10 MB
+                  </span>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept=".jpg,.jpeg,.png,.webp,.pdf"
+                    onClick={(e) => {
+                      (e.target as HTMLInputElement).value = "";
+                    }}
+                    onChange={handleFileChange}
+                    className="hidden"
+                  />
+                </label>
               )}
             </div>
 
