@@ -7,6 +7,10 @@ import {
   type Insight,
   type InsightRun,
 } from "@/lib/ai-insights/types";
+import {
+  createBrenRaphaelsReport,
+  formatReportDateTime,
+} from "@/lib/pdf/report-template";
 
 function escapeHtml(val: string | number | null | undefined): string {
   const s = val === null || val === undefined ? "" : String(val);
@@ -50,58 +54,35 @@ function pdfText(value: string): string {
 }
 
 /**
- * Downloads a formatted A4 PDF report using the exact Bren Raphael's PR / PO PDF header and tables.
+ * Downloads a formatted A4 PDF report aligned with the Bren Raphael's cross-system report template.
  */
 export async function downloadAiInsightsPdf(run: InsightRun, activeInsights: Insight[]) {
-  const jspdfModule = await import("jspdf");
-  const jsPDF = jspdfModule.jsPDF;
-  const autoTableModule = await import("jspdf-autotable");
-  const autoTable = autoTableModule.default;
-
-  const doc = new jsPDF({ format: "a4", orientation: "portrait" });
   const meta = formatGeneratedMeta(run.createdAt);
   const periodText = run.days === 7 ? "Last 7 Days" : "Last 30 Days";
 
-  // ─── Company Header (exact PR / PO PDF format) ───
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(14);
-  doc.setTextColor(20, 20, 20);
-  doc.text("BREN RAPHAEL'S UBE JAM & HALAYA", 14, 20);
+  const report = await createBrenRaphaelsReport({
+    title: "AI Insights Report",
+    subtitle: periodText,
+    context: "Admin Executive Advisory",
+    generatedAt: run.createdAt,
+  });
 
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(8.5);
-  doc.setTextColor(80, 80, 80);
-  doc.text("Block 14 Lot1A, Marigman St., San Roque,", 14, 25);
-  doc.text("Antipolo, 1870 Rizal", 14, 29);
-  doc.text("Contact: (02) 8650-1234 | info@brenraphaels.com", 14, 33);
+  report.addMetaStrip([
+    { label: "ANALYSIS PERIOD", value: periodText },
+    { label: "ENGINE", value: run.model ?? "Rules-only" },
+    { label: "CONFIDENCE", value: run.confidence ? CONFIDENCE_LABELS[run.confidence] : "N/A" },
+    { label: "GENERATED", value: formatReportDateTime(run.createdAt) },
+  ]);
 
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(8);
-  doc.setTextColor(91, 42, 134);
-  doc.text("AI INSIGHTS EXECUTIVE REPORT", 196, 20, { align: "right" });
+  report.addKpiCards([
+    { label: "Stock-out watch", value: String(run.stats.stockWatch.value), note: run.stats.stockWatch.note },
+    { label: "Expiry risk (14d)", value: String(run.stats.expiryRisk.value), note: run.stats.expiryRisk.note },
+    { label: "Supplier alerts", value: String(run.stats.supplierAlerts.value), note: run.stats.supplierAlerts.note },
+    { label: "Batch QC pass", value: String(run.stats.batchQcPass.value), note: run.stats.batchQcPass.note },
+  ]);
 
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(10);
-  doc.setTextColor(20, 20, 20);
-  doc.text(periodText, 196, 26, { align: "right" });
-
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(8);
-  doc.setTextColor(80, 80, 80);
-  doc.text(`Generated: ${meta.date} ${meta.time}`, 196, 32, { align: "right" });
-
-  doc.setDrawColor(30, 30, 30);
-  doc.setLineWidth(0.6);
-  doc.line(14, 38, 196, 38);
-
-  let cursorY = 44;
-
-  // ─── 1. Executive Brief Box ───
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(9.5);
-  doc.setTextColor(42, 15, 63);
-  doc.text("1. EXECUTIVE BRIEF", 14, cursorY);
-  cursorY += 3;
+  // ─── 1. Executive Brief ───
+  report.addSectionHeading("1. Executive brief", "Advisory summary computed from live IMS records");
 
   const briefSummary = pdfText(
     !run.enoughData
@@ -116,82 +97,43 @@ export async function downloadAiInsightsPdf(run: InsightRun, activeInsights: Ins
       run.confidence ? CONFIDENCE_LABELS[run.confidence] : "N/A"
     } | Mode: Advisory only (no automated inventory changes)`,
   );
+  report.addCalloutBox(`${briefSummary}\n\n${metaLine}`);
 
-  autoTable(doc, {
-    startY: cursorY,
-    body: [[`${briefSummary}\n\n${metaLine}`]],
-    theme: "grid",
-    styles: {
-      fontSize: 8.5,
-      cellPadding: 4,
-      fillColor: [247, 243, 251],
-      textColor: [24, 24, 27],
-      lineColor: [233, 221, 247],
-      lineWidth: 0.3,
-    },
-    margin: { left: 14, right: 14 },
-  });
-  cursorY = ((doc as unknown as { lastAutoTable?: { finalY?: number } }).lastAutoTable?.finalY ?? cursorY + 20) + 9;
-
-  const addTable = (title: string, head: string[], body: (string | number)[][]) => {
-    if (cursorY > 250) {
-      doc.addPage();
-      cursorY = 20;
-    }
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(9.5);
-    doc.setTextColor(42, 15, 63);
-    doc.text(title, 14, cursorY);
-
-    autoTable(doc, {
-      startY: cursorY + 3,
-      head: [head],
-      body: body.length
-        ? body.map((row) => row.map((c) => (typeof c === "string" ? pdfText(c) : c)))
-        : [["No records flagged for this period.", ...Array(head.length - 1).fill("")]],
-      theme: "grid",
-      styles: { fontSize: 8, cellPadding: 2.8, lineColor: [220, 220, 226], lineWidth: 0.25 },
-      headStyles: { fillColor: [91, 42, 134], textColor: [255, 255, 255], fontStyle: "bold" },
-      alternateRowStyles: { fillColor: [247, 243, 251] },
-      margin: { left: 14, right: 14 },
-    });
-
-    const finalY = (doc as unknown as { lastAutoTable?: { finalY?: number } }).lastAutoTable?.finalY;
-    cursorY = (finalY ?? cursorY + 20) + 9;
-  };
-
-  // ─── 2. KPI Summary ───
-  addTable(
-    "2. KEY OPERATIONAL METRICS",
-    ["Metric", "Value", "Status / Notes"],
-    [
+  // ─── 2. Key Operational Metrics ───
+  report.addSectionHeading("2. Key operational metrics", "Snapshot across stock watch, expiry, suppliers, QC, and demand");
+  report.addTable({
+    head: ["Metric", "Value", "Status / Notes"],
+    body: [
       ["Stock-out watch", run.stats.stockWatch.value, run.stats.stockWatch.note],
       ["Expiry risk (14d)", run.stats.expiryRisk.value, run.stats.expiryRisk.note],
       ["Supplier alerts", run.stats.supplierAlerts.value, run.stats.supplierAlerts.note],
       ["Batch QC pass", run.stats.batchQcPass.value, run.stats.batchQcPass.note],
       ["Branch demand", run.stats.branchDemand.value, run.stats.branchDemand.note],
     ],
-  );
+    emptyMessage: "No records flagged for this period.",
+  });
 
   // ─── 3. Active Insights & Recommended Actions ───
-  addTable(
-    "3. ACTIVE INSIGHTS & RECOMMENDED ACTIONS",
-    ["Priority", "Category", "Headline", "Based On", "Recommended Action"],
-    activeInsights.map((i) => [
+  report.addSectionHeading("3. Active insights & recommended actions", "Prioritized operational items requiring review");
+  report.addTable({
+    head: ["Priority", "Category", "Headline", "Based On", "Recommended Action"],
+    body: activeInsights.map((i) => [
       PRIORITY_LABELS[i.priority],
       CATEGORY_LABELS[i.category],
       i.headline,
       i.basedOn,
       i.ai ?? i.nextStep,
     ]),
-  );
+    emptyMessage: "No records flagged for this period.",
+    fontSize: 7.8,
+  });
 
   // ─── 4. Stock-Out Watchlist ───
   if (run.facts.stockRisks.length > 0) {
-    addTable(
-      "4. STOCK-OUT WATCHLIST",
-      ["Item", "On Hand", "Min Level", "Usage / Day", "Est. Cover", "Open PO"],
-      run.facts.stockRisks.slice(0, 12).map((s) => [
+    report.addSectionHeading("4. Stock-out watchlist", "Items approaching minimum stock threshold based on recent usage");
+    report.addTable({
+      head: ["Item", "On Hand", "Min Level", "Usage / Day", "Est. Cover", "Open PO"],
+      body: run.facts.stockRisks.slice(0, 12).map((s) => [
         s.name,
         `${s.stock} ${s.unit}`,
         `${s.minStock} ${s.unit}`,
@@ -199,40 +141,36 @@ export async function downloadAiInsightsPdf(run: InsightRun, activeInsights: Ins
         `~${s.daysLeft}d`,
         s.nextPoNumber ? `${s.nextPoNumber} (${s.openPoQty} ${s.unit})` : "None",
       ]),
-    );
+      fontSize: 7.8,
+    });
   }
 
   // ─── 5. FEFO Expiring Lots (Next 14 Days) ───
   if (run.facts.expiringLots.length > 0) {
-    addTable(
-      "5. FEFO EXPIRING LOTS (NEXT 14 DAYS)",
-      ["Lot Code", "Item", "Qty Left", "Days to Expiry", "Value at Risk"],
-      run.facts.expiringLots.slice(0, 12).map((l) => [
+    report.addSectionHeading("5. FEFO expiring lots (next 14 days)", "Lots requiring priority use or disposition");
+    report.addTable({
+      head: ["Lot Code", "Item", "Qty Left", "Days to Expiry", "Value at Risk"],
+      body: run.facts.expiringLots.slice(0, 12).map((l) => [
         l.lotCode,
         l.itemName,
         `${l.qtyRemaining} ${l.unit}`,
         l.daysToExpiry <= 0 ? "Expired / Today" : `${l.daysToExpiry}d`,
         `PHP ${Math.round(l.valueAtRisk).toLocaleString("en-PH")}`,
       ]),
-    );
+      fontSize: 7.8,
+    });
   }
 
-  // Page footers
-  const pageCount = doc.getNumberOfPages();
-  for (let i = 1; i <= pageCount; i += 1) {
-    doc.setPage(i);
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(7.5);
-    doc.setTextColor(120, 120, 130);
-    doc.text(
-      "Bren Raphael's Smart Inventory System | Admin AI Insights Report (Advisory Only)",
-      14,
-      288,
-    );
-    doc.text(`Page ${i} of ${pageCount}`, 196, 288, { align: "right" });
-  }
+  report.addReportNotes([
+    "Advisory only: no automated inventory, procurement, or production changes are executed from this report.",
+  ]);
 
-  doc.save(`bren-raphaels-ai-insights-${run.days}d-${meta.stamp}.pdf`);
+  report.addSignatures([
+    { label: "Prepared by", name: "System Administrator" },
+    { label: "Signature" },
+  ]);
+
+  report.finalizeAndSave(`bren-raphaels-ai-insights-${run.days}d-${meta.stamp}.pdf`);
 }
 
 /**

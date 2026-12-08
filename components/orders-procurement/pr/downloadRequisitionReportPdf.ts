@@ -1,3 +1,10 @@
+import {
+  createBrenRaphaelsReport,
+  formatReportDate,
+  formatReportDateTime,
+  formatReportMoney,
+} from "@/lib/pdf/report-template";
+
 export interface RequisitionLifecycleReportData {
   requisition: {
     prId: number;
@@ -137,233 +144,152 @@ export interface RequisitionLifecycleReportData {
   }>;
 }
 
-const fmtDate = (d?: string | Date | null) =>
-  d ? new Date(d).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "—";
+export async function downloadRequisitionReportPdf(reportData: RequisitionLifecycleReportData) {
+  const generatedAt = new Date();
+  const { requisition: pr } = reportData;
 
-const fmtMoney = (n: number) =>
-  `PHP ${Number(n || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const report = await createBrenRaphaelsReport({
+    title: "Procurement Lifecycle Report",
+    subtitle: pr.prNumber,
+    context: `Status: ${pr.status} · Priority: ${pr.priority}`,
+    generatedAt,
+  });
 
-export async function downloadRequisitionReportPdf(report: RequisitionLifecycleReportData) {
-  const jspdfModule = await import("jspdf");
-  const jsPDF = jspdfModule.jsPDF || (jspdfModule as any).default;
-  const autoTableModule = await import("jspdf-autotable");
-  const autoTable = (autoTableModule as any).default || autoTableModule;
-
-  const doc = new jsPDF({ format: "a4", orientation: "portrait" });
-  const { requisition: pr } = report;
-
-  // Header
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(14);
-  doc.setTextColor(20, 20, 20);
-  doc.text("BREN RAPHAEL'S UBE JAM & HALAYA", 14, 20);
-
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(8.5);
-  doc.setTextColor(80, 80, 80);
-  doc.text("End-to-End Procurement Lifecycle Report", 14, 25);
-  doc.text(`Generated: ${new Date().toLocaleString("en-US")}`, 14, 29.5);
-
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(8);
-  doc.setTextColor(100, 100, 100);
-  doc.text("PURCHASE REQUISITION NO:", 196, 20, { align: "right" });
-  doc.setFontSize(12);
-  doc.setTextColor(20, 20, 20);
-  doc.text(pr.prNumber, 196, 26, { align: "right" });
-  doc.setFontSize(8);
-  doc.setTextColor(60, 60, 60);
-  doc.text(`STATUS: ${pr.status.toUpperCase()} | PRIORITY: ${pr.priority.toUpperCase()}`, 196, 31.5, { align: "right" });
-
-  doc.setDrawColor(30, 30, 30);
-  doc.setLineWidth(0.5);
-  doc.line(14, 35, 196, 35);
-
-  let y = 41;
-  const ensureSpace = (needed = 28) => {
-    if (y + needed > 278) {
-      doc.addPage();
-      y = 18;
-    }
-  };
-  const sectionTitle = (title: string) => {
-    ensureSpace(24);
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(10);
-    doc.setTextColor(91, 42, 134);
-    doc.text(title, 14, y);
-    y += 4;
-  };
-  const nextY = () => ((doc as any).lastAutoTable?.finalY ?? y) + 7;
+  report.addMetaStrip([
+    { label: "REQUISITION NO.", value: pr.prNumber, subValue: `Department: ${pr.department || "Inventory"}` },
+    { label: "REQUEST / REQUIRED", value: formatReportDate(pr.requestDate), subValue: `Required: ${formatReportDate(pr.requiredDate)}` },
+    { label: "REQUESTED BY", value: pr.requestedBy || "-", subValue: `Priority: ${pr.priority || "Medium"}` },
+    { label: "GENERATED", value: formatReportDateTime(generatedAt) },
+  ]);
 
   // Section 1: PR Summary & Items
-  sectionTitle("1. PURCHASE REQUISITION DETAILS");
-  autoTable(doc, {
-    startY: y,
-    theme: "grid",
-    styles: { fontSize: 8, cellPadding: 2.5 },
-    headStyles: { fillColor: [243, 240, 248], textColor: [30, 30, 30], fontStyle: "bold" },
-    head: [["Field", "Details", "Field", "Details"]],
-    body: [
-      ["Requested By", pr.requestedBy || "—", "Department", pr.department || "Inventory"],
-      ["Request Date", fmtDate(pr.requestDate), "Required Date", fmtDate(pr.requiredDate)],
-      ["Purpose", pr.purpose || "—", "Priority", pr.priority || "Medium"],
-      ...(pr.notes ? [["Notes", pr.notes, "Status", pr.status]] : []),
-    ],
-  });
-  y = nextY();
+  report.addSectionHeading(
+    "1. Purchase requisition details",
+    "Requisition metadata and requested supply items",
+  );
+  report.addKeyValueTable([
+    ["Requested By", pr.requestedBy || "-", "Department", pr.department || "Inventory"],
+    ["Request Date", formatReportDate(pr.requestDate), "Required Date", formatReportDate(pr.requiredDate)],
+    ["Purpose", pr.purpose || "-", "Priority", pr.priority || "Medium"],
+    ...(pr.notes ? ([["Notes", pr.notes, "Status", pr.status]] as [string, string, string, string][]) : []),
+  ]);
 
-  autoTable(doc, {
-    startY: y,
-    theme: "striped",
-    styles: { fontSize: 8, cellPadding: 2.5 },
-    headStyles: { fillColor: [91, 42, 134], textColor: [255, 255, 255] },
-    head: [["Supply Code", "Item Name", "UOM", "Requested Qty"]],
+  report.addTable({
+    head: ["Supply Code", "Item Name", "UOM", "Requested Qty"],
     body: pr.items.map((i) => [i.itemCode, i.itemName, i.uomName, String(i.requestedQuantity)]),
+    emptyMessage: "No requested items recorded.",
+    fontSize: 7.8,
   });
-  y = nextY();
 
   // Section 2: Ordering (Purchase Orders)
-  sectionTitle("2. ORDERING — PURCHASE ORDERS");
-  if (report.purchaseOrders.length === 0) {
-    doc.setFont("helvetica", "italic");
-    doc.setFontSize(8.5);
-    doc.setTextColor(110, 110, 110);
-    doc.text("No Purchase Orders recorded.", 14, y + 2);
-    y += 9;
-  } else {
-    autoTable(doc, {
-      startY: y,
-      theme: "striped",
-      styles: { fontSize: 8, cellPadding: 2.5 },
-      headStyles: { fillColor: [91, 42, 134], textColor: [255, 255, 255] },
-      head: [["PO No.", "Supplier", "Order Date", "Status", "Items Ordered", "Total Amount"]],
-      body: report.purchaseOrders.map((po) => [
-        po.poNumber,
-        po.supplierName || "—",
-        fmtDate(po.orderDate),
-        po.status,
-        po.items.map((it) => `${it.itemName}: ${it.quantity} ${it.uom}`).join("; "),
-        fmtMoney(po.totalAmount),
-      ]),
-    });
-    y = nextY();
-  }
+  report.addSectionHeading(
+    "2. Ordering - Purchase orders",
+    "Purchase orders issued under this requisition",
+  );
+  report.addTable({
+    head: ["PO No.", "Supplier", "Order Date", "Status", "Items Ordered", "Total Amount"],
+    body: reportData.purchaseOrders.map((po) => [
+      po.poNumber,
+      po.supplierName || "-",
+      formatReportDate(po.orderDate),
+      po.status,
+      po.items.map((it) => `${it.itemName}: ${it.quantity} ${it.uom}`).join("; "),
+      formatReportMoney(po.totalAmount),
+    ]),
+    emptyMessage: "No Purchase Orders recorded.",
+    fontSize: 7.6,
+  });
 
   // Section 3: Deliveries
-  sectionTitle("3. DELIVERY LOGISTICS");
-  if (report.deliveries.length === 0) {
-    doc.setFont("helvetica", "italic");
-    doc.setFontSize(8.5);
-    doc.setTextColor(110, 110, 110);
-    doc.text("No Deliveries recorded.", 14, y + 2);
-    y += 9;
-  } else {
-    autoTable(doc, {
-      startY: y,
-      theme: "striped",
-      styles: { fontSize: 8, cellPadding: 2.5 },
-      headStyles: { fillColor: [91, 42, 134], textColor: [255, 255, 255] },
-      head: [["Delivery No.", "PO Ref", "Status", "Dispatched", "Arrived", "Items Declared"]],
-      body: report.deliveries.map((d) => [
-        d.deliveryNumber,
-        d.poNumber,
-        d.status,
-        fmtDate(d.dispatchedDate),
-        fmtDate(d.actualArrivalDate),
-        d.items.map((it) => `${it.itemName}: ${it.declaredQuantity} ${it.uom}`).join("; "),
-      ]),
-    });
-    y = nextY();
-  }
+  report.addSectionHeading(
+    "3. Delivery logistics",
+    "Scheduled, dispatched, and arrived shipments",
+  );
+  report.addTable({
+    head: ["Delivery No.", "PO Ref", "Status", "Dispatched", "Arrived", "Items Declared"],
+    body: reportData.deliveries.map((d) => [
+      d.deliveryNumber,
+      d.poNumber,
+      d.status,
+      formatReportDate(d.dispatchedDate),
+      formatReportDate(d.actualArrivalDate),
+      d.items.map((it) => `${it.itemName}: ${it.declaredQuantity} ${it.uom}`).join("; "),
+    ]),
+    emptyMessage: "No Deliveries recorded.",
+    fontSize: 7.6,
+  });
 
   // Section 4: Receiving, QA, Discrepancies, Loss Reports & Returns
-  sectionTitle("4. RECEIVING & QUALITY ASSURANCE");
-  if (report.goodsReceipts.length > 0) {
-    autoTable(doc, {
-      startY: y,
-      theme: "striped",
-      styles: { fontSize: 8, cellPadding: 2.5 },
-      headStyles: { fillColor: [91, 42, 134], textColor: [255, 255, 255] },
-      head: [["GRN No.", "Delivery Ref", "Received Date", "Received By", "Status", "Line Summary"]],
-      body: report.goodsReceipts.map((g) => [
+  report.addSectionHeading(
+    "4. Receiving & quality assurance",
+    "Goods receipts, quality inspections, discrepancies, loss reports, and returns",
+  );
+
+  if (reportData.goodsReceipts.length > 0) {
+    report.addTable({
+      head: ["GRN No.", "Delivery Ref", "Received Date", "Received By", "Status", "Line Summary"],
+      body: reportData.goodsReceipts.map((g) => [
         g.grnNumber,
-        g.deliveryNumber || "—",
-        fmtDate(g.receivedDate),
-        g.receivedBy || "—",
+        g.deliveryNumber || "-",
+        formatReportDate(g.receivedDate),
+        g.receivedBy || "-",
         g.status,
         g.items
           .map((gi) => `${gi.itemName}: ${gi.deliveredQuantity} ${gi.uom} (${gi.varianceType}${gi.varianceQuantity ? ` ${gi.varianceQuantity}` : ""})`)
           .join("; "),
       ]),
+      fontSize: 7.5,
     });
-    y = nextY();
   }
 
-  if (report.qualityInspections.length > 0) {
-    autoTable(doc, {
-      startY: y,
-      theme: "striped",
-      styles: { fontSize: 8, cellPadding: 2.5 },
-      headStyles: { fillColor: [91, 42, 134], textColor: [255, 255, 255] },
-      head: [["QA Inspection", "GRN Ref", "Inspector", "Status", "Accepted / Rejected", "Completed"]],
-      body: report.qualityInspections.map((q) => [
+  if (reportData.qualityInspections.length > 0) {
+    report.addTable({
+      head: ["QA Inspection", "GRN Ref", "Inspector", "Status", "Accepted / Rejected", "Completed"],
+      body: reportData.qualityInspections.map((q) => [
         q.inspectionNumber,
         q.grnNumber,
-        q.inspectorName || "—",
+        q.inspectorName || "-",
         q.status,
         `${q.totalAccepted} accepted / ${q.totalRejected} rejected`,
-        fmtDate(q.completedAt),
+        formatReportDate(q.completedAt),
       ]),
+      fontSize: 7.5,
     });
-    y = nextY();
   }
 
-  if (report.discrepancies.length > 0) {
-    autoTable(doc, {
-      startY: y,
-      theme: "striped",
-      styles: { fontSize: 8, cellPadding: 2.5 },
-      headStyles: { fillColor: [91, 42, 134], textColor: [255, 255, 255] },
-      head: [["Discrepancy", "Type", "Item", "Qty", "Resolution", "Status"]],
-      body: report.discrepancies.map((d) => [
+  if (reportData.discrepancies.length > 0) {
+    report.addTable({
+      head: ["Discrepancy", "Type", "Item", "Qty", "Resolution", "Status"],
+      body: reportData.discrepancies.map((d) => [
         d.discrepancyNumber,
         d.discrepancyType,
         d.itemName,
         String(d.discrepancyQuantity),
-        d.resolutionType ? `${d.resolutionType}${d.resolutionNotes ? ` (${d.resolutionNotes})` : ""}` : "—",
+        d.resolutionType ? `${d.resolutionType}${d.resolutionNotes ? ` (${d.resolutionNotes})` : ""}` : "-",
         d.status,
       ]),
+      fontSize: 7.5,
     });
-    y = nextY();
   }
 
-  if (report.lossReports.length > 0) {
-    autoTable(doc, {
-      startY: y,
-      theme: "striped",
-      styles: { fontSize: 8, cellPadding: 2.5 },
-      headStyles: { fillColor: [91, 42, 134], textColor: [255, 255, 255] },
-      head: [["Loss Report", "Item", "Lost Qty", "Reason", "Acknowledged"]],
-      body: report.lossReports.map((l) => [
+  if (reportData.lossReports.length > 0) {
+    report.addTable({
+      head: ["Loss Report", "Item", "Lost Qty", "Reason", "Acknowledged"],
+      body: reportData.lossReports.map((l) => [
         l.lossReportNumber,
         l.itemName,
         `${l.lostQuantity} ${l.uom}`,
         l.reason,
         l.isAcknowledged ? `Yes (${l.acknowledgedBy || "Admin"})` : "No",
       ]),
+      fontSize: 7.5,
     });
-    y = nextY();
   }
 
-  if (report.returns.length > 0) {
-    autoTable(doc, {
-      startY: y,
-      theme: "striped",
-      styles: { fontSize: 8, cellPadding: 2.5 },
-      headStyles: { fillColor: [91, 42, 134], textColor: [255, 255, 255] },
-      head: [["RTV No.", "Supplier", "Item", "Qty Returned", "Reason", "Status"]],
-      body: report.returns.map((r) => [
+  if (reportData.returns.length > 0) {
+    report.addTable({
+      head: ["RTV No.", "Supplier", "Item", "Qty Returned", "Reason", "Status"],
+      body: reportData.returns.map((r) => [
         r.rtvNumber,
         r.supplierName,
         r.itemName,
@@ -371,41 +297,52 @@ export async function downloadRequisitionReportPdf(report: RequisitionLifecycleR
         r.reason,
         r.status,
       ]),
+      fontSize: 7.5,
     });
-    y = nextY();
+  }
+
+  if (
+    reportData.goodsReceipts.length === 0 &&
+    reportData.qualityInspections.length === 0 &&
+    reportData.discrepancies.length === 0 &&
+    reportData.lossReports.length === 0 &&
+    reportData.returns.length === 0
+  ) {
+    report.addCalloutBox("No receiving, quality inspection, discrepancy, loss, or return records recorded yet.");
   }
 
   // Section 5: Inventory Stock-In
-  sectionTitle("5. INVENTORY STOCK-IN & LOTS");
-  if (report.stockIns.length === 0) {
-    doc.setFont("helvetica", "italic");
-    doc.setFontSize(8.5);
-    doc.setTextColor(110, 110, 110);
-    doc.text("No Inventory Stock-Ins recorded.", 14, y + 2);
-    y += 9;
-  } else {
-    const stockRows = report.stockIns.flatMap((s) =>
-      s.lines.map((sl) => [
-        s.stockInNumber,
-        s.grnNumber,
-        sl.itemName,
-        sl.lotCode,
-        `${sl.quantityToStock} ${sl.uom}`,
-        sl.locationName || "—",
-        fmtDate(s.committedAt),
-        s.status,
-      ])
-    );
-    autoTable(doc, {
-      startY: y,
-      theme: "striped",
-      styles: { fontSize: 8, cellPadding: 2.5 },
-      headStyles: { fillColor: [91, 42, 134], textColor: [255, 255, 255] },
-      head: [["Stock-In No.", "GRN Ref", "Item", "Lot Code", "Stocked Qty", "Location", "Committed", "Status"]],
-      body: stockRows,
-    });
-  }
+  report.addSectionHeading(
+    "5. Inventory stock-in & lots",
+    "Committed inventory lots resulting from this procurement lifecycle",
+  );
+  const stockRows = reportData.stockIns.flatMap((s) =>
+    s.lines.map((sl) => [
+      s.stockInNumber,
+      s.grnNumber,
+      sl.itemName,
+      sl.lotCode,
+      `${sl.quantityToStock} ${sl.uom}`,
+      sl.locationName || "-",
+      formatReportDate(s.committedAt),
+      s.status,
+    ]),
+  );
+  report.addTable({
+    head: ["Stock-In No.", "GRN Ref", "Item", "Lot Code", "Stocked Qty", "Location", "Committed", "Status"],
+    body: stockRows,
+    emptyMessage: "No Inventory Stock-Ins recorded.",
+    fontSize: 7.4,
+  });
 
-  doc.save(`${pr.prNumber}-Lifecycle-Report.pdf`);
+  report.addReportNotes([
+    `End-to-end procurement lifecycle summary for ${pr.prNumber}.`,
+  ]);
+
+  report.addSignatures([
+    { label: "Prepared by", name: pr.requestedBy || "Inventory Manager" },
+    { label: "Signature" },
+  ]);
+
+  report.finalizeAndSave(`${pr.prNumber}-Lifecycle-Report.pdf`);
 }
-

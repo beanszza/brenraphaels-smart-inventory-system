@@ -1,6 +1,11 @@
 "use client";
 
 import type { DashboardAnalytics } from "@/lib/dashboard/types";
+import {
+  createBrenRaphaelsReport,
+  formatReportDateTime,
+  type ReportKpiCard,
+} from "@/lib/pdf/report-template";
 
 function escapeHtml(val: string | number | null | undefined): string {
   const s = val === null || val === undefined ? "" : String(val);
@@ -293,111 +298,124 @@ export function downloadDashboardExcel(analytics: DashboardAnalytics) {
 }
 
 /**
- * Downloads a formatted A4 PDF report matching the Bren Raphael's PO / PR PDF header and tables.
+ * Downloads a formatted A4 PDF report aligned with the Bren Raphael's cross-system report template.
  */
 export async function downloadDashboardPdf(analytics: DashboardAnalytics) {
-  const jspdfModule = await import("jspdf");
-  const jsPDF = jspdfModule.jsPDF;
-  const autoTableModule = await import("jspdf-autotable");
-  const autoTable = autoTableModule.default;
-
-  const doc = new jsPDF({ format: "a4", orientation: "portrait" });
   const meta = formatGeneratedMeta(analytics.generatedAt);
   const periodText = formatPeriodLabel(analytics);
+  const generatedAt = analytics.generatedAt || new Date().toISOString();
 
-  // Company Header (matches PO / PR PDF)
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(14);
-  doc.setTextColor(20, 20, 20);
-  doc.text("BREN RAPHAEL'S UBE JAM & HALAYA", 14, 20);
+  const report = await createBrenRaphaelsReport({
+    title: "Dashboard Analytics Report",
+    subtitle: periodText,
+    context: "Bren Raphael's Commissary & Operations",
+    generatedAt,
+  });
 
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(8.5);
-  doc.setTextColor(80, 80, 80);
-  doc.text("Block 14 Lot1A, Marigman St., San Roque,", 14, 25);
-  doc.text("Antipolo, 1870 Rizal", 14, 29);
-  doc.text("Contact: (02) 8650-1234 | info@brenraphaels.com", 14, 33);
+  report.addMetaStrip([
+    { label: "REPORT PERIOD", value: periodText },
+    { label: "SCOPE", value: "All Active IMS Modules" },
+    { label: "PREPARED BY", value: "System Administrator" },
+    { label: "GENERATED", value: formatReportDateTime(generatedAt) },
+  ]);
 
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(8);
-  doc.setTextColor(91, 42, 134);
-  doc.text("DASHBOARD ANALYTICS REPORT", 196, 20, { align: "right" });
-
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(10);
-  doc.setTextColor(20, 20, 20);
-  doc.text(periodText, 196, 26, { align: "right" });
-
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(8);
-  doc.setTextColor(80, 80, 80);
-  doc.text(`Generated: ${meta.date} ${meta.time}`, 196, 32, { align: "right" });
-
-  doc.setDrawColor(30, 30, 30);
-  doc.setLineWidth(0.6);
-  doc.line(14, 38, 196, 38);
-
-  let cursorY = 44;
-
-  const addTable = (title: string, head: string[], body: (string | number)[][]) => {
-    if (cursorY > 255) {
-      doc.addPage();
-      cursorY = 20;
-    }
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(9.5);
-    doc.setTextColor(42, 15, 63);
-    doc.text(title, 14, cursorY);
-
-    autoTable(doc, {
-      startY: cursorY + 3,
-      head: [head],
-      body: body.length ? body : [["No records available for this period.", ...Array(head.length - 1).fill("")]],
-      theme: "grid",
-      styles: { fontSize: 8.5, cellPadding: 3, lineColor: [220, 220, 226], lineWidth: 0.25 },
-      headStyles: { fillColor: [91, 42, 134], textColor: [255, 255, 255], fontStyle: "bold" },
-      alternateRowStyles: { fillColor: [247, 243, 251] },
-      margin: { left: 14, right: 14 },
+  const kpiCards: ReportKpiCard[] = [];
+  const kpiRows: (string | number)[][] = [];
+  if (analytics.kpis.activeInventory) {
+    kpiCards.push({
+      label: "Active Inventory",
+      value: `${analytics.kpis.activeInventory.value.toLocaleString()}`,
+      note: analytics.kpis.activeInventory.unit,
     });
+    kpiRows.push(["Active Inventory", analytics.kpis.activeInventory.value, analytics.kpis.activeInventory.unit]);
+  }
+  if (analytics.kpis.lowStockAlerts) {
+    kpiCards.push({
+      label: "Low Stock Alerts",
+      value: `${analytics.kpis.lowStockAlerts.value.toLocaleString()}`,
+      note: analytics.kpis.lowStockAlerts.unit,
+      tone: analytics.kpis.lowStockAlerts.value > 0 ? "negative" : "positive",
+    });
+    kpiRows.push(["Low Stock Alerts", analytics.kpis.lowStockAlerts.value, analytics.kpis.lowStockAlerts.unit]);
+  }
+  if (analytics.kpis.productionBatches) {
+    const t = analytics.kpis.productionBatches.trend;
+    kpiCards.push({
+      label: "Production Batches",
+      value: `${analytics.kpis.productionBatches.value.toLocaleString()}`,
+      note: t === null ? analytics.kpis.productionBatches.unit : `${t >= 0 ? "+" : ""}${t}% vs prior period`,
+      tone: t === null ? "default" : t >= 0 ? "positive" : "negative",
+    });
+    kpiRows.push(["Production Batches", analytics.kpis.productionBatches.value, analytics.kpis.productionBatches.unit]);
+  }
+  if (analytics.kpis.activeSuppliers) {
+    kpiCards.push({
+      label: "Active Suppliers",
+      value: `${analytics.kpis.activeSuppliers.value.toLocaleString()}`,
+      note: analytics.kpis.activeSuppliers.unit,
+    });
+    kpiRows.push(["Active Suppliers", analytics.kpis.activeSuppliers.value, analytics.kpis.activeSuppliers.unit]);
+  }
 
-    const finalY = (doc as unknown as { lastAutoTable?: { finalY?: number } }).lastAutoTable?.finalY;
-    cursorY = (finalY ?? cursorY + 20) + 10;
+  if (kpiCards.length) {
+    report.addKpiCards(kpiCards);
+  }
+
+  let sectionIndex = 1;
+  const addSectionTable = (
+    title: string,
+    subtitle: string,
+    head: string[],
+    body: (string | number)[][],
+  ) => {
+    report.addSectionHeading(`${sectionIndex++}. ${title}`, subtitle);
+    report.addTable({
+      head,
+      body,
+      emptyMessage: "No records available for this period.",
+    });
   };
 
-  const kpiRows: (string | number)[][] = [];
-  if (analytics.kpis.activeInventory) kpiRows.push(["Active Inventory", analytics.kpis.activeInventory.value, analytics.kpis.activeInventory.unit]);
-  if (analytics.kpis.lowStockAlerts) kpiRows.push(["Low Stock Alerts", analytics.kpis.lowStockAlerts.value, analytics.kpis.lowStockAlerts.unit]);
-  if (analytics.kpis.productionBatches) kpiRows.push(["Production Batches", analytics.kpis.productionBatches.value, analytics.kpis.productionBatches.unit]);
-  if (analytics.kpis.activeSuppliers) kpiRows.push(["Active Suppliers", analytics.kpis.activeSuppliers.value, analytics.kpis.activeSuppliers.unit]);
-  if (kpiRows.length) addTable("KEY PERFORMANCE INDICATORS", ["Metric", "Value", "Unit"], kpiRows);
+  if (kpiRows.length) {
+    addSectionTable(
+      "Key performance indicators",
+      "Current operational metrics across inventory, production, and suppliers",
+      ["Metric", "Value", "Unit"],
+      kpiRows,
+    );
+  }
 
   if (analytics.procurementTrend) {
-    addTable(
-      "PROCUREMENT TREND",
+    addSectionTable(
+      "Procurement trend",
+      "Monthly purchase order volume and total order value",
       ["Period", "Purchase Orders", "Order Value (PHP K)"],
       analytics.procurementTrend.map((m) => [m.month, m.orders, `PHP ${m.valueK.toLocaleString()}K`]),
     );
   }
 
   if (analytics.procurementRecommendations) {
-    addTable(
-      "PROCUREMENT RECOMMENDATIONS",
+    addSectionTable(
+      "Procurement recommendations",
+      "Suggested replenishment orders based on stock levels and supplier lead times",
       ["Code", "Item", "Supplier", "Order Qty", "Urgency"],
       analytics.procurementRecommendations.map((r) => [r.id, r.item, r.supplier, `${r.recommendedQty} ${r.unit}`, r.urgency]),
     );
   }
 
   if (analytics.inventoryForecasts) {
-    addTable(
-      "INVENTORY DEMAND FORECAST",
+    addSectionTable(
+      "Inventory demand forecast",
+      "30-day projected consumption and estimated days of stock remaining",
       ["SKU", "Item", "Current Stock", "30-Day Demand", "Days Left", "Urgency"],
       analytics.inventoryForecasts.map((f) => [f.sku, f.item, `${f.currentStock} ${f.unit}`, `${f.forecastedDemand} ${f.unit}`, `~${f.daysRemaining}d`, f.urgency]),
     );
   }
 
   if (analytics.supplierPerformance) {
-    addTable(
-      "SUPPLIER PERFORMANCE",
+    addSectionTable(
+      "Supplier performance",
+      "On-time delivery rate, average lead time, and defect rate by vendor",
       ["Supplier", "On-Time Rate", "Avg Lead Time", "Defect Rate"],
       analytics.supplierPerformance.map((s) => [s.supplier, `${s.onTimeRate}%`, `${s.avgLeadDays}d`, `${s.defectRate}%`]),
     );
@@ -405,8 +423,9 @@ export async function downloadDashboardPdf(analytics: DashboardAnalytics) {
 
   if (analytics.inventoryDistribution) {
     const total = analytics.inventoryDistribution.reduce((s, c) => s + c.value, 0) || 1;
-    addTable(
-      "INVENTORY DISTRIBUTION",
+    addSectionTable(
+      "Inventory distribution",
+      "Active inventory count and share by category",
       ["Category", "Active Items", "Share"],
       analytics.inventoryDistribution.map((c) => [c.name, c.value, `${Math.round((c.value / total) * 100)}%`]),
     );
@@ -414,23 +433,34 @@ export async function downloadDashboardPdf(analytics: DashboardAnalytics) {
 
   if (analytics.productionQuality) {
     const total = analytics.productionQuality.reduce((s, q) => s + q.value, 0) || 1;
-    addTable(
-      "PRODUCTION QUALITY",
+    addSectionTable(
+      "Production quality",
+      "Batch quality assurance outcomes and share",
       ["Outcome", "Batches", "Share"],
       analytics.productionQuality.map((q) => [q.name, q.value, `${Math.round((q.value / total) * 100)}%`]),
     );
   }
 
   if (analytics.distribution) {
-    addTable(
-      "DISTRIBUTION ANALYTICS",
+    addSectionTable(
+      "Distribution analytics",
+      "Stock transfer volume received and dispatched by branch",
       ["Branch", "Received", "Transfers"],
       analytics.distribution.map((d) => [d.branch, d.received, d.transfers]),
     );
   }
 
+  report.addReportNotes([
+    `Report period: ${periodText}.`,
+  ]);
+
+  report.addSignatures([
+    { label: "Prepared by", name: "System Administrator" },
+    { label: "Signature" },
+  ]);
+
   const suffix = analytics.dateRange
     ? `${analytics.dateRange.from}_to_${analytics.dateRange.to}`
     : meta.stamp;
-  doc.save(`bren-raphaels-dashboard-${suffix}.pdf`);
+  report.finalizeAndSave(`bren-raphaels-dashboard-${suffix}.pdf`);
 }
