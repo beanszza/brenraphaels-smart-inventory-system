@@ -3,6 +3,7 @@ import { buildInsights, buildStats, enoughData, worsened } from "@/lib/ai-insigh
 import type { InsightFacts } from "@/lib/ai-insights/types";
 import {
   detectMutationIntent,
+  detectOutOfScopeIntent,
   maskText,
   quotesOnlyFactNumbers,
   sanitizeAdminQuestion,
@@ -218,5 +219,17 @@ describe("AI Insights security & anti-hallucination guardrails", () => {
     expect(po?.action.href).toBe("/orders-procurement/create-pr");
 
     expect(detectMutationIntent("Which expiring lots should kitchen use first?")).toBeNull();
+  });
+
+  it("refuses off-topic and other-system questions while allowing IMS questions", () => {
+    expect(detectOutOfScopeIntent("Show me employee payroll and HR attendance")).not.toBeNull();
+    expect(detectOutOfScopeIntent("Check CREOMS customer tickets and POS cashier sales")).not.toBeNull();
+    expect(detectOutOfScopeIntent("What is the weather in Manila today?")).not.toBeNull();
+    expect(detectOutOfScopeIntent("Write me a poem about cats")).not.toBeNull();
+
+    expect(detectOutOfScopeIntent("What should I reorder today?")).toBeNull();
+    expect(detectOutOfScopeIntent("Which expiring lots need FEFO first?")).toBeNull();
+    expect(detectOutOfScopeIntent("Compare supplier on-time rates")).toBeNull();
+    expect(detectOutOfScopeIntent("How do I handle a failed QA inspection?")).toBeNull();
   });
 });

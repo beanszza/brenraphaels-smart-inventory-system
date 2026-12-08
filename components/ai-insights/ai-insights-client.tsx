@@ -11,7 +11,6 @@ import {
   Factory,
   FileSpreadsheet,
   FileText,
-  MessageSquare,
   Package,
   RefreshCw,
   ShieldAlert,
@@ -32,7 +31,6 @@ import {
   CATEGORY_LABELS,
   PRIORITY_LABELS,
   type AdvisorMessage,
-  type AdvisorQuota,
   type Category,
   type EvidenceRecord,
   type Insight,
@@ -40,6 +38,26 @@ import {
   type PeriodDays,
   type Priority,
 } from "@/lib/ai-insights/types";
+
+/** Custom minimal icon for the IMS Advisor launcher and drawer header. */
+function AdvisorIcon({ className = "size-4" }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.9"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <path d="M12 3a7 7 0 0 1 7 7v3a3 3 0 0 1-3 3h-1.5L12 19.5 9.5 16H8a3 3 0 0 1-3-3v-3a7 7 0 0 1 7-7Z" />
+      <path d="M9.5 10.5h5" />
+      <path d="M9.5 13h3" />
+    </svg>
+  );
+}
 
 const TABS: ("all" | Category)[] = [
   "all",
@@ -85,10 +103,9 @@ const HEADERS = {
 interface Props {
   initialRun: InsightRun;
   initialAnswers: Record<string, boolean>;
-  initialQuota: AdvisorQuota;
 }
 
-export function AiInsightsClient({ initialRun, initialAnswers, initialQuota }: Props) {
+export function AiInsightsClient({ initialRun, initialAnswers }: Props) {
   const router = useRouter();
   const [run, setRun] = useState<InsightRun>(initialRun);
   const [cards, setCards] = useState<Insight[]>(initialRun.insights);
@@ -107,7 +124,6 @@ export function AiInsightsClient({ initialRun, initialAnswers, initialQuota }: P
 
   // Floating Advisor side panel state (hidden by default)
   const [advisorOpen, setAdvisorOpen] = useState(false);
-  const [quota, setQuota] = useState<AdvisorQuota>(initialQuota);
   const [messages, setMessages] = useState<AdvisorMessage[]>([]);
   const [question, setQuestion] = useState("");
   const [asking, setAsking] = useState(false);
@@ -226,10 +242,8 @@ export function AiInsightsClient({ initialRun, initialAnswers, initialQuota }: P
         model?: string | null;
         guardrail?: boolean;
         action?: { label: string; href: string } | null;
-        quota?: AdvisorQuota;
       } | null;
 
-      if (data?.quota) setQuota(data.quota);
       if (!res.ok || !data?.ok || !data.text) {
         setAdvisorError(data?.reason ?? "Could not get a reply right now.");
         return;
@@ -267,8 +281,6 @@ export function AiInsightsClient({ initialRun, initialAnswers, initialQuota }: P
     minute: "2-digit",
   });
 
-  const quotaPct = quota.limit > 0 ? Math.round((quota.remaining / quota.limit) * 100) : 0;
-
   async function handleExportPdf() {
     setExportOpen(false);
     setExportingPdf(true);
@@ -285,6 +297,7 @@ export function AiInsightsClient({ initialRun, initialAnswers, initialQuota }: P
   }
 
   return (
+    <>
     <div className="page-container px-4 sm:px-8 w-full min-h-full space-y-5 pb-24 animate-page-in">
       {/* Page Header (aligned with Dashboard layout & toolbar controls) */}
       <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -540,6 +553,7 @@ export function AiInsightsClient({ initialRun, initialAnswers, initialQuota }: P
         Computed from live IMS records (inventory, lots, POs, QA inspections, and transfer requests).
         Read-only: all operational changes require manual action in their respective modules.
       </p>
+    </div>
 
       {/* Evidence Slide-Over Drawer */}
       <Sheet open={Boolean(evidenceCard)} onOpenChange={(open) => !open && setEvidenceCard(null)}>
@@ -629,19 +643,16 @@ export function AiInsightsClient({ initialRun, initialAnswers, initialQuota }: P
         </SheetContent>
       </Sheet>
 
-      {/* Floating Bottom-Right Launcher Button (opens Ask IMS Advisor Side Panel) */}
+      {/* Sticky Bottom-Right Launcher Button (outside animate-page-in so position:fixed stays pinned to viewport on scroll) */}
       {!advisorOpen && (
         <button
           type="button"
           onClick={() => setAdvisorOpen(true)}
-          aria-label="Open Ask IMS Advisor side panel"
-          className="fixed bottom-6 right-6 z-40 inline-flex items-center gap-2 rounded-control border border-primary/20 bg-primary px-3.5 py-2.5 text-xs font-semibold text-on-brand shadow-md transition-colors hover:bg-primary-hover cursor-pointer"
+          aria-label="Open IMS Advisor"
+          className="fixed bottom-6 right-6 z-40 inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary px-4 py-2.5 text-xs font-semibold text-on-brand shadow-lg transition-colors hover:bg-primary-hover cursor-pointer"
         >
-          <MessageSquare className="size-4 shrink-0" aria-hidden />
+          <AdvisorIcon className="size-4 shrink-0" />
           <span>Ask Advisor</span>
-          <span className="rounded bg-white/15 px-1.5 py-0.5 text-[11px] font-medium tabular-nums">
-            {quota.remaining}/{quota.limit}
-          </span>
         </button>
       )}
 
@@ -649,32 +660,16 @@ export function AiInsightsClient({ initialRun, initialAnswers, initialQuota }: P
       <Sheet open={advisorOpen} onOpenChange={setAdvisorOpen}>
         <SheetContent side="right" className="flex w-full flex-col p-0 sm:max-w-sm">
           {/* Header */}
-          <div className="flex flex-col gap-2 border-b border-border px-5 py-4">
+          <div className="flex flex-col gap-1.5 border-b border-border px-5 py-4">
             <div className="flex items-center gap-2 pr-8">
-              <MessageSquare className="size-4 text-ink-secondary shrink-0" aria-hidden />
+              <AdvisorIcon className="size-4 text-ink-secondary shrink-0" />
               <SheetTitle className="text-base font-semibold text-ink">
                 IMS Advisor
               </SheetTitle>
             </div>
             <SheetDescription className="text-xs text-ink-muted">
-              Read-only assistant based on current IMS data.
+              Read-only assistant for IMS data and procedures.
             </SheetDescription>
-
-            {/* Daily Quota Meter */}
-            <div className="flex flex-col gap-1.5 rounded-lg border border-border bg-page/60 px-3 py-2">
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-medium text-ink-muted">Daily questions</span>
-                <span className="font-semibold tabular-nums text-ink">
-                  {quota.remaining} / {quota.limit} left
-                </span>
-              </div>
-              <div className="h-1.5 w-full overflow-hidden rounded-full bg-border">
-                <div
-                  className="h-full rounded-full bg-primary transition-all"
-                  style={{ width: `${quotaPct}%` }}
-                />
-              </div>
-            </div>
           </div>
 
           {/* Suggested Questions */}
@@ -685,7 +680,7 @@ export function AiInsightsClient({ initialRun, initialAnswers, initialQuota }: P
                 <button
                   key={q}
                   type="button"
-                  disabled={asking || quota.remaining <= 0}
+                  disabled={asking}
                   onClick={() => sendQuestion(q)}
                   className="rounded-control border border-border bg-surface px-3 py-1.5 text-left text-xs font-medium text-ink hover:bg-page transition-colors cursor-pointer disabled:opacity-50"
                 >
@@ -699,7 +694,7 @@ export function AiInsightsClient({ initialRun, initialAnswers, initialQuota }: P
           <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-5 py-4">
             {messages.length === 0 && (
               <p className="text-xs text-ink-muted">
-                Ask about stock levels, expiring lots, supplier delays, or branch demand.
+                Ask about IMS stock levels, expiring lots (FEFO), procurement, QA inspections, or branch transfers.
               </p>
             )}
 
@@ -775,18 +770,14 @@ export function AiInsightsClient({ initialRun, initialAnswers, initialQuota }: P
                 type="text"
                 value={question}
                 maxLength={500}
-                disabled={asking || quota.remaining <= 0}
+                disabled={asking}
                 onChange={(e) => setQuestion(e.target.value)}
-                placeholder={
-                  quota.remaining <= 0
-                    ? "Daily limit reached — resets at midnight"
-                    : "Ask about stock, lots, POs, or branches..."
-                }
+                placeholder="Ask about IMS stock, lots, POs, QA, or transfers..."
                 className="min-w-0 flex-1 bg-transparent text-xs text-ink placeholder:text-ink-muted focus:outline-none"
               />
               <button
                 type="submit"
-                disabled={asking || quota.remaining <= 0 || question.trim().length < 2}
+                disabled={asking || question.trim().length < 2}
                 aria-label="Send question"
                 className="flex size-7 shrink-0 items-center justify-center rounded-control bg-primary text-on-brand disabled:opacity-40 cursor-pointer"
               >
@@ -794,11 +785,11 @@ export function AiInsightsClient({ initialRun, initialAnswers, initialQuota }: P
               </button>
             </div>
             <span className="text-[11px] text-ink-muted">
-              Read-only · Up to 500 characters
+              IMS procedures &amp; data only · Read-only
             </span>
           </form>
         </SheetContent>
       </Sheet>
-    </div>
+    </>
   );
 }

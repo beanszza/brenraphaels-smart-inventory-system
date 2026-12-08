@@ -104,3 +104,22 @@ export function detectMutationIntent(question: string): MutationRefusal | null {
   }
   return null;
 }
+
+const OTHER_SYSTEM_RE =
+  /\b(hrms|hr\b|payroll|salary|salaries|payslip|attendance|timecard|leave\s+request|employee\s+record|recruitment|hiring|creoms|crms|pos\b|point\s+of\s+sale|cashier|checkout|customer\s+(order|ticket|complaint|refund|account|support)|online\s+shop|storefront|gcash|maya|payment\s+gateway)\b/i;
+
+const IMS_TOPIC_RE =
+  /\b(ims|inventory|stock|stock[-\s]?out|reorder|low\s+stock|out\s+of\s+stock|raw\s+material|finished\s+(good|product)|item|items|sku|uom|min\s+stock|lot|lots|fefo|expir\w*|spoil\w*|waste|write[-\s]?off|dispos\w*|quarantine|procurement|pr\b|po\b|purchase\s+(order|requisition)|supplier|suppliers|vendor|vendors|delivery|deliveries|on[-\s]?time|lead\s+time|grn|goods\s+receiv\w*|inbound|put[-\s]?away|ncr|non[-\s]?conformance|qa\b|qc\b|quality|inspect\w*|batch|batches|production|kitchen|recipe|bom|mrp|branch|branches|transfer|transfers|dispatch|distribution|demand|request|requests|cycle\s+count|variance|warehouse|storage|bin|retention|valuation|traceability|insight|insights|alert|alerts|priorit\w*|summary|overview)\b/i;
+
+export const OUT_OF_SCOPE_MESSAGE =
+  "I can only assist with Inventory Management System (IMS) data and procedures — such as stock levels, expiring lots (FEFO), procurement (PR/PO/suppliers), QA inspections, write-offs, cycle counts, and stock transfers.";
+
+/**
+ * Deterministic pre-LLM scope guard: refuses questions about other systems (HR/Payroll, POS/CREOMS)
+ * or unrelated off-topic subjects so IMS Advisor only replies on IMS procedures and data.
+ */
+export function detectOutOfScopeIntent(question: string): string | null {
+  if (OTHER_SYSTEM_RE.test(question)) return OUT_OF_SCOPE_MESSAGE;
+  if (!IMS_TOPIC_RE.test(question)) return OUT_OF_SCOPE_MESSAGE;
+  return null;
+}

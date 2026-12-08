@@ -21,7 +21,7 @@ export async function POST(request: NextRequest) {
 
   if (!result.ok) {
     return NextResponse.json(
-      { ok: false, reason: result.reason, quota: result.quota },
+      { ok: false, reason: result.reason },
       { status: result.status, headers: { "Cache-Control": "no-store" } },
     );
   }
@@ -33,8 +33,8 @@ export async function POST(request: NextRequest) {
       module: "Dashboard",
       action: "ai_insight.advisor_asked",
       outcome: "success",
-      target: { type: "ai_advisor", id: result.quota.dayKey, name: "Ask IMS Advisor" },
-      description: `${staff.name} asked IMS Advisor (${result.quota.used}/${result.quota.limit}): ${preview}`,
+      target: { type: "ai_advisor", id: String(days), name: "Ask IMS Advisor" },
+      description: `${staff.name} asked IMS Advisor: ${preview}`,
       version: auditVersion(ctx.request_id),
       context: ctx,
       metadata: { days, guardrail: result.guardrail, model: result.model ?? "rules" },
