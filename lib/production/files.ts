@@ -18,7 +18,7 @@ export async function fileResult(work: () => Promise<unknown>) {
   }
 }
 export async function requestImage(staff: Staff, target: FileTarget, id: number, meta: UploadMetadata) {
-  await exists(target, id);
+  positiveId(id);
   const address = await requestUpload(filesGateway, staff, { ...meta, kind: target.kind }, target, id);
   await recordAudit(staff, {
     module: "Production & Quality", action: "record.created", version: auditVersion(address.id), target: { type: "file", id: address.id, name: meta.filename },
