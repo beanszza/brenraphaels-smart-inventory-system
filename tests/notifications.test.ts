@@ -11,7 +11,8 @@ import {
   notifyModule,
   notifyStaff,
 } from "@/lib/notifications";
-import { crossedIntoLowStock, formatLowStockMessage, notifyLowStockItems } from "@/lib/inventory/low-stock-notify";
+import { crossedIntoLowStock, formatLowStockEmailBody, formatLowStockMessage, notifyLowStockItems } from "@/lib/inventory/low-stock-notify";
+import { formatRequestEmailBody } from "@/lib/notifications/email-format";
 import type { AppEmailInput, NotificationGatewayPort, NotificationInput, NotificationRecord } from "@/lib/gateway/notifications";
 import type { Module } from "@/lib/portal/config";
 import { callback, login } from "@/lib/portal/handoff";
@@ -332,5 +333,44 @@ describe("email notifications", () => {
     expect(sent).toHaveLength(1);
     expect(emails.map((e) => e.to)).toEqual(["admin@example.com", "vince@example.com"]);
     expect(emails[0].button).toEqual({ label: "Open in IMS", link: "https://br-sims.vercel.app/inventory" });
+    expect(emails[0].body).toContain("• Flour (RM-001) — Main Warehouse");
+    expect(emails[0].body).toContain("Remaining: 8 kg | Minimum: 10 kg | Status: Low Stock");
+
+    const multiBody = formatLowStockEmailBody([
+      {
+        itemId: 1,
+        itemCode: "RM-001",
+        itemName: "Flour",
+        locationName: "Main Warehouse",
+        uom: "kg",
+        previousStock: 12,
+        currentStock: 8,
+        minStockLevel: 10,
+      },
+      {
+        itemId: 2,
+        itemCode: "RM-002",
+        itemName: "Sugar",
+        locationName: "Main Warehouse",
+        uom: "kg",
+        previousStock: 5,
+        currentStock: 0,
+        minStockLevel: 10,
+      },
+    ]);
+    expect(multiBody).toContain("Status: Low Stock");
+    expect(multiBody).toContain("Status: Out of Stock");
+
+    const requestBody = formatRequestEmailBody("PR-2026-0001 was submitted for your approval.", {
+      fields: [
+        { label: "Requested by", value: "Vince Neil" },
+        { label: "Department", value: "Kitchen" },
+        { label: "Notes", value: "" },
+      ],
+      items: [{ name: "Flour", quantity: 50, uom: "kg" }],
+    });
+    expect(requestBody).toContain("Requested by: Vince Neil\nDepartment: Kitchen");
+    expect(requestBody).not.toContain("Notes:");
+    expect(requestBody).toContain("Items (1):\n• Flour — 50 kg");
   });
 });

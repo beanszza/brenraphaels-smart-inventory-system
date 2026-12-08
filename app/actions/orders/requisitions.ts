@@ -11,7 +11,25 @@ import { PR_INCLUDE, prDto, resolveStaffName } from "@/lib/orders/dto";
 import type { RequisitionInput, StatusInput } from "@/lib/orders/inputs";
 import { fail, mutate, read } from "@/lib/orders/mutate";
 import { changeFor, notifyApprovalRequested, statusNotice } from "@/lib/orders/notify";
+import { formatEmailCurrency, formatEmailDate, type RequestEmailDetails } from "@/lib/notifications/email-format";
 import { normalizePrPriority, sortRequisitionsByPriority } from "@/lib/orders/requisition-lifecycle";
+
+function prEmailDetails(dto: ReturnType<typeof prDto>): RequestEmailDetails {
+  return {
+    fields: [
+      { label: "Department", value: dto.department },
+      { label: "Priority", value: dto.priority },
+      { label: "Required date", value: formatEmailDate(dto.requiredDate) },
+      { label: "Estimated total", value: formatEmailCurrency(dto.estimatedTotalAmount) },
+      { label: "Purpose", value: dto.purpose },
+    ],
+    items: (dto.items ?? []).map((item) => ({
+      name: item.itemName,
+      quantity: item.requestedQuantity,
+      uom: item.uomName,
+    })),
+  };
+}
 
 const MODULE = "Orders & Procurement";
 const STATUSES = ["Draft", "PendingApproval", "Approved", "Rejected", "Returned", "ConvertedToPO", "Cancelled", "Closed"];
@@ -123,13 +141,14 @@ export async function createRequisition(body: RequisitionInput) {
       include: PR_INCLUDE,
     });
 
+    const dto = prDto(pr);
     return {
-      result: resourceResult({ success: true, message: "Purchase requisition created successfully.", data: prDto(pr) }),
+      result: resourceResult({ success: true, message: "Purchase requisition created successfully.", data: dto }),
       audit: {
         module: MODULE, action: body.submitForApproval ? "purchase_requisition.submitted" : "record.created", target: target(pr),
         description: `${staff.name} created purchase requisition ${pr.PrNumber}`,
       } satisfies AuditAction,
-      after: statusNotice(staff, pr.PrNumber, pr.RequestedBy, pr.Status, { emailAdmins: true }),
+      after: statusNotice(staff, pr.PrNumber, pr.RequestedBy, pr.Status, { emailAdmins: true, details: prEmailDetails(dto) }),
     };
   }, { module: "Orders & Procurement", action: "record.updated", target: { type: "operation", id: "createRequisition", name: "createRequisition" }, description: "Validation refused for createRequisition", version: auditVersion([body]) });
 }
@@ -164,13 +183,14 @@ export async function updateRequisition(idInput: string | number, body: Requisit
       include: PR_INCLUDE,
     });
 
+    const dto = prDto(updated);
     return {
-      result: resourceResult({ success: true, message: "Purchase requisition updated successfully.", data: prDto(updated) }),
+      result: resourceResult({ success: true, message: "Purchase requisition updated successfully.", data: dto }),
       audit: {
         module: MODULE, action: body.submitForApproval ? "purchase_requisition.submitted" : "record.updated", target: target(updated),
         description: `${staff.name} updated purchase requisition ${updated.PrNumber}`,
       } satisfies AuditAction,
-      after: body.submitForApproval ? () => notifyApprovalRequested(staff, updated.PrNumber, { emailAdmins: true }) : undefined,
+      after: body.submitForApproval ? () => notifyApprovalRequested(staff, updated.PrNumber, { emailAdmins: true, details: prEmailDetails(dto) }) : undefined,
     };
   }, { module: "Orders & Procurement", action: "record.updated", target: { type: "operation", id: String(idInput), name: "updateRequisition" }, description: "Validation refused for updateRequisition", version: auditVersion([idInput, body]) });
 }
@@ -193,14 +213,15 @@ export async function setRequisitionStatus(idInput: string | number, body: Statu
       include: PR_INCLUDE,
     });
 
+    const dto = prDto(updated);
     const change = changeFor(body.status);
     return {
-      result: resourceResult({ success: true, message: `Requisition status updated to ${body.status}.`, data: prDto(updated) }),
+      result: resourceResult({ success: true, message: `Requisition status updated to ${body.status}.`, data: dto }),
       audit: {
         module: MODULE, action: body.status === "Approved" ? "purchase_requisition.approved" : body.status === "Rejected" ? "purchase_requisition.rejected" : body.status === "PendingApproval" ? "purchase_requisition.submitted" : "record.updated", subjectUsername: updated.RequestedBy, target: target(updated),
         description: `${staff.name} ${change === "updated" ? `set purchase requisition ${updated.PrNumber} to ${body.status}` : `${change} purchase requisition ${updated.PrNumber}`}`,
       } satisfies AuditAction,
-      after: statusNotice(staff, updated.PrNumber, updated.RequestedBy, body.status, { emailAdmins: true }),
+      after: statusNotice(staff, updated.PrNumber, updated.RequestedBy, body.status, { emailAdmins: true, details: prEmailDetails(dto) }),
     };
   }, { module: "Orders & Procurement", action: "record.updated", target: { type: "operation", id: String(idInput), name: "setRequisitionStatus" }, description: "Validation refused for setRequisitionStatus", version: auditVersion([idInput, body]) });
 }

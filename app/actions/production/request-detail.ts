@@ -9,6 +9,7 @@ import { PRODUCTION_MODULES } from "@/lib/production/modules";
 import { resourceResult } from "@/lib/resources/result";
 import { mutate, read, refuse, positiveId, validateInput } from "@/lib/production/mutate";
 import { notifyApprovalRequested, notifyRequester } from "@/lib/production/notify";
+import { formatEmailDate } from "@/lib/notifications/email-format";
 export async function getProductionRequest(idInput: string | number) {
     await requireAnyModule(PRODUCTION_MODULES);
     return read(async () => {
@@ -326,11 +327,23 @@ export async function updateProductionRequest(idInput: string | number, body: an
                     where: { ProdReqId: id },
                     include: PROD_REQ_INCLUDE,
                 });
+        const mappedProdReq = mapProductionRequest(fullResult);
         return { result: resourceResult({
                 success: true,
                 message: `Production request updated successfully.`,
-                data: mapProductionRequest(fullResult),
-            }), audit: { module: "Production & Quality", action: action === "approve" ? "production_request.approved" : action === "reject" ? "production_request.rejected" : action === "submit_approval" ? "production_request.submitted" : "record.updated", subjectUsername: existing.RequestedBy, target: { type: "production-request", id, name: existing.ReqNumber }, description: `${staff.name} ${action === "approve" ? "approved" : action === "reject" ? "rejected" : action === "submit_approval" ? "submitted for approval" : action === "cancel" ? "cancelled" : "updated"} production request ${existing.ReqNumber}` }, after: () => body.action === "submit_approval" ? notifyApprovalRequested(staff, existing.ReqNumber, { emailAdmins: true }) : ["approve", "reject"].includes(body.action) ? notifyRequester(existing.RequestedBy, body.action === "approve" ? "approved" : "rejected", existing.ReqNumber) : Promise.resolve() };
+                data: mappedProdReq,
+            }), audit: { module: "Production & Quality", action: action === "approve" ? "production_request.approved" : action === "reject" ? "production_request.rejected" : action === "submit_approval" ? "production_request.submitted" : "record.updated", subjectUsername: existing.RequestedBy, target: { type: "production-request", id, name: existing.ReqNumber }, description: `${staff.name} ${action === "approve" ? "approved" : action === "reject" ? "rejected" : action === "submit_approval" ? "submitted for approval" : action === "cancel" ? "cancelled" : "updated"} production request ${existing.ReqNumber}` }, after: () => body.action === "submit_approval" ? notifyApprovalRequested(staff, existing.ReqNumber, {
+                emailAdmins: true,
+                details: {
+                    fields: [
+                        { label: "Product", value: [mappedProdReq?.productName, mappedProdReq?.variant].filter(Boolean).join(" — ") },
+                        { label: "Quantity", value: mappedProdReq?.quantity },
+                        { label: "Priority", value: mappedProdReq?.priority },
+                        { label: "Required date", value: formatEmailDate(mappedProdReq?.requiredDate) },
+                        { label: "Reason", value: mappedProdReq?.reason },
+                    ],
+                },
+            }) : ["approve", "reject"].includes(body.action) ? notifyRequester(existing.RequestedBy, body.action === "approve" ? "approved" : "rejected", existing.ReqNumber) : Promise.resolve() };
     }, { module: "Production & Quality", action: "record.updated", target: { type: "operation", id: String(idInput), name: "updateProductionRequest" }, description: "Validation refused for updateProductionRequest", version: auditVersion([idInput, body]) });
 }
 export async function deleteProductionRequest(idInput: string | number) {

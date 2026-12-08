@@ -1,4 +1,5 @@
 import { emailAdmins, notifyModule, notifyStaff } from "@/lib/notifications";
+import { formatRequestEmailBody, type RequestEmailDetails } from "@/lib/notifications/email-format";
 import { prisma } from "@/lib/prisma";
 import { appOrigin } from "@/lib/portal/config";
 import type { Staff } from "@/lib/portal/client";
@@ -9,8 +10,12 @@ const requestsLink = () => `${appOrigin()}/production-operations`;
 export async function notifyApprovalRequested(
   staff: Staff,
   record: string,
-  options: { emailAdmins?: boolean } = {},
+  options: { emailAdmins?: boolean; details?: RequestEmailDetails } = {},
 ) {
+  const emailBody = formatRequestEmailBody(`${record} was submitted for your approval.`, {
+    fields: [{ label: "Requested by", value: staff.name }, ...(options.details?.fields ?? [])],
+    items: options.details?.items,
+  });
   await Promise.all([
     notifyModule(
       "Production & Quality",
@@ -20,8 +25,8 @@ export async function notifyApprovalRequested(
     options.emailAdmins
       ? emailAdmins(
           {
-            title: "Production Request approval needed",
-            body: `${record} was submitted by ${staff.name} and is waiting for your approval.`,
+            title: `Production Request approval needed: ${record}`,
+            body: emailBody,
             button: { label: "Open in IMS", link: requestsLink() },
           },
           { except: staff.id },

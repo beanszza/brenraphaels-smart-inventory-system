@@ -23,6 +23,7 @@ import {
   notifyWriteOffRequester,
 } from "@/lib/inventory/write-off-notify";
 import { checkAndNotifyLowStock, type StockDrop } from "@/lib/inventory/low-stock-notify";
+import { formatEmailDate } from "@/lib/notifications/email-format";
 import {
   confirmAndLink,
   FileError,
@@ -786,7 +787,23 @@ export async function createWriteOff(body: SwoCreateInput) {
           target: { type: "stock-write-off", id: created.WriteOffId, name: swoNumber },
           description: `${staff.name} submitted Stock Write-Off ${swoNumber} for approval`,
         },
-        after: () => notifyWriteOffApprovalRequested(staff, swoNumber),
+        after: () =>
+          notifyWriteOffApprovalRequested(staff, swoNumber, {
+            fields: [
+              { label: "Requested date", value: formatEmailDate(created.RequestedAt) },
+              { label: "Remarks", value: created.GeneralRemarks },
+            ],
+            items: dto.items.map((item) => {
+              const reasons = [...new Set(item.lines.map((l) => l.reason).filter(Boolean))].join(", ");
+              const qty = item.lines.reduce((sum, l) => sum + Number(l.quantity || 0), 0);
+              return {
+                name: [item.itemName, item.variantName].filter(Boolean).join(" — "),
+                quantity: qty,
+                uom: item.uomName,
+                extra: reasons || item.itemType,
+              };
+            }),
+          }),
       };
     },
     {

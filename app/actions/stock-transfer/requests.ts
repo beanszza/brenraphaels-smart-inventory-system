@@ -7,6 +7,7 @@ import { requireModule } from "@/lib/portal/staff";
 import { resourceResult } from "@/lib/resources/result";
 import { read, mutate, refuse, validateInput, saved, safeIsoDate } from "@/lib/stock-transfer/operations";
 import { notifyApprovalRequested } from "@/lib/stock-transfer/notify";
+import { formatEmailDate } from "@/lib/notifications/email-format";
 import { ensureUbeJamHavaneroStock } from "@/lib/inventory/seed-stock";
 import { resolveStaffName } from "@/lib/orders/dto";
 import { isAdminStaff } from "@/lib/auth-roles";
@@ -615,7 +616,21 @@ export async function createRequest(body: any = {}) {
           status: createdRequest.Status,
         },
       }),
-      () => notifyApprovalRequested(staff, createdRequest.RequestNumber)
+      () =>
+        notifyApprovalRequested(staff, createdRequest.RequestNumber, {
+          fields: [
+            { label: "Destination", value: createdRequest.Locations?.LocationName },
+            { label: "Priority", value: createdRequest.Priority },
+            { label: "Required date", value: formatEmailDate(createdRequest.RequiredDate) },
+            { label: "Reason", value: createdRequest.Reason },
+          ],
+          items: createdRequest.StockTransferRequestItems.map((item) => ({
+            name: [item.FinishedProducts?.Items?.ItemName, item.FinishedProducts?.Variant]
+              .filter(Boolean)
+              .join(" — ") || `Product #${item.ProductId}`,
+            quantity: Number(item.RequestedQuantity),
+          })),
+        })
     );
   }, { module: "Stock Transfer", action: "stock_transfer.requested", target: { type: "operation", id: "createRequest", name: "createRequest" }, description: "Validation refused for createRequest", version: auditVersion([body]) });
 }

@@ -9,6 +9,7 @@ import { PRODUCTION_MODULES } from "@/lib/production/modules";
 import { resourceResult } from "@/lib/resources/result";
 import { mutate, read, refuse, validateInput } from "@/lib/production/mutate";
 import { notifyApprovalRequested } from "@/lib/production/notify";
+import { formatEmailDate } from "@/lib/notifications/email-format";
 export async function listProductionRequests(query = "") {
     await requireAnyModule(PRODUCTION_MODULES);
     return read(async () => {
@@ -209,11 +210,12 @@ export async function createProductionRequest(body: any = {}) {
             where: { ProdReqId: createdRequest.ProdReqId },
             include: PROD_REQ_INCLUDE,
         });
+        const mappedProdReq = mapProductionRequest(fullProdReq);
         return {
             result: resourceResult({
                 success: true,
                 message: "Production request created successfully.",
-                data: mapProductionRequest(fullProdReq),
+                data: mappedProdReq,
             }),
             audit: {
                 module: "Production & Quality",
@@ -243,6 +245,15 @@ export async function createProductionRequest(body: any = {}) {
                         : Promise.resolve(),
                     notifyApprovalRequested(staff, createdRequest.ReqNumber, {
                         emailAdmins: initialStatus === "Pending Approval",
+                        details: {
+                            fields: [
+                                { label: "Product", value: [mappedProdReq?.productName, mappedProdReq?.variant].filter(Boolean).join(" — ") },
+                                { label: "Quantity", value: mappedProdReq?.quantity },
+                                { label: "Priority", value: mappedProdReq?.priority },
+                                { label: "Required date", value: formatEmailDate(mappedProdReq?.requiredDate) },
+                                { label: "Reason", value: mappedProdReq?.reason },
+                            ],
+                        },
                     }),
                 ]);
             },

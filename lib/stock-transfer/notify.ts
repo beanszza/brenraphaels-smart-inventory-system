@@ -1,11 +1,20 @@
 import { emailAdmins, notifyModule, notifyStaff } from "@/lib/notifications";
+import { formatRequestEmailBody, type RequestEmailDetails } from "@/lib/notifications/email-format";
 import { prisma } from "@/lib/prisma";
 import { appOrigin } from "@/lib/portal/config";
 import type { Staff } from "@/lib/portal/client";
 
 const link = () => `${appOrigin()}/stock-transfer`;
-export async function notifyApprovalRequested(staff: Staff, record: string) {
+export async function notifyApprovalRequested(
+  staff: Staff,
+  record: string,
+  details?: RequestEmailDetails,
+) {
   const url = link();
+  const emailBody = formatRequestEmailBody(`${record} was submitted for your approval.`, {
+    fields: [{ label: "Requested by", value: staff.name }, ...(details?.fields ?? [])],
+    items: details?.items,
+  });
   await Promise.all([
     notifyModule(
       "Stock Transfer",
@@ -14,8 +23,8 @@ export async function notifyApprovalRequested(staff: Staff, record: string) {
     ),
     emailAdmins(
       {
-        title: "Stock Transfer Request approval needed",
-        body: `${record} was submitted by ${staff.name} and is waiting for your approval.`,
+        title: `Stock Transfer Request approval needed: ${record}`,
+        body: emailBody,
         button: { label: "Open in IMS", link: url },
       },
       { except: staff.id },

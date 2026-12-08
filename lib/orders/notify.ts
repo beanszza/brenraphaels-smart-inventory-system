@@ -1,4 +1,5 @@
 import { emailAdmins, notifyModule, notifyStaff } from "@/lib/notifications";
+import { formatRequestEmailBody, type RequestEmailDetails } from "@/lib/notifications/email-format";
 import { appOrigin } from "@/lib/portal/config";
 import type { Staff } from "@/lib/portal/client";
 import { prisma } from "@/lib/prisma";
@@ -9,9 +10,13 @@ const link = () => `${appOrigin()}/orders-procurement`;
 export async function notifyApprovalRequested(
   staff: Staff,
   record: string,
-  options: { emailAdmins?: boolean } = {},
+  options: { emailAdmins?: boolean; details?: RequestEmailDetails } = {},
 ) {
   const url = link();
+  const emailBody = formatRequestEmailBody(`${record} was submitted for your approval.`, {
+    fields: [{ label: "Requested by", value: staff.name }, ...(options.details?.fields ?? [])],
+    items: options.details?.items,
+  });
   await Promise.all([
     notifyModule(
       "Orders & Procurement",
@@ -21,8 +26,8 @@ export async function notifyApprovalRequested(
     options.emailAdmins
       ? emailAdmins(
           {
-            title: "Purchase Requisition approval needed",
-            body: `${record} was submitted by ${staff.name} and is waiting for your approval.`,
+            title: `Purchase Requisition approval needed: ${record}`,
+            body: emailBody,
             button: { label: "Open in IMS", link: url },
           },
           { except: staff.id },
@@ -57,7 +62,7 @@ export function statusNotice(
   record: string,
   requestedBy: string,
   status: string | null | undefined,
-  options: { emailAdmins?: boolean } = {},
+  options: { emailAdmins?: boolean; details?: RequestEmailDetails } = {},
 ) {
   if (status?.replace(/\s/g, "") === "PendingApproval") return () => notifyApprovalRequested(staff, record, options);
   if (status === "Approved") return () => notifyRequester(requestedBy, "approved", record, staff);

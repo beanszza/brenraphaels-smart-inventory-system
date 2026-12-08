@@ -70,14 +70,41 @@ export function formatLowStockMessage(items: LowStockAlertItem[]): { title: stri
   };
 }
 
+const MAX_EMAIL_ITEMS = 15;
+
+/** Builds the multi-line structured breakdown for low-stock alert emails. */
+export function formatLowStockEmailBody(items: LowStockAlertItem[]): string {
+  const header =
+    items.length === 1
+      ? "An inventory item dropped to or below its minimum stock level:"
+      : "The following inventory items dropped to or below minimum stock:";
+
+  const blocks = items.slice(0, MAX_EMAIL_ITEMS).map((item) => {
+    const uom = item.uom ? ` ${item.uom}` : "";
+    const code = item.itemCode ? ` (${item.itemCode})` : "";
+    const status = item.currentStock <= 0 ? "Out of Stock" : "Low Stock";
+    return [
+      `• ${item.itemName}${code} — ${item.locationName}`,
+      `  Remaining: ${formatQty(item.currentStock)}${uom} | Minimum: ${formatQty(item.minStockLevel)}${uom} | Status: ${status}`,
+    ].join("\n");
+  });
+
+  if (items.length > MAX_EMAIL_ITEMS) {
+    blocks.push(`...and ${items.length - MAX_EMAIL_ITEMS} more item(s). Open IMS to view all.`);
+  }
+
+  return [header, ...blocks].join("\n\n");
+}
+
 /** Sends the in-app Inventory notification and email to Admins + Inventory IMS Managers. */
 export async function notifyLowStockItems(items: LowStockAlertItem[], deps: NotifyDeps = {}): Promise<void> {
   if (items.length === 0) return;
   const { title, body } = formatLowStockMessage(items);
+  const emailBody = formatLowStockEmailBody(items);
   const url = link();
   await Promise.all([
     notifyModule("Inventory", { type: "low-stock", title, body, link: url }, deps),
-    emailLowStockRecipients({ title, body, button: { label: "Open in IMS", link: url } }, deps),
+    emailLowStockRecipients({ title, body: emailBody, button: { label: "Open in IMS", link: url } }, deps),
   ]);
 }
 

@@ -1,12 +1,21 @@
 import { emailAdmins, notifyModule, notifyStaff } from "@/lib/notifications";
+import { formatRequestEmailBody, type RequestEmailDetails } from "@/lib/notifications/email-format";
 import { appOrigin } from "@/lib/portal/config";
 import type { Staff } from "@/lib/portal/client";
 import { prisma } from "@/lib/prisma";
 
 const link = () => `${appOrigin()}/inventory`;
 
-export async function notifyWriteOffApprovalRequested(staff: Staff, swoNumber: string) {
+export async function notifyWriteOffApprovalRequested(
+  staff: Staff,
+  swoNumber: string,
+  details?: RequestEmailDetails,
+) {
   const url = link();
+  const emailBody = formatRequestEmailBody(`${swoNumber} was submitted for your approval.`, {
+    fields: [{ label: "Requested by", value: staff.name }, ...(details?.fields ?? [])],
+    items: details?.items,
+  });
   await Promise.all([
     notifyModule(
       "Inventory",
@@ -20,8 +29,8 @@ export async function notifyWriteOffApprovalRequested(staff: Staff, swoNumber: s
     ),
     emailAdmins(
       {
-        title: "Stock Write-Off approval needed",
-        body: `${swoNumber} was submitted by ${staff.name} and is waiting for your approval.`,
+        title: `Stock Write-Off approval needed: ${swoNumber}`,
+        body: emailBody,
         button: { label: "Open in IMS", link: url },
       },
       { except: staff.id },

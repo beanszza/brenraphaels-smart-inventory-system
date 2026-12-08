@@ -5,6 +5,7 @@ import { requireAnyModule } from "@/lib/portal/staff";
 import { PRODUCTION_MODULES } from "@/lib/production/modules";
 import { resourceResult } from "@/lib/resources/result";
 import { notifyApprovalRequested } from "@/lib/orders/notify";
+import { formatEmailCurrency, formatEmailDate } from "@/lib/notifications/email-format";
 import { mutate, refuse, positiveId } from "@/lib/production/mutate";
 export async function createShortfallRequisition(idInput: string | number) {
     const staff = await requireAnyModule(PRODUCTION_MODULES);
@@ -179,6 +180,21 @@ export async function createShortfallRequisition(idInput: string | number) {
                         estimatedUnitPrice: Number(item.EstimatedUnitPrice),
                     })),
                 },
-            }), audit: { module: "Production & Quality", action: "record.created", target: { type: "purchase-requisition", id: createdPr.PrId, name: createdPr.PrNumber }, description: `${staff.name} created shortfall requisition ${createdPr.PrNumber}` }, after: () => notifyApprovalRequested(staff, createdPr.PrNumber, { emailAdmins: true }) };
+            }), audit: { module: "Production & Quality", action: "record.created", target: { type: "purchase-requisition", id: createdPr.PrId, name: createdPr.PrNumber }, description: `${staff.name} created shortfall requisition ${createdPr.PrNumber}` }, after: () => notifyApprovalRequested(staff, createdPr.PrNumber, {
+                emailAdmins: true,
+                details: {
+                    fields: [
+                        { label: "Department", value: createdPr.Department },
+                        { label: "Priority", value: createdPr.Priority },
+                        { label: "Required date", value: formatEmailDate(createdPr.RequiredDate) },
+                        { label: "Estimated total", value: formatEmailCurrency(createdPr.EstimatedTotalAmount) },
+                        { label: "Purpose", value: createdPr.Purpose },
+                    ],
+                    items: createdPr.PurchaseRequisitionItems.map((item) => ({
+                        name: item.Items.ItemName,
+                        quantity: Number(item.RequestedQuantity),
+                    })),
+                },
+            }) };
     }, { module: "Production & Quality", action: "record.updated", target: { type: "operation", id: String(idInput), name: "createShortfallRequisition" }, description: "Validation refused for createShortfallRequisition", version: auditVersion([idInput]) });
 }
