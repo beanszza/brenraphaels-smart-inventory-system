@@ -13,12 +13,17 @@ class MockJsPdf {
   setFont = vi.fn();
   setFontSize = vi.fn();
   setTextColor = vi.fn();
+  setFillColor = vi.fn();
   text = vi.fn();
   setDrawColor = vi.fn();
   setLineWidth = vi.fn();
   line = vi.fn();
+  roundedRect = vi.fn();
+  addImage = vi.fn();
+  splitTextToSize = vi.fn((text: string) => [String(text)]);
   addPage = vi.fn();
   setPage = vi.fn();
+  getNumberOfPages = vi.fn().mockReturnValue(1);
   internal = {
     getNumberOfPages: vi.fn().mockReturnValue(1),
   };

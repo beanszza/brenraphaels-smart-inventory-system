@@ -675,7 +675,10 @@ export async function createBrenRaphaelsReport(
     },
 
     finalizeAndSave(filename: string) {
-      const pageCount = doc.getNumberOfPages();
+      const pageCount =
+        typeof doc.getNumberOfPages === "function"
+          ? doc.getNumberOfPages()
+          : (doc as unknown as { internal?: { getNumberOfPages?: () => number } }).internal?.getNumberOfPages?.() ?? 1;
       const dateShort = formatReportDate(safeGeneratedAt);
       const footerLeft = sanitizePdfText(
         `${COMPANY_INFO.brandName} \u00B7 ${options.title} \u00B7 System-generated (${dateShort}) \u00B7 For internal use`,
