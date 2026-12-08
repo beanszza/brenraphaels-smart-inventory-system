@@ -86,6 +86,16 @@ export async function listRetentionInventory() {
             BatchId: true,
             BatchNumber: true,
             ProductId: true,
+            Recipes: {
+              select: {
+                UnitOfMeasures: {
+                  select: {
+                    Abbreviation: true,
+                    Name: true,
+                  },
+                },
+              },
+            },
             FinishedProducts: {
               select: {
                 ProductId: true,
@@ -139,7 +149,14 @@ export async function listRetentionInventory() {
         lot.UnitOfMeasures ??
         item.UnitOfMeasures_Items_StockUomIdToUnitOfMeasures ??
         item.Uom;
-      const uomName = uom?.Abbreviation || uom?.Name || "pcs";
+      const recipeUom = linkedBatch?.Recipes?.UnitOfMeasures;
+      const rawUom =
+        recipeUom?.Abbreviation ||
+        recipeUom?.Name ||
+        uom?.Abbreviation ||
+        uom?.Name ||
+        "pcs";
+      const uomName = /^(g|kg|ml|l|mg|oz|lb)$/i.test(rawUom.trim()) ? "pcs" : rawUom;
 
       const expiryDate = lot.ExpiryDate ? lot.ExpiryDate.toISOString().split("T")[0] : null;
       const daysToExpiry = expiryDate

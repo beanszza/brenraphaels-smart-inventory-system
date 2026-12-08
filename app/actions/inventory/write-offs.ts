@@ -232,6 +232,17 @@ export async function getWriteOffFormData() {
           ProductionBatches: {
             select: {
               ProductId: true,
+              Recipes: {
+                select: {
+                  UnitOfMeasures: {
+                    select: {
+                      UomId: true,
+                      Abbreviation: true,
+                      Name: true,
+                    },
+                  },
+                },
+              },
               FinishedProducts: {
                 select: {
                   ProductId: true,
@@ -409,8 +420,11 @@ export async function getWriteOffFormData() {
         lot.UnitOfMeasures ??
         item.UnitOfMeasures_Items_StockUomIdToUnitOfMeasures ??
         item.Uom;
-      const uomId = uom?.UomId ?? item.UomId;
-      const uomName = uom?.Abbreviation || uom?.Name || "Unit";
+      const recipeUom = (lot as any).ProductionBatches?.[0]?.Recipes?.UnitOfMeasures ?? null;
+      const uomId = recipeUom?.UomId ?? uom?.UomId ?? item.UomId;
+      const rawUomName =
+        recipeUom?.Abbreviation || recipeUom?.Name || uom?.Abbreviation || uom?.Name || "pcs";
+      const uomName = /^(g|kg|ml|l|mg|oz|lb)$/i.test(rawUomName.trim()) ? "pcs" : rawUomName;
       const itemCode =
         fp?.Sku || item.ItemCode || `SPL-${String(item.ItemId).padStart(4, "0")}`;
       const displayLabel = variantName
@@ -526,6 +540,17 @@ export async function createWriteOff(body: SwoCreateInput) {
             ProductionBatches: {
               select: {
                 ProductId: true,
+                Recipes: {
+                  select: {
+                    UnitOfMeasures: {
+                      select: {
+                        UomId: true,
+                        Abbreviation: true,
+                        Name: true,
+                      },
+                    },
+                  },
+                },
                 FinishedProducts: {
                   select: {
                     ProductId: true,
@@ -586,9 +611,13 @@ export async function createWriteOff(body: SwoCreateInput) {
             Math.max(0, Number(lot.RetentionReservedQuantity || 0))
           );
           const available = Number(Math.max(0, retentionQty - retentionReserved).toFixed(3));
+          const recipeUom = (lot as any).ProductionBatches?.[0]?.Recipes?.UnitOfMeasures ?? null;
+          const rawRetUom =
+            recipeUom?.Abbreviation || recipeUom?.Name || uom?.Abbreviation || uom?.Name || "pcs";
+          const retUomName = /^(g|kg|ml|l|mg|oz|lb)$/i.test(rawRetUom.trim()) ? "pcs" : rawRetUom;
           lotAvailability[lot.LotId] = {
             availableQuantity: available,
-            uomName: uom?.Abbreviation || uom?.Name || "Unit",
+            uomName: retUomName,
             lotCode: lot.LotCode,
             itemId: lot.ItemId,
             productId: fp?.ProductId ?? null,
@@ -652,8 +681,13 @@ export async function createWriteOff(body: SwoCreateInput) {
           firstLot.UnitOfMeasures ??
           dbItem?.UnitOfMeasures_Items_StockUomIdToUnitOfMeasures ??
           dbItem?.Uom;
-        const uomId = uom?.UomId ?? firstLot.UomId ?? 1;
-        const uomName = uom?.Abbreviation || uom?.Name || "Unit";
+        const recipeUom = (firstLot as any).ProductionBatches?.[0]?.Recipes?.UnitOfMeasures ?? null;
+        const uomId = (isRetention ? recipeUom?.UomId : null) ?? uom?.UomId ?? firstLot.UomId ?? 1;
+        const rawUomName = isRetention
+          ? recipeUom?.Abbreviation || recipeUom?.Name || uom?.Abbreviation || uom?.Name || "pcs"
+          : uom?.Abbreviation || uom?.Name || "Unit";
+        const uomName =
+          isRetention && /^(g|kg|ml|l|mg|oz|lb)$/i.test(rawUomName.trim()) ? "pcs" : rawUomName;
         const itemCode =
           isFinishedGood && fp?.Sku
             ? fp.Sku
