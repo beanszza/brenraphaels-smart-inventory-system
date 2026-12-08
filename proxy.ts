@@ -20,6 +20,7 @@ function isExternalIntegrationPath(pathname: string): boolean {
     pathname === "/api/shop/inventory" ||
     pathname === "/api/shop/lots" ||
     pathname === "/api/shop/write-offs" ||
+    pathname === "/api/inventory/low-stock-digest/cron" ||
     pathname === "/api/pos/locations/sync" ||
     pathname === "/api/pos/stock-requests" ||
     pathname.startsWith("/api/pos/stock-requests/") ||
