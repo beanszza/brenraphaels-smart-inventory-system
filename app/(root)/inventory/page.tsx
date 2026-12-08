@@ -4,6 +4,7 @@ import { isAdminStaff, isImsManager } from "@/lib/auth-roles";
 import { listInventory } from "@/app/actions/inventory/balances";
 import { listLots } from "@/app/actions/inventory/lots";
 import { listWriteOffs } from "@/app/actions/inventory/write-offs";
+import { queryRetentionInventory, type RetentionInventoryResponse } from "@/lib/inventory/retention";
 import { ensureStockWriteOffTables } from "@/lib/inventory/ensure-tables";
 import { inventoryPages } from "@/lib/inventory/screen-data";
 import { prisma } from "@/lib/prisma";
@@ -86,6 +87,7 @@ export async function fetchInventoryScreenData(
       categories,
       writeOffs: [] as StockWriteOffDto[],
       expiringSoonCount: 0,
+      retention: null as RetentionInventoryResponse | null,
       asOf: now.toISOString(),
     };
   }
@@ -102,14 +104,16 @@ export async function fetchInventoryScreenData(
       categories,
       writeOffs: [] as StockWriteOffDto[],
       expiringSoonCount,
+      retention: null as RetentionInventoryResponse | null,
       asOf: now.toISOString(),
     };
   }
 
   if (section === "finished-products") {
-    const [inventory, expiringSoonCount] = await Promise.all([
+    const [inventory, expiringSoonCount, retention] = await Promise.all([
       inventoryPages<InventoryItem>(listInventory, "section=finished-products&pageSize=1000"),
       countExpiringSoonLots("finished-products", now),
+      queryRetentionInventory().catch(() => null),
     ]);
     return {
       inventory,
@@ -117,6 +121,7 @@ export async function fetchInventoryScreenData(
       categories: [] as CategoryOption[],
       writeOffs: [] as StockWriteOffDto[],
       expiringSoonCount,
+      retention,
       asOf: now.toISOString(),
     };
   }
@@ -149,6 +154,7 @@ export async function fetchInventoryScreenData(
     categories,
     writeOffs,
     expiringSoonCount: undefined,
+    retention: null as RetentionInventoryResponse | null,
     asOf: now.toISOString(),
   };
 }

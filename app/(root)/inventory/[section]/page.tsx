@@ -29,7 +29,7 @@ export default async function InventorySectionPage({
     redirect("/no-access");
   }
 
-  const { inventory, lots, categories, writeOffs, expiringSoonCount, asOf } =
+  const { inventory, lots, categories, writeOffs, expiringSoonCount, retention, asOf } =
     await fetchInventoryScreenData(staff, section);
 
   return (
@@ -40,6 +40,7 @@ export default async function InventorySectionPage({
       initialCategories={categories}
       initialWriteOffs={writeOffs}
       initialExpiringSoonCount={expiringSoonCount}
+      initialRetention={retention}
       asOf={asOf}
       section={section}
     />

@@ -22,6 +22,7 @@ import { StockWriteOffTab } from "@/components/inventory/write-off/StockWriteOff
 import type { StockWriteOffDto } from "@/components/inventory/write-off/types";
 import LiveStock from "@/components/inventory/LiveStock";
 import RetentionInventoryView from "@/components/inventory/RetentionInventoryView";
+import type { RetentionInventoryResponse } from "@/app/actions/inventory/retention";
 
 export type InventorySection = "raw-materials" | "tools" | "finished-products" | "write-off";
 
@@ -81,6 +82,7 @@ export default function ViewInventory({
   initialCategories = [],
   initialWriteOffs = [],
   initialExpiringSoonCount,
+  initialRetention = null,
   asOf,
   section = "raw-materials",
 }: {
@@ -90,6 +92,7 @@ export default function ViewInventory({
   initialCategories?: { categoryId: number; categoryName: string; hasExpiry?: boolean }[];
   initialWriteOffs?: StockWriteOffDto[];
   initialExpiringSoonCount?: number;
+  initialRetention?: RetentionInventoryResponse | null;
   asOf: string;
   section?: InventorySection;
 }) {
@@ -361,7 +364,12 @@ export default function ViewInventory({
   }
 
   if (section === "finished-products" && showRetentionView) {
-    return <RetentionInventoryView onBack={() => setShowRetentionView(false)} />;
+    return (
+      <RetentionInventoryView
+        initialData={initialRetention}
+        onBack={() => setShowRetentionView(false)}
+      />
+    );
   }
 
   return (

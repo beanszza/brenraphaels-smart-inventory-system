@@ -24,6 +24,7 @@ import {
 } from "@/app/actions/inventory/retention";
 
 interface RetentionInventoryViewProps {
+  initialData?: RetentionInventoryResponse | null;
   onBack: () => void;
 }
 
@@ -61,9 +62,12 @@ function renderExpiry(lot: RetentionLotDto) {
   return <span className="text-ink">{formatted}</span>;
 }
 
-export default function RetentionInventoryView({ onBack }: RetentionInventoryViewProps) {
-  const [data, setData] = useState<RetentionInventoryResponse | null>(null);
-  const [loading, setLoading] = useState<boolean>(true);
+export default function RetentionInventoryView({
+  initialData = null,
+  onBack,
+}: RetentionInventoryViewProps) {
+  const [data, setData] = useState<RetentionInventoryResponse | null>(initialData);
+  const [loading, setLoading] = useState<boolean>(!initialData);
   const [error, setError] = useState<string>("");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [productFilter, setProductFilter] = useState<string>("All");
@@ -89,8 +93,10 @@ export default function RetentionInventoryView({ onBack }: RetentionInventoryVie
   }, []);
 
   useEffect(() => {
-    void loadRetention();
-  }, [loadRetention]);
+    if (!initialData) {
+      void loadRetention();
+    }
+  }, [initialData, loadRetention]);
 
   const products = useMemo(() => data?.products ?? [], [data]);
 
