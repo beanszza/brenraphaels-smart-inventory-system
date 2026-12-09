@@ -5,6 +5,7 @@ import { auditVersion } from "@/lib/audit";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireModule } from "@/lib/portal/staff";
+import { isAdminStaff } from "@/lib/auth-roles";
 import type { AuditAction } from "@/lib/audit";
 import { resourceResult } from "@/lib/resources/result";
 import { PR_INCLUDE, prDto, resolveStaffName } from "@/lib/orders/dto";
@@ -204,6 +205,21 @@ export async function setRequisitionStatus(idInput: string | number, body: Statu
     if (!pr) return fail(`Purchase requisition ${id} not found.`);
     if (!body.status || !STATUSES.includes(body.status)) {
       return fail(`Invalid status '${body.status}'. Allowed: ${STATUSES.join(", ")}.`);
+    }
+    if (["Approved", "Rejected", "Returned"].includes(body.status)) {
+      if (!isAdminStaff(staff)) {
+        return fail("Only an Admin can approve, reject, or return a purchase requisition.");
+      }
+      if (
+        body.status === "Approved" &&
+        pr.RequestedBy &&
+        pr.RequestedBy.trim().toLowerCase() === staff.username.trim().toLowerCase()
+      ) {
+        return fail("You cannot approve your own purchase requisition.");
+      }
+    }
+    if (["ConvertedToPO", "Closed", "Cancelled"].includes(pr.Status) && body.status !== pr.Status) {
+      return fail(`Cannot change requisition status from '${pr.Status}' to '${body.status}'.`);
     }
 
     const note = body.adminNotes?.trim() || body.comments?.trim();

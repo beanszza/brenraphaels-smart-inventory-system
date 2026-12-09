@@ -6,12 +6,12 @@ import { requireModule } from "@/lib/portal/staff";
 import { resourceResult } from "@/lib/resources/result";
 import { mutate, refuse, positiveId, validateInput, saved } from "@/lib/stock-transfer/operations";
 import { notifyRequester } from "@/lib/stock-transfer/notify";
-import { isImsManager, isQaStaff, isHeadCook } from "@/lib/auth-roles";
+import { isAdminStaff } from "@/lib/auth-roles";
 
 export async function reviewRequest(idInput: number, body: any = {}) {
   const staff = await requireModule("Stock Transfer");
   return mutate(staff, async (tx) => {
-    if (isImsManager(staff) || isQaStaff(staff) || isHeadCook(staff)) {
+    if (!isAdminStaff(staff)) {
       return refuse("Only an Admin can approve or reject a stock transfer request.");
     }
     validateInput(body);
@@ -39,6 +39,14 @@ export async function reviewRequest(idInput: number, body: any = {}) {
 
     if (existing.Status !== "Pending Approval") {
       return refuse(`Cannot change status. Request is already in '${existing.Status}' status.`);
+    }
+
+    if (
+      action === "Approve" &&
+      existing.RequestedBy &&
+      existing.RequestedBy.trim().toLowerCase() === staff.username.trim().toLowerCase()
+    ) {
+      return refuse("You cannot approve your own stock transfer request.");
     }
 
     const newStatus = action === "Approve" ? "Approved" : "Rejected";

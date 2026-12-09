@@ -124,9 +124,11 @@ beforeEach(() => {
     expect(JSON.parse(String(init?.body)).module).toBe("Stock Transfer");
     if (fake.decision !== "allowed") return Response.json({ error: fake.decision === "invalid" ? "invalid_handle" : fake.decision }, { status: fake.decision === "invalid" ? 401 : fake.decision === "denied" ? 403 : 503 });
     const staff = fake.staffRole === "admin"
-      ? { name: "Jude Nitram", username: "2026-ADMIN-001", email: "jude.nitram08@gmail.com" }
+      ? { name: "Jude Nitram", username: "2026-ADMIN-001", email: "jude.nitram08@gmail.com", role: "Admin" }
+      : fake.staffRole === "admin-ada"
+      ? { name: "Ada", username: "actor-username", email: "ada@example.test", role: "Admin" }
       : fake.staffRole === "ims"
-      ? { name: "Vince Neil Madeja", username: "2026-VM-007", email: "madejavinceneil@gmail.com" }
+      ? { name: "Vince Neil Madeja", username: "2026-VM-007", email: "madejavinceneil@gmail.com", role: "IMS Manager" }
       : { name: "Ada", username: "actor-username", email: "ada@example.test" };
     return Response.json({ active: true, user_id: "actor-id", system: "IMS", module: "Stock Transfer", staff });
   });
@@ -138,8 +140,8 @@ const scheduleInput = { requestId: 1, productId: 1, transferQuantity: 5, schedul
 const edits = { productId: 1, sourceLocationId: 1, destLocationId: 2, transferQuantity: 5, transferDate: "2027-01-01" };
 const mutations = [
   { name: "create request", run: () => requests.createRequest({ ...requestInput, requestedBy: "forged" }), target: "stock-transfer-request", change: "created" },
-  { name: "approve request", run: () => reviewRequest(1, { action: "Approve", reviewedBy: "forged" }), target: "stock-transfer-request", status: "Pending Approval" },
-  { name: "reject request", run: () => reviewRequest(1, { action: "Reject", adminNotes: "Unavailable" }), target: "stock-transfer-request", status: "Pending Approval" },
+  { name: "approve request", run: () => { fake.staffRole = "admin-ada"; return reviewRequest(1, { action: "Approve", reviewedBy: "forged" }); }, target: "stock-transfer-request", status: "Pending Approval" },
+  { name: "reject request", run: () => { fake.staffRole = "admin-ada"; return reviewRequest(1, { action: "Reject", adminNotes: "Unavailable" }); }, target: "stock-transfer-request", status: "Pending Approval" },
   { name: "cancel request", run: () => cancelRequest(1), target: "stock-transfer-request" },
   { name: "schedule", run: () => transfers.scheduleTransfer({ ...scheduleInput, createdBy: "forged" }), target: "stock-transfer", change: "created" },
   { name: "dispatch", run: () => dispatchTransfer(1), target: "stock-transfer" },
@@ -203,6 +205,7 @@ it("notifies Known Staff approvers excluding the actor", async () => {
 });
 it.each(["Approve", "Reject"])("notifies the stored requester on %s", async action => {
   fake.requestStatus = "Pending Approval";
+  fake.staffRole = "admin";
   expect(await reviewRequest(1, { action, adminNotes: "Decision", requestedBy: "forged" })).toMatchObject({ success: true });
   expect(fake.sent).toEqual([{ ids: ["requester-id"], input: expect.objectContaining({ type: action === "Approve" ? "request-approved" : "request-rejected" }) }]);
 });

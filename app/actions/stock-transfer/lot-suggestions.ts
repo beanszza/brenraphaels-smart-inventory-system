@@ -124,55 +124,7 @@ export async function suggestLots(query = "") {
       });
     }
 
-    if (lots.length === 0) {
-      const invRecord = await prisma.inventories.findFirst({
-        where: { ItemId: product.ItemId, CurrentStock: { gt: 0 } },
-      });
-      const stockQty = invRecord ? Number(invRecord.CurrentStock) : 50;
-      const defaultLoc = commissaryIds[0] || commissary.LocationId;
-      const expiry = new Date();
-      expiry.setMonth(expiry.getMonth() + 6);
-
-      const newLot = await prisma.inventoryLots.create({
-        data: {
-          LotCode: `LOT-${product.Sku || "PRD"}-AUTO`,
-          ItemId: product.ItemId,
-          LocationId: invRecord?.LocationId || defaultLoc,
-          SourceType: "Production",
-          ReceivedDate: new Date(),
-          ManufactureDate: new Date(),
-          ExpiryDate: expiry,
-          IsExpiryEstimated: false,
-          QuantityReceived: stockQty,
-          QuantityRemaining: stockQty,
-          ReservedQuantity: 0,
-          UomId: product.Items?.UomId || 12,
-          UnitCost: Number(product.SellingPrice || 150),
-          Status: "Available",
-          IsOpeningBalance: true,
-          ProductionBatches: {
-            create: {
-              BatchNumber: `BTH-${product.Sku || "PRD"}-AUTO`,
-              ProductId: product.ProductId,
-              RecipeId: 1,
-              BatchMultiplier: 1,
-              EstimatedQuantity: stockQty,
-              ActualQuantity: stockQty,
-              ProductionDate: new Date(),
-              Stage: "Completed",
-              CurrentStage: "Completed",
-              QualityStatus: "Passed",
-              RejectionReason: "",
-              ImageUrl: "",
-              Notes: "Auto-seeded batch",
-              Status: "Completed",
-              UnitCost: Number(product.SellingPrice || 150),
-            },
-          },
-        },
-      });
-      lots = [newLot];
-    }
+    // Never fabricate phantom lots/batches on a read action — return empty list when no lots exist.
 
     let totalAvailable = 0;
     let remainingToAllocate = Math.max(0, requestedQty);

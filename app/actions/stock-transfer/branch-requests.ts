@@ -6,7 +6,7 @@ import { auditVersion } from "@/lib/audit";
 import { requireModule } from "@/lib/portal/staff";
 import { resourceResult } from "@/lib/resources/result";
 import { read, mutate, refuse, positiveId, saved, safeIsoDate } from "@/lib/stock-transfer/operations";
-import { isQaStaff, isHeadCook } from "@/lib/auth-roles";
+import { isAdminStaff, isImsManager } from "@/lib/auth-roles";
 import { sendStockRequestDecisionToPos } from "@/lib/pos/client";
 import { computeBranchRequestAllocation } from "@/lib/stock-transfer/branch-request-math";
 import { ensureBranchRequestColumns } from "@/lib/stock-transfer/ensure-branch-request-tables";
@@ -212,7 +212,7 @@ export async function reviewBranchRequest(
   const result = await mutate(
     staff,
     async (tx) => {
-      if (isQaStaff(staff) || isHeadCook(staff)) {
+      if (!isAdminStaff(staff) && !isImsManager(staff)) {
         return refuse("Only Admin or Inventory Manager can approve or reject branch stock requests.");
       }
 
@@ -401,7 +401,7 @@ export async function reviewBranchRequest(
 export async function retryBranchRequestPosSync(idInput: number) {
   const staff = await requireModule("Stock Transfer");
   return read(async () => {
-    if (isQaStaff(staff) || isHeadCook(staff)) {
+    if (!isAdminStaff(staff) && !isImsManager(staff)) {
       return refuse("Only Admin or Inventory Manager can retry POS sync.");
     }
     const branchRequestId = positiveId(idInput);

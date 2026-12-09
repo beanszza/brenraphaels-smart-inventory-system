@@ -71,6 +71,13 @@ export async function scanIssuance(idInput: string | number, body: any = {}) {
         }
         // Record the verified scan
         const now = new Date();
+        const scannedLot = matchingReservation.InventoryLots;
+        if (!["Available", "Active"].includes(scannedLot.Status)) {
+            return refuse(`Lot '${scannedLot.LotCode}' cannot be issued because its status is '${scannedLot.Status}'.`);
+        }
+        if (scannedLot.ExpiryDate && new Date(scannedLot.ExpiryDate).getTime() <= now.getTime()) {
+            return refuse(`Lot '${scannedLot.LotCode}' has expired and cannot be issued to production.`);
+        }
         const scan = await (async () => {
             // Upsert scan
             const existingScan = await tx.materialIssuanceScans.findFirst({

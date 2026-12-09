@@ -146,7 +146,7 @@ beforeEach(() => {
     fake.requested.push(module);
     if (fake.decision !== "allowed") return Response.json({ error: "invalid_handle" }, { status: Number(fake.decision) });
     return Response.json({ active: true, user_id: "staff-1", system: "IMS", module,
-      staff: { name: "Ada Santos", username: "2026-AB-001", email: "ada@example.com" } });
+      staff: { name: "Ada Santos", username: "2026-AB-001", email: "ada@example.com", role: "Admin" } });
   });
 });
 

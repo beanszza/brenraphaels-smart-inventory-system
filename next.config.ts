@@ -32,8 +32,9 @@ const nextConfig: NextConfig = {
     ]);
 
     return {
-      beforeFiles: [
-        // Strip legacy /api/scms/api/ or /api/scms/ prefix if called
+      beforeFiles: [...aliases],
+      afterFiles: [
+        // Strip legacy /api/scms/api/ or /api/scms/ prefix only when no real app/api/scms/* route matches
         {
           source: "/api/scms/api/:path*",
           destination: "/api/:path*",
@@ -42,7 +43,6 @@ const nextConfig: NextConfig = {
           source: "/api/scms/:path*",
           destination: "/api/:path*",
         },
-        ...aliases,
       ],
     };
   },

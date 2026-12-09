@@ -3,6 +3,16 @@ import { prisma } from "@/lib/prisma";
 import { isAuthorizedPosRequest } from "@/lib/pos/auth";
 import { ensureBranchRequestColumns } from "@/lib/stock-transfer/ensure-branch-request-tables";
 
+const ALLOWED_TRANSFER_STATUSES = new Set([
+  "Pending",
+  "Scheduled",
+  "Dispatched",
+  "In Transit",
+  "Received",
+  "Completed",
+  "Cancelled",
+]);
+
 export async function PUT(
   req: NextRequest,
   context: { params: Promise<{ transferId: string }> }
@@ -17,16 +27,26 @@ export async function PUT(
     await ensureBranchRequestColumns();
     const { transferId } = await context.params;
     const body = await req.json().catch(() => ({}));
-    const newStatus = body.status || "Completed";
+    const newStatus = typeof body.status === "string" && body.status.trim() ? body.status.trim() : "Completed";
+
+    if (!ALLOWED_TRANSFER_STATUSES.has(newStatus)) {
+      return NextResponse.json(
+        { success: false, message: "Invalid transfer status." },
+        { status: 400 }
+      );
+    }
+
+    const parsedId = Number(transferId);
+    const orFilters: Array<Record<string, unknown>> = [
+      { TransferNumber: transferId },
+      { StockTransferRequests: { RequestNumber: transferId } },
+    ];
+    if (Number.isInteger(parsedId) && parsedId > 0) {
+      orFilters.push({ TransferId: parsedId });
+    }
 
     const transfer = await prisma.stockTransfers.findFirst({
-      where: {
-        OR: [
-          { TransferNumber: transferId },
-          { StockTransferRequests: { RequestNumber: transferId } },
-          !isNaN(Number(transferId)) ? { TransferId: Number(transferId) } : {},
-        ],
-      },
+      where: { OR: orFilters },
       include: {
         StockTransferRequests: { select: { RequestId: true, BranchRequestId: true } },
       },
@@ -98,10 +118,10 @@ export async function PUT(
       transferId,
       status: newStatus,
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("[POS-STATUS-UPDATE-ERROR]", error);
     return NextResponse.json(
-      { success: false, message: error?.message || "Internal server error." },
+      { success: false, message: "Internal server error." },
       { status: 500 }
     );
   }

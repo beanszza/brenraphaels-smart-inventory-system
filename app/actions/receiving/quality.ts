@@ -4,6 +4,7 @@ import { auditVersion } from "@/lib/audit";
 
 import { prisma } from "@/lib/prisma";
 import { requireModule } from "@/lib/portal/staff";
+import { isQaStaff, isImsManager } from "@/lib/auth-roles";
 import { resourceResult } from "@/lib/resources/result";
 import { mutate, read, refuse, positiveId, validateInput } from "@/lib/receiving/mutate";
 import { ensureInboundDetailColumns } from "@/lib/receiving/ensure-columns";
@@ -122,6 +123,9 @@ export async function completeInspection(idInput: string | number, body: Inspect
   const staff = await requireModule(MODULE);
   await ensureInboundDetailColumns();
   return mutate(staff, async (tx) => {
+    if (!isQaStaff(staff) && !isImsManager(staff)) {
+      return refuse("Only Quality Assurance or Inventory Manager staff can complete a receiving inspection.");
+    }
     const id = positiveId(idInput);
     validateInput(body);
 

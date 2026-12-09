@@ -56,11 +56,20 @@ export async function cancelRequest(idInput: number, body: any = {}) {
               const currentRes = Number(lot.ReservedQuantity || 0);
               const toRelease = Math.max(0, Math.min(currentRes, Number(sLot.qty)));
               if (toRelease > 0) {
+                const isExpired = Boolean(lot.ExpiryDate && new Date(lot.ExpiryDate).getTime() <= Date.now());
+                const nonRestorable = ["Expired", "Quarantined", "Hold", "Recalled", "Disposed", "Depleted"].includes(lot.Status);
+                const nextStatus = isExpired
+                  ? "Expired"
+                  : nonRestorable
+                    ? lot.Status
+                    : Number(lot.QuantityRemaining || 0) > 0
+                      ? "Available"
+                      : lot.Status;
                 await tx.inventoryLots.update({
                   where: { LotId: sLot.lotId },
                   data: {
                     ReservedQuantity: { decrement: toRelease },
-                    Status: Number(lot.QuantityRemaining || 0) > 0 ? "Available" : lot.Status,
+                    Status: nextStatus,
                   },
                 });
               }
