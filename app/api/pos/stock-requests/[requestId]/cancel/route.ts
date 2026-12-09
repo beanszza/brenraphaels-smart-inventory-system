@@ -224,10 +224,10 @@ export async function PUT(
       },
       { status: 409 }
     );
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("[POS-STOCK-REQUEST-CANCEL-ERROR]", error);
     return NextResponse.json(
-      { success: false, message: error?.message || "Internal server error processing cancellation." },
+      { success: false, message: "Internal server error processing cancellation." },
       { status: 500 }
     );
   }

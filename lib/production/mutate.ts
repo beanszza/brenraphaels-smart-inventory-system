@@ -1,6 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
-import { prisma } from "@/lib/prisma";
+import { withSerializableRetry, SerializationConflictError } from "@/lib/prisma-retry";
 import { auditVersion, recordAudit, type AuditAction } from "@/lib/audit";
 import type { Staff } from "@/lib/portal/client";
 import { resourceResult, type ResourceResult } from "@/lib/resources/result";
@@ -39,10 +39,11 @@ export function validateInput(input: unknown): void {
 }
 
 function failed(error: unknown): ResourceResult {
-  if (error instanceof Refusal) return resourceResult({ success: false, message: error.message });
+  if (error instanceof Refusal || error instanceof SerializationConflictError) {
+    return resourceResult({ success: false, message: error.message });
+  }
   console.error("Production action failed", error);
-  const detailed = error instanceof Error ? error.message : String(error);
-  return resourceResult({ success: false, message: detailed || "Unable to complete the production action. Please try again." });
+  return resourceResult({ success: false, message: "Unable to complete the production action. Please try again." });
 }
 export async function read(work: () => Promise<ResourceResult>): Promise<ResourceResult> {
   try { return await work(); } catch (error) { return failed(error); }
@@ -50,11 +51,7 @@ export async function read(work: () => Promise<ResourceResult>): Promise<Resourc
 export async function mutate(staff: Staff, work: (tx: Prisma.TransactionClient) => Promise<Saved>, attempt?: AuditAction): Promise<ResourceResult> {
   let saved: Saved;
   try {
-    saved = await prisma.$transaction(work, {
-      isolationLevel: "Serializable",
-      maxWait: 15000,
-      timeout: 30000,
-    });
+    saved = await withSerializableRetry(work);
   }
   catch (error) {
     if (error instanceof Error && error.name === "Refusal" && attempt) await recordAudit(staff, { ...attempt, outcome: "failure" });

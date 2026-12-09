@@ -3,6 +3,7 @@ import { devBypassEnabled } from "@/lib/portal/dev-bypass";
 import { appOrigin, SESSION_COOKIE, SIGNING_IN_PATH } from "@/lib/portal/config";
 
 const PUBLIC_PATHS = new Set([
+  "/api/health",
   "/api/portal/login",
   "/api/portal/callback",
   "/api/portal/logout",

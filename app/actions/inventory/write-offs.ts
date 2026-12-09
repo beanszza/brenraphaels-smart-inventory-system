@@ -1370,6 +1370,7 @@ export async function uploadWriteOffPhotoDirect(writeOffItemIdInput: number, for
       method: "PUT",
       headers: { "Content-Type": contentType },
       body: buffer,
+      signal: AbortSignal.timeout(30_000),
     });
 
     if (!stored.ok) {

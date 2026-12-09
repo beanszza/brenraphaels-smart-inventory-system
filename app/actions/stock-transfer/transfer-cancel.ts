@@ -39,6 +39,41 @@ validateInput(body);
       },
     });
 
+    // Release any lot reservations held by the parent request when no other active transfer remains for this product
+    if (transfer.RequestId && typeof tx.stockTransferRequestItems?.findMany === "function") {
+      const otherActive = await tx.stockTransfers.findFirst({
+        where: {
+          RequestId: transfer.RequestId,
+          ProductId: transfer.ProductId,
+          TransferId: { not: transferId },
+          Status: { notIn: ["Cancelled"] },
+        },
+        select: { TransferId: true },
+      });
+      if (!otherActive) {
+        const reqItems = await tx.stockTransferRequestItems.findMany({
+          where: { RequestId: transfer.RequestId, ProductId: transfer.ProductId },
+        });
+        for (const item of reqItems) {
+          const sLots = (item.SuggestedLots as Array<{ lotId?: number; qty?: number }>) || [];
+          for (const sLot of sLots) {
+            if (sLot.lotId && sLot.qty && sLot.qty > 0) {
+              const lot = await tx.inventoryLots.findUnique({ where: { LotId: sLot.lotId } });
+              if (lot) {
+                const toRelease = Math.max(0, Math.min(Number(lot.ReservedQuantity || 0), Number(sLot.qty)));
+                if (toRelease > 0) {
+                  await tx.inventoryLots.update({
+                    where: { LotId: sLot.lotId },
+                    data: { ReservedQuantity: { decrement: toRelease } },
+                  });
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+
     return saved(staff, "stock-transfer", updated.TransferId, updated.TransferNumber || String(updated.TransferId), "record.updated", resourceResult({
       success: true,
       message: "Stock transfer cancelled successfully.",

@@ -36,7 +36,7 @@ it("surfaces failed reads instead of empty success", async () => {
   await expect(InventoryPage()).rejects.toThrow("Inventory could not be loaded");
 });
 it("loads only section-scoped data for raw-materials, tools, and finished-products", async () => {
-  const adminStaff = { id: "1", username: "admin", name: "Admin", email: "admin@example.com" };
+  const adminStaff = { id: "1", username: "admin", name: "Admin", email: "admin@example.com", role: "Admin" };
 
   await fetchInventoryScreenData(adminStaff, "raw-materials");
   expect(fake.balances).toHaveBeenCalledWith("section=raw-materials&pageSize=1000&page=1");

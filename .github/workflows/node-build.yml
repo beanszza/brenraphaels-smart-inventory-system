@@ -41,7 +41,10 @@ jobs:
                 ${{ runner.os }}-nextjs-${{ hashFiles('**/package-lock.json') }}-
 
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
+
+      - name: Typecheck
+        run: npm run typecheck
 
       - name: Build Next.js app
         run: npm run build
@@ -53,7 +56,6 @@ jobs:
           NEXT_PUBLIC_SCMS_URL: http://localhost:3003
           NEXT_PUBLIC_OOS_URL: http://localhost:3004
           NEXT_PUBLIC_CRMS_URL: http://localhost:3005
-          NODE_TLS_REJECT_UNAUTHORIZED: 0
 
 
 

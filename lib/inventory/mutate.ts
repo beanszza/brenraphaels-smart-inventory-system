@@ -1,6 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
-import { prisma } from "@/lib/prisma";
+import { withSerializableRetry, SerializationConflictError } from "@/lib/prisma-retry";
 import { auditVersion, recordAudit, type AuditAction } from "@/lib/audit";
 import type { Staff } from "@/lib/portal/client";
 import { resourceResult, type ResourceResult } from "@/lib/resources/result";
@@ -16,7 +16,9 @@ export function positiveId(input: string | number): number {
 }
 
 function failed(error: unknown): ResourceResult {
-  if (error instanceof Refusal) return resourceResult({ success: false, message: error.message });
+  if (error instanceof Refusal || error instanceof SerializationConflictError) {
+    return resourceResult({ success: false, message: error.message });
+  }
   console.error("Inventory action failed", error);
   return resourceResult({ success: false, message: "Unable to complete the inventory action. Please try again." });
 }
@@ -29,11 +31,7 @@ export async function mutate(staff: Staff, work: (tx: Prisma.TransactionClient) 
   let saved: Saved;
   try {
     // Serialize state transitions so concurrent approvals/posts cannot both save.
-    saved = await prisma.$transaction(work, {
-      isolationLevel: "Serializable",
-      maxWait: 15000,
-      timeout: 30000,
-    });
+    saved = await withSerializableRetry(work);
   } catch (error) {
     if (error instanceof Error && error.name === "Refusal" && attempt) await recordAudit(staff, { ...attempt, outcome: "failure" });
     return failed(error);

@@ -1,6 +1,6 @@
 import { revalidatePath } from "next/cache";
 import type { Prisma } from "@prisma/client";
-import { prisma } from "@/lib/prisma";
+import { withSerializableRetry, SerializationConflictError } from "@/lib/prisma-retry";
 import { auditVersion, recordAudit, type AuditAction } from "@/lib/audit";
 import type { Staff } from "@/lib/portal/client";
 import { errorMessage, resourceResult, type ResourceResult } from "@/lib/resources/result";
@@ -26,10 +26,7 @@ export async function mutate(
   options?: MutateOptions,
 ): Promise<ResourceResult> {
   try {
-    const saved = await prisma.$transaction(work, {
-      maxWait: 15000,
-      timeout: 30000,
-    });
+    const saved = await withSerializableRetry(work);
     if (!saved.result.success && attempt) await recordAudit(staff, { ...attempt, outcome: "failure" });
     if (saved.audit) {
       await Promise.all([
@@ -45,6 +42,9 @@ export async function mutate(
     }
     return saved.result;
   } catch (error) {
+    if (error instanceof SerializationConflictError) {
+      return resourceResult({ success: false, message: error.message });
+    }
     console.error("Orders & Procurement action failed", error);
     return resourceResult({ success: false, message: `An error occurred: ${errorMessage(error)}` });
   }

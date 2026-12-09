@@ -13,7 +13,8 @@ import {
 } from "@/lib/pdf/report-template";
 
 function escapeHtml(val: string | number | null | undefined): string {
-  const s = val === null || val === undefined ? "" : String(val);
+  const raw = val === null || val === undefined ? "" : String(val);
+  const s = typeof val === "string" && /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
   return s
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")

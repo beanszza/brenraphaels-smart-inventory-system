@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 
 let branchRequestColumnsChecked = false;
+let branchRequestColumnsPending: Promise<void> | null = null;
 
 const DDL_STATEMENTS = [
   `ALTER TABLE "BranchRequests" ADD COLUMN IF NOT EXISTS "BranchName" varchar(256) NOT NULL DEFAULT '';`,
@@ -34,12 +35,19 @@ export async function ensureBranchRequestColumns(): Promise<void> {
   if (branchRequestColumnsChecked) return;
   if (process.env.NODE_ENV === "test" || process.env.VITEST) return;
   if (typeof (prisma as unknown as { $executeRawUnsafe?: unknown })?.$executeRawUnsafe !== "function") return;
-  try {
-    for (const stmt of DDL_STATEMENTS) {
-      await prisma.$executeRawUnsafe(stmt);
-    }
-    branchRequestColumnsChecked = true;
-  } catch (err) {
-    console.warn("[BRANCH-REQUESTS] Schema ensure warning:", err);
+  if (!branchRequestColumnsPending) {
+    branchRequestColumnsPending = (async () => {
+      try {
+        for (const stmt of DDL_STATEMENTS) {
+          await prisma.$executeRawUnsafe(stmt);
+        }
+      } catch (err) {
+        console.warn("[BRANCH-REQUESTS] Schema ensure warning:", err);
+      } finally {
+        branchRequestColumnsChecked = true;
+        branchRequestColumnsPending = null;
+      }
+    })();
   }
+  await branchRequestColumnsPending;
 }

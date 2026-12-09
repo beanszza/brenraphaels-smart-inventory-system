@@ -1,5 +1,6 @@
 "use server";
 
+import { prisma } from "@/lib/prisma";
 import { requireModule } from "@/lib/portal/staff";
 import { requestUpload, isFileId, FILE_PLACEHOLDER, MAX_FILE_BYTES } from "@/lib/files";
 import { filesGateway } from "@/lib/gateway/files";
@@ -70,6 +71,7 @@ export async function uploadDeliveryAttachmentDirect(formData: FormData) {
             "Content-Length": String(buffer.length),
           },
           body: buffer,
+          signal: AbortSignal.timeout(30_000),
         });
 
         if (stored.ok) {
@@ -138,6 +140,23 @@ async function resolveSingleRef(
     return { url: null };
   }
 
+  // Verify this fileId belongs to a Delivery record (prevent cross-module File IDOR)
+  const owned = await prisma.deliveries.findFirst({
+    where: {
+      OR: [
+        { AttachmentUrl: trimmed },
+        { ArrivalAttachment: trimmed },
+        { DispatchAttachment: trimmed },
+        { ScheduledAttachment: trimmed },
+        { Notes: { contains: trimmed } },
+      ],
+    },
+    select: { DeliveryId: true },
+  });
+  if (!owned) {
+    return { url: null, reason: "Attachment does not belong to any delivery record." };
+  }
+
   try {
     const viewed = (await filesGateway.view(trimmed, staff.id)) as
       | ({
@@ -165,7 +184,7 @@ async function resolveSingleRef(
     return { url: null, reason: `File ${trimmed} not found (404)` };
   } catch (error: unknown) {
     console.error("Failed to resolve delivery attachment:", error);
-    return { url: null, reason: error instanceof Error ? error.message : String(error) };
+    return { url: null, reason: "Failed to resolve attachment." };
   }
 }
 
