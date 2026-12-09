@@ -1,6 +1,5 @@
 "use server";
 
-import { prisma } from "@/lib/prisma";
 import { requireModule } from "@/lib/portal/staff";
 import { requestUpload, resolveFile, isFileId, FILE_PLACEHOLDER, MAX_FILE_BYTES } from "@/lib/files";
 import { filesGateway } from "@/lib/gateway/files";
@@ -162,7 +161,6 @@ export async function uploadTransferAttachmentDirect(formData: FormData) {
             "Content-Length": String(buffer.length),
           },
           body: buffer,
-          signal: AbortSignal.timeout(30_000),
         });
 
         if (stored.ok) {
@@ -209,11 +207,11 @@ export async function uploadTransferAttachmentDirect(formData: FormData) {
       message: "Attachment uploaded successfully.",
       data: { fileId: address.id, filename },
     });
-  } catch (error: unknown) {
+  } catch (error: any) {
     console.error("Transfer attachment upload error:", error);
     return resourceResult({
       success: false,
-      message: "Failed to upload attachment to file storage.",
+      message: error?.message || "Failed to upload attachment to file storage.",
     });
   }
 }
@@ -226,20 +224,6 @@ export async function resolveTransferAttachment(ref: string | null | undefined) 
 
   const trimmed = ref.trim();
   if (!isFileId(trimmed)) {
-    return resourceResult({ success: true, data: { url: null } });
-  }
-
-  // Verify this fileId belongs to a StockTransfer record (prevent cross-module File IDOR)
-  const owned = await prisma.stockTransfers.findFirst({
-    where: {
-      OR: [
-        { ProofOfReceipt: trimmed },
-        { Notes: { contains: trimmed } },
-      ],
-    },
-    select: { TransferId: true },
-  });
-  if (!owned) {
     return resourceResult({ success: true, data: { url: null } });
   }
 

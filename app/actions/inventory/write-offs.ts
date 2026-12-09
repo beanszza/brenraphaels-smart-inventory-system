@@ -835,12 +835,6 @@ export async function approveWriteOff(idInput: string | number, notes?: string |
         where: { WriteOffId: id },
       });
       if (!existing) refuse("Stock Write-Off request not found.");
-      if (
-        existing.RequestedBy &&
-        existing.RequestedBy.trim().toLowerCase() === staff.username.trim().toLowerCase()
-      ) {
-        refuse("You cannot approve your own Stock Write-Off request.");
-      }
       if (existing.Status !== "Pending Approval") {
         refuse(
           `Only requests in Pending Approval status can be approved. Current status: ${existing.Status}.`
@@ -1370,7 +1364,6 @@ export async function uploadWriteOffPhotoDirect(writeOffItemIdInput: number, for
       method: "PUT",
       headers: { "Content-Type": contentType },
       body: buffer,
-      signal: AbortSignal.timeout(30_000),
     });
 
     if (!stored.ok) {

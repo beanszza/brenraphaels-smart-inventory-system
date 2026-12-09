@@ -5,6 +5,8 @@ import { prisma } from "@/lib/prisma";
 import { requireModule } from "@/lib/portal/staff";
 import { resourceResult } from "@/lib/resources/result";
 import { read, pageNumber } from "@/lib/inventory/mutate";
+import { ensureUbeJamHavaneroStock } from "@/lib/inventory/seed-stock";
+import { migrateLegacySkusAndLots } from "@/lib/inventory/migrate-codes";
 import { scheduleExpiredLotsSweep } from "@/lib/inventory/expire-lots";
 
 const FINISHED_GOODS_CATEGORY_OR: Prisma.CategoriesWhereInput[] = [
@@ -12,8 +14,52 @@ const FINISHED_GOODS_CATEGORY_OR: Prisma.CategoriesWhereInput[] = [
   { CategoryName: { contains: "prod", mode: "insensitive" } },
 ];
 
+let testStockCleaned = false;
+let testStockCleanPromise: Promise<void> | null = null;
+function scheduleHousekeeping() {
+  if (!testStockCleaned && !testStockCleanPromise) {
+    testStockCleanPromise = cleanupTestStock().finally(() => {
+      testStockCleanPromise = null;
+    });
+  }
+  void ensureUbeJamHavaneroStock();
+  void migrateLegacySkusAndLots();
+}
+async function cleanupTestStock() {
+  if (testStockCleaned) return;
+  if (typeof (prisma as any)?.inventoryLots?.findMany !== "function" || typeof (prisma as any)?.stockLedgers?.deleteMany !== "function") return;
+  try {
+    const testLots = await prisma.inventoryLots.findMany({
+      where: {
+        OR: [
+          { LotCode: "LOT-UBH-2026-0001" },
+          { LotCode: { startsWith: "LOT-UJH-2026-" } },
+        ],
+      },
+      select: { LotId: true },
+    });
+    const lotIds = testLots.map((l) => l.LotId);
+    if (lotIds.length > 0) {
+      await prisma.stockLedgers.deleteMany({ where: { LotId: { in: lotIds } } });
+      await prisma.productionBatches.deleteMany({ where: { FgLotId: { in: lotIds } } });
+      await prisma.inventoryLots.deleteMany({ where: { LotId: { in: lotIds } } });
+    }
+    await prisma.productionBatches.deleteMany({
+      where: {
+        BatchNumber: {
+          in: ["BTH-UBH-2026-0001", "BTH-UJH-250G-001", "BTH-UJH-500G-001"],
+        },
+      },
+    });
+    testStockCleaned = true;
+  } catch (err) {
+    console.warn("[CLEANUP-TEST-STOCK-WARN]", err);
+  }
+}
+
 export async function listInventory(query = "") {
   await requireModule("Inventory");
+  scheduleHousekeeping();
   return read(async () => {
     const searchParams = new URLSearchParams(query);
     const page = pageNumber(searchParams.get("page"), 1, 1000000);

@@ -55,7 +55,7 @@ beforeEach(() => {
   vi.stubGlobal("fetch", async (_url: unknown, init: RequestInit) => {
     const { module } = JSON.parse(String(init.body));
     return Response.json({ active: true, user_id: "staff-1", system: "IMS", module,
-      staff: { name: "Ada Santos", username: "2026-AB-001", email: "ada@example.com", role: "Admin" } });
+      staff: { name: "Ada Santos", username: "2026-AB-001", email: "ada@example.com" } });
   });
 });
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });

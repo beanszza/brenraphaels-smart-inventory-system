@@ -13,7 +13,6 @@ it("only Portal plumbing remains as route handlers", () => {
     "../app/api/ai-insights/cron/route.ts",
     "../app/api/ai-insights/evidence/route.ts",
     "../app/api/ai-insights/route.ts",
-    "../app/api/health/route.ts",
     "../app/api/inventory/low-stock-digest/cron/route.ts",
     "../app/api/portal/callback/route.ts",
     "../app/api/portal/login/route.ts",

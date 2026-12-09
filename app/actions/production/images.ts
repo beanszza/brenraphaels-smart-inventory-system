@@ -80,7 +80,6 @@ export async function uploadBatchImageDirect(id: number, formData: FormData) {
                         "Content-Length": String(buffer.length),
                     },
                     body: buffer,
-                    signal: AbortSignal.timeout(30_000),
                 });
 
                 if (stored.ok) {
@@ -178,7 +177,6 @@ export async function uploadProductImageDirect(id: number, formData: FormData) {
                         "Content-Length": String(buffer.length),
                     },
                     body: buffer,
-                    signal: AbortSignal.timeout(30_000),
                 });
 
                 if (stored.ok) {

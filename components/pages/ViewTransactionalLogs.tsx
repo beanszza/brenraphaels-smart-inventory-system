@@ -136,22 +136,16 @@ export default function ViewTransactionalLogs({
     return true;
   });
 
-  const escapeCsvField = (value: unknown): string => {
-    const raw = value === null || value === undefined ? "" : String(value);
-    const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
-    return `"${safe.replace(/"/g, '""')}"`;
-  };
-
   const handleExportCSV = () => {
     if (!filteredLogs || filteredLogs.length === 0) return;
     const csvRows: string[] = [["Log ID", "Timestamp", "Activity", "Entity", "User", "Details"].join(",")];
     filteredLogs.forEach((log) => {
       csvRows.push([
-        escapeCsvField(log.id),
-        escapeCsvField(log.timestamp),
-        escapeCsvField(log.activity),
-        escapeCsvField(log.entityName),
-        escapeCsvField(log.user),
+        `"${log.id || ""}"`,
+        `"${log.timestamp || ""}"`,
+        `"${log.activity || ""}"`,
+        `"${log.entityName || ""}"`,
+        `"${log.user || ""}"`,
         '""',
       ].join(","));
     });

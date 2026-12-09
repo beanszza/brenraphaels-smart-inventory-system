@@ -53,29 +53,13 @@ export async function issueMaterials(idInput: string | number, body: any = {}) {
         }
         // Execute issuance transaction (batched/parallelized inside the same atomic transaction)
         const now = new Date();
-        const lotDeductions = new Map<number, { qty: number; remaining: number; reserved: number; lotCode: string }>();
+        const lotDeductions = new Map<number, number>();
         const inventoryDeductions = new Map<string, { itemId: number; locationId: number; qty: number }>();
 
         for (const res of reservations) {
             const qtyToDeduct = Number(res.ReservedQuantity);
             const lot = res.InventoryLots;
-            if (!["Available", "Active"].includes(lot.Status)) {
-                return refuse(`Cannot issue lot '${lot.LotCode}' because its status is '${lot.Status}'.`);
-            }
-            if (lot.ExpiryDate && new Date(lot.ExpiryDate).getTime() <= now.getTime()) {
-                return refuse(`Cannot issue lot '${lot.LotCode}' because it has expired.`);
-            }
-            const prevLot = lotDeductions.get(lot.LotId);
-            const nextQty = (prevLot?.qty ?? 0) + qtyToDeduct;
-            const remaining = Number(lot.QuantityRemaining || 0);
-            const reserved = Number(lot.ReservedQuantity || 0);
-            if (nextQty > remaining) {
-                return refuse(`Insufficient stock remaining on lot '${lot.LotCode}' (need ${nextQty}, remaining ${remaining}).`);
-            }
-            if (nextQty > reserved) {
-                return refuse(`Reserved quantity mismatch on lot '${lot.LotCode}' (need ${nextQty}, reserved ${reserved}).`);
-            }
-            lotDeductions.set(lot.LotId, { qty: nextQty, remaining, reserved, lotCode: lot.LotCode });
+            lotDeductions.set(lot.LotId, (lotDeductions.get(lot.LotId) ?? 0) + qtyToDeduct);
             if (lot.LocationId) {
                 const key = `${res.ItemId}:${lot.LocationId}`;
                 const prev = inventoryDeductions.get(key);
@@ -137,24 +121,22 @@ export async function issueMaterials(idInput: string | number, body: any = {}) {
                     IssuedBy: issuedBy,
                 },
             }),
-            // 1. Decrement QuantityRemaining & ReservedQuantity on InventoryLots (and mark Depleted at 0)
-            ...Array.from(lotDeductions.entries()).map(([lotId, info]) =>
+            // 1. Decrement QuantityRemaining & ReservedQuantity on InventoryLots
+            ...Array.from(lotDeductions.entries()).map(([lotId, qtyToDeduct]) =>
                 tx.inventoryLots.update({
                     where: { LotId: lotId },
                     data: {
-                        QuantityRemaining: { decrement: info.qty },
-                        ReservedQuantity: { decrement: info.qty },
-                        ...(info.remaining - info.qty <= 0 ? { Status: "Depleted" } : {}),
+                        QuantityRemaining: { decrement: qtyToDeduct },
+                        ReservedQuantity: { decrement: qtyToDeduct },
                     },
                 })
             ),
-            // 2. Decrement CurrentStock on Inventories (never below 0)
+            // 2. Decrement CurrentStock on Inventories (skips missing rows safely with updateMany)
             ...Array.from(inventoryDeductions.values()).map(({ itemId, locationId, qty }) =>
                 tx.inventories.updateMany({
                     where: {
                         ItemId: itemId,
                         LocationId: locationId,
-                        CurrentStock: { gte: qty },
                     },
                     data: {
                         CurrentStock: { decrement: qty },

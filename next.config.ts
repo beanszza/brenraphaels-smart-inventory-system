@@ -17,25 +17,6 @@ const nextConfig: NextConfig = {
       bodySizeLimit: "12mb",
     },
   },
-  async headers() {
-    return [
-      {
-        source: "/(.*)",
-        headers: [
-          { key: "X-Frame-Options", value: "DENY" },
-          { key: "X-Content-Type-Options", value: "nosniff" },
-          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-          { key: "Permissions-Policy", value: "camera=(self), microphone=(), geolocation=()" },
-          { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains; preload" },
-          {
-            key: "Content-Security-Policy-Report-Only",
-            value:
-              "default-src 'self'; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; connect-src 'self' https:; frame-ancestors 'none'; base-uri 'self'; form-action 'self';",
-          },
-        ],
-      },
-    ];
-  },
   async rewrites() {
     const aliases = pascalToKebabAliases.flatMap(({ pascal, kebab }) => [
       // Exact match: /api/Items → /api/items
@@ -51,9 +32,8 @@ const nextConfig: NextConfig = {
     ]);
 
     return {
-      beforeFiles: [...aliases],
-      afterFiles: [
-        // Strip legacy /api/scms/api/ or /api/scms/ prefix only when no real app/api/scms/* route matches
+      beforeFiles: [
+        // Strip legacy /api/scms/api/ or /api/scms/ prefix if called
         {
           source: "/api/scms/api/:path*",
           destination: "/api/:path*",
@@ -62,6 +42,7 @@ const nextConfig: NextConfig = {
           source: "/api/scms/:path*",
           destination: "/api/:path*",
         },
+        ...aliases,
       ],
     };
   },

@@ -71,7 +71,7 @@ vi.mock("@/lib/prisma", () => {
   const product = { ProductId: 1, ItemId: 1, Items: { ...item, ItemId: 1, ItemName: "Jam" } };
   const recipe = { RecipeId: 1, RecipeCode: "BOM-1", RecipeName: "Jam", ProductId: 1, Product: product,
     OutputQuantity: 10, RecipeIngredients: [ingredient], UnitOfMeasures: item.Uom };
-  const lot = { LotId: 1, LotCode: "LOT-1", Status: "Available", QuantityRemaining: 10, ReservedQuantity: 2, LocationId: 1, UnitCost: 2, UomId: 1 };
+  const lot = { LotId: 1, LotCode: "LOT-1", QuantityRemaining: 10, ReservedQuantity: 2, LocationId: 1, UnitCost: 2, UomId: 1 };
   const reservation = { ReservationId: 1, IngredientId: 1, ItemId: 2, LotId: 1, ReservedQuantity: 2, IsReleased: false, InventoryLots: lot, Items: item };
   const request = () => ({ ProdReqId: 1, ReqNumber: "PRQ-1", ProductId: 1, RecipeId: 1, RequestedBy: "requester-username", Quantity: 10,
     Status: fake.statuses.productionRequests || "Draft", Recipes: recipe, FinishedProducts: product,
@@ -139,8 +139,7 @@ beforeEach(() => {
     // The Portal grants only the legacy Production & Quality checkbox; it denies Modules it does not list.
     if (JSON.parse(String(init?.body)).module !== "Production & Quality") return Response.json({ error: "denied" }, { status: 403 });
     if (fake.decision !== "allowed") return Response.json({ error: fake.decision }, { status: fake.decision === "invalid" ? 401 : fake.decision === "denied" ? 403 : 503 });
-    const role = fake.staffUsername === "2026-HEADCOOK-1" ? "Head Cook" : "Admin";
-    return Response.json({ active: true, user_id: "actor-id", system: "IMS", module: "Production & Quality", staff: { name: "Ada", username: fake.staffUsername, email: "ada@example.test", role } });
+    return Response.json({ active: true, user_id: "actor-id", system: "IMS", module: "Production & Quality", staff: { name: "Ada", username: fake.staffUsername, email: "ada@example.test" } });
   });
 });
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });

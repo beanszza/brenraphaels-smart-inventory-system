@@ -8,7 +8,6 @@ import { purchaseOrderReceipt } from "@/lib/file-routes";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireModule } from "@/lib/portal/staff";
-import { isAdminStaff, isQaStaff } from "@/lib/auth-roles";
 import type { AuditAction } from "@/lib/audit";
 import { resourceResult } from "@/lib/resources/result";
 import { PO_INCLUDE, poDto } from "@/lib/orders/dto";
@@ -156,7 +155,7 @@ export async function createOrder(body: OrderInput) {
         SupplierId: body.supplierId ?? 0,
         OrderDate: new Date(),
         ExpectedArrivalDate: expected,
-        Status: body.initialStatus === "Draft" ? "Draft" : "Pending Approval",
+        Status: body.initialStatus && body.initialStatus !== "Unspecified" ? body.initialStatus : "Pending Approval",
         PaymentType: body.paymentType || "Cash",
         ProofImageUrl: body.emailConfirmed === false ? "EMAIL_PENDING" : "",
         TotalAmount: priced.total,
@@ -196,10 +195,7 @@ export async function updateOrder(idInput: string | number, body: OrderInput) {
     const priced = await priceLines(tx, body);
     if (priced.problem !== undefined) return fail(priced.problem);
 
-    const status =
-      body.initialStatus === "Draft" || body.initialStatus === "Pending Approval"
-        ? body.initialStatus
-        : order.Status;
+    const status = body.initialStatus && body.initialStatus !== "Unspecified" ? body.initialStatus : order.Status;
     await tx.purchaseOrderItems.deleteMany({ where: { OR: [{ PoId: id }, { PurchaseOrderPoId: id }] } });
     await tx.purchaseOrders.update({
       where: { PoId: id },
@@ -240,21 +236,6 @@ export async function setOrderStatus(idInput: string | number, body: StatusInput
     if (!order) return fail(`Purchase order ${id} not found.`);
     if (body.status && !STATUSES.includes(body.status)) {
       return fail(`Invalid status '${body.status}'. Allowed: ${STATUSES.join(", ")}.`);
-    }
-    if (body.status && ["Approved", "Rejected", "Returned"].includes(body.status)) {
-      if (!isAdminStaff(staff)) {
-        return fail("Only an Admin can approve, reject, or return a purchase order.");
-      }
-      if (
-        body.status === "Approved" &&
-        order.RequestedBy &&
-        order.RequestedBy.trim().toLowerCase() === staff.username.trim().toLowerCase()
-      ) {
-        return fail("You cannot approve your own purchase order.");
-      }
-    }
-    if (body.qaStatus && body.qaStatus !== "Pending" && !isQaStaff(staff) && !isAdminStaff(staff)) {
-      return fail("Only Quality Assurance or Admin staff can update order QA status.");
     }
     if (
       body.status === "Cancelled" &&
@@ -298,21 +279,12 @@ export async function setOrderStatus(idInput: string | number, body: StatusInput
 export async function approvePurchaseOrder(idInput: string | number, body: ApproveOrderInput) {
   const staff = await requireModule(MODULE);
   return mutate(staff, async (tx) => {
-    if (!isAdminStaff(staff)) {
-      return fail("Only an Admin can approve a purchase order.");
-    }
     const id = parseInt(String(idInput), 10);
     const order = await tx.purchaseOrders.findUnique({
       where: { PoId: id },
       include: { PurchaseOrderItems: true },
     });
     if (!order) return fail(`Purchase order with ID ${id} not found.`);
-    if (
-      order.RequestedBy &&
-      order.RequestedBy.trim().toLowerCase() === staff.username.trim().toLowerCase()
-    ) {
-      return fail("You cannot approve your own purchase order.");
-    }
     if (order.Status !== "Pending Approval" && order.Status !== "PendingApproval" && order.Status !== "Draft") {
       return fail(`Only pending purchase orders can be approved. Current status: ${order.Status}.`);
     }

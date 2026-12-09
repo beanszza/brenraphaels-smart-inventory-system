@@ -8,6 +8,7 @@ import { resourceResult } from "@/lib/resources/result";
 import { read, mutate, refuse, validateInput, saved, safeIsoDate } from "@/lib/stock-transfer/operations";
 import { notifyApprovalRequested } from "@/lib/stock-transfer/notify";
 import { formatEmailDate } from "@/lib/notifications/email-format";
+import { ensureUbeJamHavaneroStock } from "@/lib/inventory/seed-stock";
 import { resolveStaffName } from "@/lib/orders/dto";
 import { isAdminStaff } from "@/lib/auth-roles";
 import { getFutureDateError } from "@/lib/date-limits";
@@ -17,6 +18,7 @@ import { ensureBranchRequestColumns } from "@/lib/stock-transfer/ensure-branch-r
 export async function listRequests(query = "") {
   await requireModule("Stock Transfer");
   await ensureBranchRequestColumns();
+  await ensureUbeJamHavaneroStock();
   return read(async () => {
     const searchParams = new URLSearchParams(query);
     const search = searchParams.get("search")?.trim() || "";
@@ -265,6 +267,7 @@ export async function getNextRequestNumber() {
 
 export async function createRequest(body: any = {}) {
   await ensureBranchRequestColumns();
+  await ensureUbeJamHavaneroStock();
   const staff = await requireModule("Stock Transfer");
   return mutate(staff, async (tx) => {
     if (isAdminStaff(staff)) {

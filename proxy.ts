@@ -3,7 +3,6 @@ import { devBypassEnabled } from "@/lib/portal/dev-bypass";
 import { appOrigin, SESSION_COOKIE, SIGNING_IN_PATH } from "@/lib/portal/config";
 
 const PUBLIC_PATHS = new Set([
-  "/api/health",
   "/api/portal/login",
   "/api/portal/callback",
   "/api/portal/logout",
@@ -22,7 +21,6 @@ function isExternalIntegrationPath(pathname: string): boolean {
     pathname === "/api/shop/lots" ||
     pathname === "/api/shop/write-offs" ||
     pathname === "/api/inventory/low-stock-digest/cron" ||
-    pathname === "/api/ai-insights/cron" ||
     pathname === "/api/pos/locations/sync" ||
     pathname === "/api/pos/stock-requests" ||
     pathname.startsWith("/api/pos/stock-requests/") ||
@@ -62,6 +60,6 @@ export function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/((?!_next/static/|_next/image|favicon.ico|icon.png|apple-icon.png|images/|fonts/).*)",
+    "/((?!_next/static/|_next/image|favicon.ico|icon.png|apple-icon.png|images/|uploads/|fonts/).*)",
   ],
 };

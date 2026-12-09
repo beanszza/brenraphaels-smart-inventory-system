@@ -150,7 +150,7 @@ beforeEach(() => {
     fake.asked.push(requested);
     if (fake.decision !== "allowed") return Response.json({ error: fake.decision === "invalid" ? "invalid_handle" : fake.decision }, { status: fake.decision === "invalid" ? 401 : fake.decision === "denied" ? 403 : 503 });
     if (!fake.held.includes(requested)) return Response.json({ error: "denied" }, { status: 403 });
-    return Response.json({ active: true, user_id: "actor-id", system: "IMS", module: requested, staff: { name: "Ada", username: "actor-username", email: "ada@example.test", role: "Quality Assurance" } });
+    return Response.json({ active: true, user_id: "actor-id", system: "IMS", module: requested, staff: { name: "Ada", username: "actor-username", email: "ada@example.test" } });
   });
 });
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });

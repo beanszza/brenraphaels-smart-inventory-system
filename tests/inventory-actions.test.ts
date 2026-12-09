@@ -56,7 +56,6 @@ vi.mock("@/lib/prisma", () => {
     ...(model === "lossReports" ? { StockLedgerEntryId: BigInt(9) } : {}),
     CycleCountId: 1, CountNumber: "CC-1", CountedBy: "Legacy Counter", CountDate: new Date("2026-10-24"),
     CycleCountItems: [{ ItemId: 1, SystemQuantity: 10, CountedQuantity: 8 }],
-    CurrentStock: 10,
     LotId: 1, LotCode: "LOT-1", BatchId: 1, BatchNumber: "BATCH-1", ReceivedDate: new Date("2026-10-24"),
     Items: { ItemName: "Flour" }, BatchConsumptions: [], GoodsReceiptItems: [line()],
     Status: fake.status[model] || "Draft", CreatedBy: "requester-username", SubmittedBy: "requester-username", IsAcknowledged: false,

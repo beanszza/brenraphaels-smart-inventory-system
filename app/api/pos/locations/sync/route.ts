@@ -35,13 +35,6 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (rawLocations.length > 200) {
-      return NextResponse.json(
-        { success: false, message: "A maximum of 200 locations may be synced per request." },
-        { status: 400 }
-      );
-    }
-
     const results = [];
     for (const raw of rawLocations) {
       const locId = Number(raw.locationId ?? raw.branchId ?? raw.id);
@@ -114,10 +107,10 @@ export async function POST(req: NextRequest) {
       syncedCount: results.length,
       locations: results,
     });
-  } catch (error: unknown) {
+  } catch (error: any) {
     console.error("[POS-LOCATION-SYNC-ERROR]", error);
     return NextResponse.json(
-      { success: false, message: "Internal server error syncing locations." },
+      { success: false, message: error?.message || "Internal server error syncing locations." },
       { status: 500 }
     );
   }

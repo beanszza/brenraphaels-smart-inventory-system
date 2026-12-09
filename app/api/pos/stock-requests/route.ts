@@ -237,13 +237,6 @@ export async function POST(req: NextRequest) {
       currentStock: number;
     }> = [];
 
-    if (rawItems.length > 200) {
-      return NextResponse.json(
-        { success: false, message: "A maximum of 200 items may be submitted per stock request." },
-        { status: 400 }
-      );
-    }
-
     for (let i = 0; i < rawItems.length; i++) {
       const it = rawItems[i];
       const sku = typeof it?.sku === "string" ? it.sku.trim() : "";
@@ -378,10 +371,10 @@ export async function POST(req: NextRequest) {
       },
       { status: 201 }
     );
-  } catch (error: unknown) {
+  } catch (error: any) {
     console.error("[POS-STOCK-REQUEST-ERROR]", error);
     return NextResponse.json(
-      { success: false, message: "Internal server error processing stock request." },
+      { success: false, message: error?.message || "Internal server error processing stock request." },
       { status: 500 }
     );
   }

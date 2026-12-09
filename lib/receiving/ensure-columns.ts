@@ -27,10 +27,10 @@ export async function ensureInboundDetailColumns(): Promise<void> {
         for (const stmt of DDL_STATEMENTS) {
           await prisma.$executeRawUnsafe(stmt);
         }
+        checked = true;
       } catch (err) {
         console.warn("[INBOUND] Column ensure warning:", err);
       } finally {
-        checked = true;
         pending = null;
       }
     })();

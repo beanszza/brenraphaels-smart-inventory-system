@@ -47,17 +47,17 @@ export function posRequestHeaders(additional?: Record<string, string>): HeadersI
 async function posFetchWithRetry(
   url: string,
   options: RequestInit,
-  retries = 1
+  retries = 3
 ): Promise<Response> {
-  const delays = [1000];
+  const delays = [1000, 2000, 4000];
   let attempt = 0;
 
   while (true) {
     try {
       const response = await fetch(url, {
         ...options,
-        // Bounded 12-second timeout per attempt so Server Actions do not hit Vercel 504 timeouts
-        signal: AbortSignal.timeout(12_000),
+        // 60-second timeout for Render free tier wakeups
+        signal: AbortSignal.timeout(60000),
       });
 
       // Never retry 2xx or 4xx client errors (400, 401, etc.)

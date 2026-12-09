@@ -87,7 +87,7 @@ export function buildBriefPrompt(facts: InsightFacts, stats: Stats, insights: In
     `Supplier alerts: ${stats.supplierAlerts.value} (${stats.supplierAlerts.note})`,
     `Batch QC pass: ${stats.batchQcPass.value} (${stats.batchQcPass.note})`,
     `Branch demand: ${stats.branchDemand.value} (${stats.branchDemand.note})`,
-  ].map((line) => maskText(line));
+  ];
   const cardLines = insights.map((i, idx) =>
     maskText(`Insight ${idx + 1} (${i.category}, ${i.priority} priority, ${i.confidence} confidence): ${insightText(i)}`),
   );
@@ -458,7 +458,7 @@ function deterministicAdvisorAnswer(question: string, run: InsightRun): {
  * Sanitizes prompt injection, enforces strict IMS-only scope, refuses mutations, and falls back deterministically when offline.
  */
 export async function askAdvisor(
-  staffId: string,
+  _staffId: string,
   days: PeriodDays,
   rawQuestion: string,
   models: StructuredModel[] = configuredStructuredModels(),
@@ -475,27 +475,6 @@ export async function askAdvisor(
   const question = sanitizeAdminQuestion(rawQuestion);
   if (question.length < 2) {
     return { ok: false, status: 400, reason: "Please enter a question (up to 500 characters)." };
-  }
-
-  // Enforce per-user daily quota to prevent unbounded LLM spend / spam
-  if (staffId) {
-    try {
-      const quota = await getAdvisorQuota(staffId);
-      if (quota.remaining <= 0) {
-        return {
-          ok: false,
-          status: 429,
-          reason: `Daily AI Advisor limit reached (${quota.limit} questions per day). Please try again tomorrow.`,
-        };
-      }
-      await prisma.aiAdvisorUsage.upsert({
-        where: { StaffId_DayKey: { StaffId: staffId, DayKey: quota.dayKey } },
-        create: { StaffId: staffId, DayKey: quota.dayKey, Count: 1 },
-        update: { Count: { increment: 1 } },
-      });
-    } catch (err) {
-      console.warn("[AI-ADVISOR-QUOTA-WARN]", err);
-    }
   }
 
   // Hard deterministic refusal on mutation attempts (zero LLM call needed)
@@ -526,24 +505,22 @@ export async function askAdvisor(
 
   if (models.length > 0) {
     const snapshotText = buildBriefPrompt(run.facts, run.stats, run.insights);
-    const lotsContext = maskText(
-      run.facts.expiringLots
-        .slice(0, 6)
-        .map((l) =>
-          l.daysToExpiry <= 0
-            ? `${l.lotCode}: ${l.itemName}, ${l.qtyRemaining} ${l.unit}, expired ${Math.max(1, Math.abs(l.daysToExpiry))}d ago, value ₱${l.valueAtRisk}`
-            : `${l.lotCode}: ${l.itemName}, ${l.qtyRemaining} ${l.unit}, expires in ${l.daysToExpiry}d, value ₱${l.valueAtRisk}`,
-        )
-        .join("\n"),
-    );
-    const trustedContext = [
+    const lotsContext = run.facts.expiringLots
+      .slice(0, 6)
+      .map((l) =>
+        l.daysToExpiry <= 0
+          ? `${l.lotCode}: ${l.itemName}, ${l.qtyRemaining} ${l.unit}, expired ${Math.max(1, Math.abs(l.daysToExpiry))}d ago, value ₱${l.valueAtRisk}`
+          : `${l.lotCode}: ${l.itemName}, ${l.qtyRemaining} ${l.unit}, expires in ${l.daysToExpiry}d, value ₱${l.valueAtRisk}`,
+      )
+      .join("\n");
+    const prompt = [
       "IMS VERIFIED SNAPSHOT:",
       snapshotText,
       lotsContext ? `EXPIRING LOTS:\n${lotsContext}` : "",
+      `<user_question>${question}</user_question>`,
     ]
       .filter(Boolean)
       .join("\n\n");
-    const prompt = [trustedContext, `<user_question>${question}</user_question>`].join("\n\n");
 
     const res = await structuredOutput({
       schema: advisorSchema,
@@ -553,7 +530,7 @@ export async function askAdvisor(
       maxOutputTokens: 350,
     });
 
-    if (res.ok && res.output.answer && quotesOnlyFactNumbers(res.output.answer, trustedContext)) {
+    if (res.ok && res.output.answer && quotesOnlyFactNumbers(res.output.answer, prompt)) {
       const action =
         res.output.suggestedPath && res.output.suggestedPath !== "none"
           ? ACTION_BY_PATH[res.output.suggestedPath] ?? null

@@ -15,15 +15,5 @@ export function resourceResult(value: ResourceResult): ResourceResult {
 }
 
 export function errorMessage(error: unknown): string {
-  if (error instanceof Error) {
-    const msg = error.message || "";
-    const looksInternal =
-      error.name.startsWith("Prisma") ||
-      /prisma|postgres|sql|column|relation|constraint|econnrefused|etimedout|socket|stack/i.test(msg);
-    if (!looksInternal && msg.length > 0 && msg.length <= 240) {
-      return msg;
-    }
-    console.error("[ACTION-ERROR]", error);
-  }
-  return "An unexpected error occurred. Please try again.";
+  return error instanceof Error ? error.message : "An unexpected error occurred.";
 }

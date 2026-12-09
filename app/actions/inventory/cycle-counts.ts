@@ -47,20 +47,8 @@ export async function reconcileCycleCount(idInput: number) {
       const existingInv = variance < 0
         ? await tx.inventories.findUnique({ where: { ItemId_LocationId: { ItemId: item.ItemId, LocationId: count.LocationId } } })
         : null;
-      if (variance < 0 && existingInv) {
-        const previousStock = Number(existingInv.CurrentStock || 0);
-        if (previousStock + variance < 0) {
-          refuse("Cannot reconcile: stock changed since count started and would go negative.");
-        }
-      }
-      await tx.inventories.updateMany({
-        where: {
-          ItemId: item.ItemId,
-          LocationId: count.LocationId,
-          ...(variance < 0 ? { CurrentStock: { gte: Math.abs(variance) } } : {}),
-        },
-        data: { CurrentStock: { increment: variance } },
-      });
+      await tx.inventories.updateMany({ where: { ItemId: item.ItemId, LocationId: count.LocationId },
+        data: { CurrentStock: { increment: variance } } });
       if (existingInv && variance < 0) {
         const previousStock = Number(existingInv.CurrentStock || 0);
         stockDrops.push({

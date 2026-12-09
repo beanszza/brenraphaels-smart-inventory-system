@@ -15,12 +15,12 @@ export function devBypassEnabled(
 ): boolean {
   if (env.IMS_DEV_BYPASS !== "true") return false;
   if (
-    env.NODE_ENV !== "development" ||
+    env.NODE_ENV === "production" ||
     env.VERCEL ||
     env.VERCEL_ENV ||
     env.VERCEL_URL
   ) {
-    throw new Error("IMS_DEV_BYPASS requires NODE_ENV=development and refuses production and Vercel");
+    throw new Error("IMS_DEV_BYPASS refuses production and Vercel");
   }
   if (
     !LOCAL_HOSTS.has(
