@@ -13,13 +13,13 @@ import {
 
 type Tone = "violet" | "amber" | "rose" | "teal" | "blue";
 
-/** Pastel icon chip per KPI: tinted background with a matching foreground. */
+/** Solid icon chip per KPI. */
 const TONE_CHIP: Record<Tone, string> = {
-  violet: "bg-status-purple-bg text-status-purple-fg",
-  amber: "bg-status-amber-bg text-status-amber-fg",
-  rose: "bg-status-red-bg text-status-red-fg",
-  teal: "bg-status-teal-bg text-status-teal-fg",
-  blue: "bg-status-blue-bg text-status-blue-fg",
+  violet: "bg-viz-violet text-white",
+  amber: "bg-viz-amber text-white",
+  rose: "bg-viz-rose text-white",
+  teal: "bg-viz-teal text-white",
+  blue: "bg-viz-blue text-white",
 };
 
 interface KpiCardProps {
