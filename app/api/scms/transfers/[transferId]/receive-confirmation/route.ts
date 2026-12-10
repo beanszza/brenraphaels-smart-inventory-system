@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { isAuthorizedPosRequest } from "@/lib/pos/auth";
 import { ensureBranchRequestColumns } from "@/lib/stock-transfer/ensure-branch-request-tables";
+import { posTransferStatus, posTransferWhere } from "@/lib/stock-transfer/pos-transfer-lookup";
 
 export async function POST(
   req: NextRequest,
@@ -22,13 +23,7 @@ export async function POST(
 
     // Find the transfer by TransferNumber, parent RequestNumber (STR-YYYY-XXXX), or TransferId
     const transfer = await prisma.stockTransfers.findFirst({
-      where: {
-        OR: [
-          { TransferNumber: transferId },
-          { StockTransferRequests: { RequestNumber: transferId } },
-          !isNaN(Number(transferId)) ? { TransferId: Number(transferId) } : {},
-        ],
-      },
+      where: posTransferWhere(transferId),
       include: {
         FinishedProducts: true,
         StockTransferRequests: { select: { RequestId: true, BranchRequestId: true } },
@@ -52,7 +47,13 @@ export async function POST(
       });
     }
 
-    const newStatus = body.status || "Completed";
+    const newStatus = posTransferStatus(body);
+    if (newStatus === null) {
+      return NextResponse.json(
+        { success: false, message: "Invalid status." },
+        { status: 400 }
+      );
+    }
 
     // Build discrepancy summaries if any lines had damages or mismatch
     const discrepancies: string[] = [];
@@ -179,7 +180,7 @@ export async function POST(
   } catch (error: any) {
     console.error("[POS-RECEIVE-CONFIRMATION-ERROR]", error);
     return NextResponse.json(
-      { success: false, message: error?.message || "Internal server error." },
+      { success: false, message: "Internal server error." },
       { status: 500 }
     );
   }

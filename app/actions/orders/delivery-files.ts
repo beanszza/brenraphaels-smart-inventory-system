@@ -120,7 +120,7 @@ export async function uploadDeliveryAttachmentDirect(formData: FormData) {
     console.error("Delivery attachment upload error:", error);
     return resourceResult({
       success: false,
-      message: error?.message || "Failed to upload attachment to file storage.",
+      message: "Failed to upload attachment to file storage.",
     });
   }
 }
@@ -165,7 +165,7 @@ async function resolveSingleRef(
     return { url: null, reason: `File ${trimmed} not found (404)` };
   } catch (error: unknown) {
     console.error("Failed to resolve delivery attachment:", error);
-    return { url: null, reason: error instanceof Error ? error.message : String(error) };
+    return { url: null, reason: "Attachment could not be loaded." };
   }
 }
 

@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { auditVersion, recordAudit, type AuditAction } from "@/lib/audit";
 import type { Staff } from "@/lib/portal/client";
 import { resourceResult, type ResourceResult } from "@/lib/resources/result";
+import { isInternalDbError } from "@/lib/safe-error";
 
 export type Saved = { result: ResourceResult; audit: AuditAction; after?: () => Promise<void> };
 
@@ -74,7 +75,7 @@ function failed(error: unknown): ResourceResult {
   if (isRefusal) return resourceResult({ success: false, message: (error as Error).message });
   console.error("Stock Transfer action failed", error);
   const msg = error instanceof Error ? error.message : String(error);
-  if (msg && !msg.toLowerCase().includes("prismaclient") && !msg.toLowerCase().includes("transaction closed")) {
+  if (msg && !isInternalDbError(error)) {
     return resourceResult({ success: false, message: msg });
   }
   return resourceResult({ success: false, message: "Unable to complete the stock transfer action. Please try again." });

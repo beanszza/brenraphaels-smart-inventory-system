@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { isAuthorizedPosRequest } from "@/lib/pos/auth";
 import { ensureBranchRequestColumns } from "@/lib/stock-transfer/ensure-branch-request-tables";
+import { posTransferStatus, posTransferWhere } from "@/lib/stock-transfer/pos-transfer-lookup";
 
 export async function PUT(
   req: NextRequest,
@@ -17,16 +18,16 @@ export async function PUT(
     await ensureBranchRequestColumns();
     const { transferId } = await context.params;
     const body = await req.json().catch(() => ({}));
-    const newStatus = body.status || "Completed";
+    const newStatus = posTransferStatus(body);
+    if (newStatus === null) {
+      return NextResponse.json(
+        { success: false, message: "Invalid status." },
+        { status: 400 }
+      );
+    }
 
     const transfer = await prisma.stockTransfers.findFirst({
-      where: {
-        OR: [
-          { TransferNumber: transferId },
-          { StockTransferRequests: { RequestNumber: transferId } },
-          !isNaN(Number(transferId)) ? { TransferId: Number(transferId) } : {},
-        ],
-      },
+      where: posTransferWhere(transferId),
       include: {
         StockTransferRequests: { select: { RequestId: true, BranchRequestId: true } },
       },
@@ -101,7 +102,7 @@ export async function PUT(
   } catch (error: any) {
     console.error("[POS-STATUS-UPDATE-ERROR]", error);
     return NextResponse.json(
-      { success: false, message: error?.message || "Internal server error." },
+      { success: false, message: "Internal server error." },
       { status: 500 }
     );
   }

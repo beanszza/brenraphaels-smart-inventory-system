@@ -374,7 +374,7 @@ export async function POST(req: NextRequest) {
   } catch (error: any) {
     console.error("[POS-STOCK-REQUEST-ERROR]", error);
     return NextResponse.json(
-      { success: false, message: error?.message || "Internal server error processing stock request." },
+      { success: false, message: "Internal server error processing stock request." },
       { status: 500 }
     );
   }
