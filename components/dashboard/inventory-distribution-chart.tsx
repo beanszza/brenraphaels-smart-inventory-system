@@ -4,14 +4,14 @@ import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 import type { CategorySlice } from "@/lib/dashboard/types";
 import { EmptyChart } from "./EmptyChart";
 
+// CREOMS-style violet ramp, darkest first.
 const DONUT_PALETTE = [
-  "var(--viz-violet)",
-  "var(--viz-amber)",
-  "var(--viz-teal)",
-  "var(--viz-blue)",
-  "var(--viz-rose)",
-  "var(--viz-mint)",
-  "var(--viz-gray)",
+  "var(--brand-primary)",
+  "var(--brand-ai)",
+  "var(--brand-border-selected)",
+  "var(--brand-focus)",
+  "var(--brand-bar-soft)",
+  "var(--brand-tint-tab)",
 ];
 
 function DonutTooltip({

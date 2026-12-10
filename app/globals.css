@@ -50,11 +50,11 @@
   --border-subtle: var(--border-divider);
   --input: var(--border-input);
   --ring: var(--brand-focus);
-  --chart-1: var(--viz-violet);
-  --chart-2: var(--viz-teal);
-  --chart-3: var(--viz-amber);
-  --chart-4: var(--viz-blue);
-  --chart-5: var(--viz-rose);
+  --chart-1: oklch(0.646 0.222 41.116);
+  --chart-2: oklch(0.6 0.118 184.704);
+  --chart-3: oklch(0.398 0.07 227.392);
+  --chart-4: oklch(0.828 0.189 84.429);
+  --chart-5: oklch(0.769 0.188 70.08);
   --sidebar: var(--bg-page);
   --sidebar-foreground: var(--ink-strong);
   --sidebar-primary: var(--brand-primary);

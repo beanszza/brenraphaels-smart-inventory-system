@@ -129,9 +129,7 @@ export default function ProcurementTrendChart({
                 onClick={() => setMetric(opt.key)}
                 className={`px-2.5 py-1 rounded-sm type-caption font-medium transition-colors cursor-pointer whitespace-nowrap ${
                   active
-                    ? opt.key === "valueK"
-                      ? "bg-viz-teal-strong text-on-brand"
-                      : "bg-primary text-on-brand"
+                    ? "bg-primary text-on-brand"
                     : "text-ink-secondary hover:text-ink"
                 }`}
               >
@@ -184,13 +182,14 @@ export default function ProcurementTrendChart({
                   !isRangeFiltered &&
                   procurementTrend.length > 1 &&
                   idx === lastIndex;
-                // Orders = violet, Value = teal; the month still
-                // in progress is a lighter wash of the same colour.
                 return (
                   <Cell
                     key={entry.month}
-                    fill={metric === "valueK" ? "var(--viz-teal)" : "var(--viz-violet)"}
-                    fillOpacity={isSoFar ? 0.45 : 1}
+                    fill={
+                      isSoFar
+                        ? "var(--brand-bar-soft)"
+                        : "var(--brand-primary)"
+                    }
                   />
                 );
               })}

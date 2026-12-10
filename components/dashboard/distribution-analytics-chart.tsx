@@ -100,14 +100,14 @@ export default function DistributionAnalyticsChart({
         <div className="flex items-center gap-4 type-caption text-ink-muted">
           <span className="inline-flex items-center gap-1.5">
             <span
-              className="size-2.5 rounded-xs bg-viz-blue shrink-0"
+              className="size-2.5 rounded-xs bg-violet-bar-soft shrink-0"
               aria-hidden="true"
             />
             Transfers
           </span>
           <span className="inline-flex items-center gap-1.5">
             <span
-              className="size-2.5 rounded-xs bg-viz-violet shrink-0"
+              className="size-2.5 rounded-xs bg-primary shrink-0"
               aria-hidden="true"
             />
             Received
@@ -138,14 +138,14 @@ export default function DistributionAnalyticsChart({
             <Bar
               dataKey="transfers"
               name="Transfers"
-              fill="var(--viz-blue)"
+              fill="var(--brand-bar-soft)"
               radius={[4, 4, 0, 0]}
               isAnimationActive={false}
             />
             <Bar
               dataKey="received"
               name="Received"
-              fill="var(--viz-violet)"
+              fill="var(--brand-primary)"
               radius={[4, 4, 0, 0]}
               isAnimationActive={false}
             />

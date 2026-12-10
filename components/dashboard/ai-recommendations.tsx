@@ -130,10 +130,10 @@ export function InventoryForecastCard({
           );
           const barClass =
             fc.urgency === "High"
-              ? "bg-viz-rose"
+              ? "bg-destructive"
               : fc.urgency === "Medium"
-                ? "bg-viz-amber"
-                : "bg-viz-teal";
+                ? "bg-warning"
+                : "bg-primary";
 
           return (
             <li key={fc.sku} className="flex flex-col gap-1.5">
@@ -165,7 +165,7 @@ export function InventoryForecastCard({
                 </div>
               </div>
 
-              <div className="h-2.5 w-full rounded-pill bg-tint-soft overflow-hidden">
+              <div className="h-2.5 w-full rounded-pill bg-violet-track overflow-hidden">
                 <div
                   className={`h-full rounded-pill transition-all duration-300 ${barClass}`}
                   style={{ width: `${Math.max(fillPct > 0 ? 4 : 0, fillPct)}%` }}
