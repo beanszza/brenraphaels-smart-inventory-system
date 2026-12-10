@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import type { DashboardAnalytics } from "@/lib/dashboard/types";
 
-type Tone = "danger" | "warning";
+type Tone = "danger" | "warning" | "info";
 
 type AttentionItem = {
   key: string;
@@ -26,6 +26,7 @@ type AttentionItem = {
 const COUNT_TONE: Record<Tone, string> = {
   danger: "text-status-red-fg",
   warning: "text-status-amber-fg",
+  info: "text-status-blue-fg",
 };
 
 /** Builds the "Needs attention" rows from data the dashboard already loads. */
@@ -63,7 +64,7 @@ function buildItems(a: DashboardAnalytics): AttentionItem[] {
         count: recs.filter((r) => r.urgency === "Medium").length,
         href: "/orders-procurement?tab=pr",
         icon: ClipboardList,
-        tone: "warning",
+        tone: "info",
       },
     );
   }
@@ -127,8 +128,10 @@ export default function NeedsAttention({ analytics }: { analytics: DashboardAnal
                 className="group flex items-center gap-3 rounded-inner px-2 py-2 -mx-2 transition-colors hover:bg-tint-soft"
               >
                 <span
-                  className={`inline-flex size-8 shrink-0 items-center justify-center rounded-inner border border-border ${
-                    active ? "text-ink-secondary" : "text-ink-disabled"
+                  className={`inline-flex size-8 shrink-0 items-center justify-center rounded-pill ${
+                    active
+                      ? "bg-status-purple-bg text-primary"
+                      : "bg-tint-soft text-ink-disabled"
                   }`}
                   aria-hidden="true"
                 >
@@ -147,9 +150,7 @@ export default function NeedsAttention({ analytics }: { analytics: DashboardAnal
                   </span>
                 </span>
                 <span
-                  className={`type-body-secondary font-semibold tabular-nums ${
-                    active ? COUNT_TONE[item.tone] : "text-ink-muted"
-                  }`}
+                  className={`type-body-secondary font-semibold tabular-nums ${COUNT_TONE[item.tone]}`}
                 >
                   {item.count.toLocaleString()}
                 </span>
