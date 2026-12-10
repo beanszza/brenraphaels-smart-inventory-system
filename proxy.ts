@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { devBypassEnabled } from "@/lib/portal/dev-bypass";
 import { appOrigin, SESSION_COOKIE, SIGNING_IN_PATH } from "@/lib/portal/config";
+import { legacyHostRedirect } from "@/lib/portal/legacy-host";
 
 const PUBLIC_PATHS = new Set([
   "/api/portal/login",
@@ -32,6 +33,9 @@ function isExternalIntegrationPath(pathname: string): boolean {
 
 /** Presence is only an early check. Each protected operation must also use its Module guard. */
 export function proxy(request: NextRequest) {
+  // A page on an old IMS host moves to the public one first (IMS_LEGACY_HOSTS).
+  const moved = legacyHostRedirect(request);
+  if (moved) return moved;
   const { pathname, search } = request.nextUrl;
   if (PUBLIC_PATHS.has(pathname) || isExternalIntegrationPath(pathname)) {
     return NextResponse.next();
