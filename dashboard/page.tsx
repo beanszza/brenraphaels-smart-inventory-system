@@ -7,6 +7,10 @@ import { DashboardToolbar } from "@/components/dashboard/DashboardToolbar";
 import DistributionAnalyticsChart from "@/components/dashboard/distribution-analytics-chart";
 import InventoryDistributionChart from "@/components/dashboard/inventory-distribution-chart";
 import KpiCards from "@/components/dashboard/kpi-cards";
+import NeedsAttention, {
+  ReorderBanner,
+  hasAttentionData,
+} from "@/components/dashboard/needs-attention";
 import ProcurementTrendChart from "@/components/dashboard/procurement-trend-chart";
 import ProductionQualityChart from "@/components/dashboard/production-quality-chart";
 import SupplierPerformanceChart from "@/components/dashboard/supplier-performance-chart";
@@ -37,14 +41,34 @@ export default async function AnalyticsDashboardPage(props?: {
 
   const isRangeFiltered = Boolean(analytics.dateRange);
   const hasKpis = Object.values(analytics.kpis).some(Boolean);
-  const hasPrimaryBand =
-    analytics.procurementTrend || analytics.inventoryForecasts;
-  const hasActionBand =
-    analytics.procurementRecommendations || analytics.supplierPerformance;
-  const hasOverviewBand =
-    analytics.inventoryDistribution ||
-    analytics.productionQuality ||
-    analytics.distribution;
+  const showAttention = hasAttentionData(analytics);
+  const hasPrimaryBand = analytics.procurementTrend || showAttention;
+  const insightCards = [
+    analytics.inventoryForecasts && (
+      <InventoryForecastCard
+        key="forecast"
+        inventoryForecasts={analytics.inventoryForecasts}
+      />
+    ),
+    analytics.supplierPerformance && (
+      <SupplierPerformanceChart key="suppliers" data={analytics.supplierPerformance} />
+    ),
+    analytics.inventoryDistribution && (
+      <InventoryDistributionChart
+        key="distribution"
+        data={analytics.inventoryDistribution}
+      />
+    ),
+  ].filter(Boolean);
+  const sideCards = [
+    analytics.productionQuality && (
+      <ProductionQualityChart key="quality" data={analytics.productionQuality} />
+    ),
+    analytics.distribution && (
+      <DistributionAnalyticsChart key="branches" data={analytics.distribution} />
+    ),
+  ].filter(Boolean);
+  const recs = analytics.procurementRecommendations;
 
   return (
     <div className="page-container px-4 sm:px-8 w-full min-h-full space-y-5 animate-page-in">
@@ -59,79 +83,66 @@ export default async function AnalyticsDashboardPage(props?: {
         <DashboardToolbar analytics={analytics} />
       </div>
 
+      <ReorderBanner analytics={analytics} />
+
       {hasKpis && (
         <KpiCards kpis={analytics.kpis} isRangeFiltered={isRangeFiltered} />
       )}
 
+      {/* Row 1: wide trend chart + "Needs attention" list (CREOMS Summary layout). */}
       {hasPrimaryBand && (
         <div className="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-12 items-stretch">
           {analytics.procurementTrend && (
-            <div
-              className={
-                analytics.inventoryForecasts
-                  ? "min-w-0 xl:col-span-7"
-                  : "min-w-0 xl:col-span-12"
-              }
-            >
+            <div className={showAttention ? "min-w-0 xl:col-span-8" : "min-w-0 xl:col-span-12"}>
               <ProcurementTrendChart
                 data={analytics.procurementTrend}
                 isRangeFiltered={isRangeFiltered}
               />
             </div>
           )}
-          {analytics.inventoryForecasts && (
+          {showAttention && (
             <div
               className={
-                analytics.procurementTrend
-                  ? "min-w-0 xl:col-span-5"
-                  : "min-w-0 xl:col-span-12"
+                analytics.procurementTrend ? "min-w-0 xl:col-span-4" : "min-w-0 xl:col-span-12"
               }
             >
-              <InventoryForecastCard inventoryForecasts={analytics.inventoryForecasts} />
+              <NeedsAttention analytics={analytics} />
             </div>
           )}
         </div>
       )}
 
-      {hasActionBand && (
+      {/* Row 2: three equal insight cards. */}
+      {insightCards.length > 0 && (
+        <div
+          className={`grid min-w-0 grid-cols-1 gap-4 items-stretch ${
+            insightCards.length === 3
+              ? "lg:grid-cols-3"
+              : insightCards.length === 2
+                ? "lg:grid-cols-2"
+                : ""
+          }`}
+        >
+          {insightCards}
+        </div>
+      )}
+
+      {/* Row 3: recommendations list beside stacked quality + branch cards. */}
+      {(recs || sideCards.length > 0) && (
         <div className="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-12 items-stretch">
-          {analytics.procurementRecommendations && (
-            <div
-              className={
-                analytics.supplierPerformance
-                  ? "min-w-0 xl:col-span-7"
-                  : "min-w-0 xl:col-span-12"
-              }
-            >
-              <ProcurementRecommendationCard
-                procurementRecommendations={analytics.procurementRecommendations}
-              />
+          {recs && (
+            <div className={sideCards.length ? "min-w-0 xl:col-span-7" : "min-w-0 xl:col-span-12"}>
+              <ProcurementRecommendationCard procurementRecommendations={recs} />
             </div>
           )}
-          {analytics.supplierPerformance && (
+          {sideCards.length > 0 && (
             <div
-              className={
-                analytics.procurementRecommendations
-                  ? "min-w-0 xl:col-span-5"
-                  : "min-w-0 xl:col-span-12"
-              }
+              className={`grid min-w-0 grid-cols-1 gap-4 ${
+                recs ? "xl:col-span-5" : "xl:col-span-12 lg:grid-cols-2"
+              }`}
             >
-              <SupplierPerformanceChart data={analytics.supplierPerformance} />
+              {sideCards}
             </div>
-          )}
-        </div>
-      )}
-
-      {hasOverviewBand && (
-        <div className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-3 items-stretch">
-          {analytics.inventoryDistribution && (
-            <InventoryDistributionChart data={analytics.inventoryDistribution} />
-          )}
-          {analytics.productionQuality && (
-            <ProductionQualityChart data={analytics.productionQuality} />
-          )}
-          {analytics.distribution && (
-            <DistributionAnalyticsChart data={analytics.distribution} />
           )}
         </div>
       )}
