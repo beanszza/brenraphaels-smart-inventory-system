@@ -5,13 +5,13 @@ import type { CategorySlice } from "@/lib/dashboard/types";
 import { EmptyChart } from "./EmptyChart";
 
 const DONUT_PALETTE = [
-  "var(--brand-primary)",
-  "#ea580c",
-  "#0f766e",
-  "#d97706",
-  "#2563eb",
-  "#9333ea",
-  "#64748b",
+  "var(--viz-violet)",
+  "var(--viz-amber)",
+  "var(--viz-teal)",
+  "var(--viz-blue)",
+  "var(--viz-rose)",
+  "var(--viz-mint)",
+  "var(--viz-gray)",
 ];
 
 function DonutTooltip({

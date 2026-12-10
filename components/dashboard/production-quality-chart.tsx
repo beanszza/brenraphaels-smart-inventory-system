@@ -8,25 +8,25 @@ const QUALITY_STYLES: Record<
   { bar: string; dot: string; bg: string; text: string }
 > = {
   Passed: {
-    bar: "bg-primary",
-    dot: "bg-primary",
+    bar: "bg-viz-mint",
+    dot: "bg-viz-mint-strong",
+    bg: "bg-status-green-bg",
+    text: "text-status-green-fg",
+  },
+  "In progress": {
+    bar: "bg-viz-violet",
+    dot: "bg-viz-violet-strong",
     bg: "bg-status-purple-bg",
     text: "text-status-purple-fg",
   },
-  "In progress": {
-    bar: "bg-violet-bar-soft",
-    dot: "bg-violet-bar-soft",
-    bg: "bg-tint-soft",
-    text: "text-primary",
-  },
   Rejected: {
-    bar: "bg-destructive",
-    dot: "bg-destructive",
+    bar: "bg-viz-rose",
+    dot: "bg-viz-rose-strong",
     bg: "bg-status-red-bg",
     text: "text-status-red-fg",
   },
   Cancelled: {
-    bar: "bg-ink-disabled",
+    bar: "bg-viz-gray",
     dot: "bg-ink-disabled",
     bg: "bg-status-gray-bg",
     text: "text-status-gray-fg",
@@ -65,16 +65,16 @@ export default function ProductionQualityChart({
 
       <div className="space-y-4 flex-1">
         <div
-          className="h-2.5 w-full rounded-pill bg-violet-track overflow-hidden flex gap-0.5"
+          className="h-2.5 w-full rounded-pill bg-tint-soft overflow-hidden flex gap-0.5"
           role="img"
           aria-label={`Production quality breakdown: ${passRate}% passed`}
         >
           {productionQuality.map((d) => {
             const style = QUALITY_STYLES[d.name] ?? {
-              bar: "bg-primary",
-              dot: "bg-primary",
-              bg: "bg-status-purple-bg",
-              text: "text-status-purple-fg",
+              bar: "bg-viz-blue",
+              dot: "bg-viz-blue-strong",
+              bg: "bg-status-blue-bg",
+              text: "text-status-blue-fg",
             };
             const widthPct = (d.value / total) * 100;
             return (
@@ -91,10 +91,10 @@ export default function ProductionQualityChart({
         <ul className="space-y-2.5">
           {productionQuality.map((d) => {
             const style = QUALITY_STYLES[d.name] ?? {
-              bar: "bg-primary",
-              dot: "bg-primary",
-              bg: "bg-status-purple-bg",
-              text: "text-status-purple-fg",
+              bar: "bg-viz-blue",
+              dot: "bg-viz-blue-strong",
+              bg: "bg-status-blue-bg",
+              text: "text-status-blue-fg",
             };
             const pct = Math.round((d.value / total) * 100);
             return (
