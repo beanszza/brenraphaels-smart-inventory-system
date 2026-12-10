@@ -184,7 +184,7 @@ export default function ProcurementTrendChart({
                   !isRangeFiltered &&
                   procurementTrend.length > 1 &&
                   idx === lastIndex;
-                // Orders = pastel violet, Value = pastel teal; the month still
+                // Orders = violet, Value = teal; the month still
                 // in progress is a lighter wash of the same colour.
                 return (
                   <Cell

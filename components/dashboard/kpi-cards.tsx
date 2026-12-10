@@ -1,26 +1,7 @@
 "use client";
 
 import type { DashboardKpis } from "@/lib/dashboard/types";
-import {
-  ArrowDown,
-  ArrowUp,
-  Boxes,
-  Factory,
-  TriangleAlert,
-  Truck,
-  type LucideIcon,
-} from "lucide-react";
-
-type Tone = "violet" | "amber" | "rose" | "teal" | "blue";
-
-/** Pastel icon chip per KPI: tinted background with a matching foreground. */
-const TONE_CHIP: Record<Tone, string> = {
-  violet: "bg-status-purple-bg text-status-purple-fg",
-  amber: "bg-status-amber-bg text-status-amber-fg",
-  rose: "bg-status-red-bg text-status-red-fg",
-  teal: "bg-status-teal-bg text-status-teal-fg",
-  blue: "bg-status-blue-bg text-status-blue-fg",
-};
+import { ArrowDown, ArrowUp } from "lucide-react";
 
 interface KpiCardProps {
   title: string;
@@ -29,8 +10,6 @@ interface KpiCardProps {
   trend: number | null;
   trendComparisonLabel?: string;
   isAlert?: boolean;
-  icon: LucideIcon;
-  tone: Tone;
 }
 
 function KpiCard({
@@ -40,23 +19,13 @@ function KpiCard({
   trend,
   trendComparisonLabel = "vs last month",
   isAlert,
-  icon: Icon,
-  tone,
 }: KpiCardProps) {
   const isPositive = (trend ?? 0) >= 0;
   const TrendIcon = isPositive ? ArrowUp : ArrowDown;
 
   return (
     <section className="rounded-card border border-border bg-surface px-5 py-4 flex min-w-0 flex-col items-start justify-between gap-1.5">
-      <div className="flex w-full items-center justify-between gap-2">
-        <h2 className="type-body-secondary font-medium text-ink-muted">{title}</h2>
-        <span
-          className={`inline-flex size-7 items-center justify-center rounded-inner shrink-0 ${TONE_CHIP[tone]}`}
-          aria-hidden="true"
-        >
-          <Icon className="size-4" />
-        </span>
-      </div>
+      <h2 className="type-body-secondary font-medium text-ink-muted">{title}</h2>
 
       <p className="type-stat-value text-ink tabular-nums tracking-tight">
         {value.toLocaleString()}
@@ -101,8 +70,6 @@ export default function KpiCards({
           value={kpiData.activeInventory.value}
           subtitle="Active items across categories"
           trend={kpiData.activeInventory.trend}
-          icon={Boxes}
-          tone="violet"
         />
       )}
       {kpiData.lowStockAlerts && (
@@ -112,8 +79,6 @@ export default function KpiCards({
           subtitle="At or below minimum level"
           trend={kpiData.lowStockAlerts.trend}
           isAlert
-          icon={TriangleAlert}
-          tone={kpiData.lowStockAlerts.value > 0 ? "rose" : "amber"}
         />
       )}
       {kpiData.productionBatches && (
@@ -126,8 +91,6 @@ export default function KpiCards({
               : "Active batches this month"
           }
           trend={kpiData.productionBatches.trend}
-          icon={Factory}
-          tone="teal"
           trendComparisonLabel={
             isRangeFiltered ? "vs prior period" : "vs last month"
           }
@@ -139,8 +102,6 @@ export default function KpiCards({
           value={kpiData.activeSuppliers.value}
           subtitle="Registered vendor partners"
           trend={kpiData.activeSuppliers.trend}
-          icon={Truck}
-          tone="blue"
         />
       )}
     </div>

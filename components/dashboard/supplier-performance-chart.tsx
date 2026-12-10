@@ -20,7 +20,7 @@ const GOOD = "bg-viz-teal";
 const FAIR = "bg-viz-amber";
 const POOR = "bg-viz-rose";
 
-/** Pastel bar colour for one supplier's score: teal good, amber fair, rose poor. */
+/** Bar colour for one supplier's score: teal good, amber fair, rose poor. */
 function scoreBarClass(metric: Metric, val: number, maxLead: number): string {
   if (metric === "onTimeRate") return val >= 90 ? GOOD : val >= 70 ? FAIR : POOR;
   if (metric === "defectRate") return val <= 2 ? GOOD : val <= 5 ? FAIR : POOR;
