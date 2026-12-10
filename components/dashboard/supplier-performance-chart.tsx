@@ -12,8 +12,8 @@ const METRICS: {
   unit: string;
   barClass: string;
 }[] = [
-  { key: "onTimeRate", label: "On-Time Rate", unit: "%", barClass: "bg-violet-progress" },
-  { key: "avgLeadDays", label: "Avg Lead Time", unit: "d", barClass: "bg-violet-progress" },
+  { key: "onTimeRate", label: "On-Time Rate", unit: "%", barClass: "bg-primary" },
+  { key: "avgLeadDays", label: "Avg Lead Time", unit: "d", barClass: "bg-primary" },
   { key: "defectRate", label: "Defect Rate", unit: "%", barClass: "bg-destructive" },
 ];
 
@@ -77,7 +77,7 @@ export default function SupplierPerformanceChart({
                 onClick={() => setActiveMetric(m.key)}
                 className={`px-2.5 py-1 rounded-control type-caption font-medium text-center transition-colors cursor-pointer truncate ${
                   active
-                    ? "bg-violet-gradient text-on-brand border border-primary"
+                    ? "bg-primary text-on-brand border border-primary"
                     : "bg-surface text-ink-secondary border border-input hover:bg-tint-soft hover:text-ink"
                 }`}
               >

@@ -223,7 +223,7 @@ export function DashboardToolbar({ analytics }: { analytics: DashboardAnalytics 
           aria-current={isLive ? "true" : undefined}
           className={`h-9 px-3 rounded-control border type-label-button-sm transition-colors inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
             isLive
-              ? "border-primary bg-violet-gradient text-on-brand"
+              ? "border-primary bg-primary text-on-brand"
               : "border-input bg-surface text-ink hover:bg-tint-soft"
           }`}
         >
@@ -246,7 +246,7 @@ export function DashboardToolbar({ analytics }: { analytics: DashboardAnalytics 
               aria-current={active ? "true" : undefined}
               className={`h-9 px-3 rounded-control border type-label-button-sm transition-colors whitespace-nowrap cursor-pointer ${
                 active
-                  ? "border-primary bg-violet-gradient text-on-brand"
+                  ? "border-primary bg-primary text-on-brand"
                   : "border-input bg-surface text-ink hover:bg-tint-soft"
               }`}
             >
@@ -261,7 +261,7 @@ export function DashboardToolbar({ analytics }: { analytics: DashboardAnalytics 
               type="button"
               className={`h-9 px-3 rounded-control border type-label-button-sm transition-colors inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
                 isCustomOrExtended
-                  ? "border-primary bg-violet-gradient text-on-brand"
+                  ? "border-primary bg-primary text-on-brand"
                   : "border-input bg-surface text-ink hover:bg-tint-soft"
               }`}
             >
@@ -301,7 +301,7 @@ export function DashboardToolbar({ analytics }: { analytics: DashboardAnalytics 
                     onClick={() => handleSelectPreset(preset)}
                     className={`h-8 px-2.5 rounded-control type-caption font-medium text-left transition-colors cursor-pointer ${
                       active
-                        ? "bg-violet-gradient text-on-brand border border-primary"
+                        ? "bg-primary text-on-brand border border-primary"
                         : "bg-surface text-ink-secondary border border-input hover:bg-tint-soft hover:text-ink"
                     }`}
                   >
@@ -349,7 +349,7 @@ export function DashboardToolbar({ analytics }: { analytics: DashboardAnalytics 
               <button
                 type="button"
                 onClick={handleApplyCustom}
-                className="h-8 w-full rounded-control bg-violet-gradient text-on-brand type-label-button-sm hover:opacity-95 transition-opacity cursor-pointer"
+                className="h-8 w-full rounded-control bg-primary hover:bg-primary-hover text-on-brand type-label-button-sm transition-colors cursor-pointer"
               >
                 Apply Range
               </button>

@@ -133,7 +133,7 @@ export function InventoryForecastCard({
               ? "bg-destructive"
               : fc.urgency === "Medium"
                 ? "bg-warning"
-                : "bg-violet-progress";
+                : "bg-primary";
 
           return (
             <li key={fc.sku} className="flex flex-col gap-1.5">

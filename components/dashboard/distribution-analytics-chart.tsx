@@ -1,7 +1,57 @@
 "use client";
 
+import {
+  Bar,
+  BarChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+} from "recharts";
 import type { BranchFlow } from "@/lib/dashboard/types";
 import { EmptyChart } from "./EmptyChart";
+
+function truncateLabel(name: string, max = 10): string {
+  return name.length > max ? `${name.slice(0, max - 1)}…` : name;
+}
+
+function DistributionTooltip({
+  active,
+  payload,
+}: {
+  active?: boolean;
+  payload?: Array<{ payload: BranchFlow }>;
+}) {
+  if (!active || !payload?.length) return null;
+  const row = payload[0].payload;
+  const rate =
+    row.transfers > 0 ? Math.round((row.received / row.transfers) * 100) : 0;
+
+  return (
+    <div className="bg-surface border border-border rounded-inner px-3 py-2.5 shadow-modal min-w-44">
+      <p className="type-caption font-semibold text-ink mb-1.5">{row.branch}</p>
+      <div className="space-y-1">
+        <div className="flex items-center justify-between gap-4">
+          <span className="type-caption text-ink-muted">Transfers sent</span>
+          <span className="type-caption font-semibold tabular-nums text-ink">
+            {row.transfers.toLocaleString()}
+          </span>
+        </div>
+        <div className="flex items-center justify-between gap-4">
+          <span className="type-caption text-ink-muted">Received</span>
+          <span className="type-caption font-semibold tabular-nums text-primary">
+            {row.received.toLocaleString()}
+          </span>
+        </div>
+        <div className="flex items-center justify-between gap-4 pt-1 border-t border-divider">
+          <span className="type-caption text-ink-muted">Receive rate</span>
+          <span className="type-caption font-semibold tabular-nums text-ink">
+            {rate}%
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export default function DistributionAnalyticsChart({
   data,
@@ -27,87 +77,81 @@ export default function DistributionAnalyticsChart({
     );
   }
 
-  const maxTransfers = Math.max(1, ...sorted.map((b) => b.transfers));
   const topSharePct = Math.round((topBranch.transfers / totalTransfers) * 100);
   const headline =
     totalReceived > 0
       ? `${topBranch.branch} received the most transfers.`
       : `${topBranch.branch} accounts for ${topSharePct}% of stock transfers.`;
 
+  const chartData = sorted.slice(0, 6);
+
   return (
     <section className="rounded-card border border-border bg-surface p-5 flex min-w-0 flex-col justify-between h-full gap-4">
-      <div>
-        <p className="type-body-secondary font-medium text-ink-muted">
-          Distribution Analytics
-        </p>
-        <h3 className="type-card-title text-ink mt-0.5 tracking-tight">
-          {headline}
-        </h3>
+      <div className="space-y-2.5">
+        <div>
+          <p className="type-body-secondary font-medium text-ink-muted">
+            Distribution Analytics
+          </p>
+          <h3 className="type-card-title text-ink mt-0.5 tracking-tight">
+            {headline}
+          </h3>
+        </div>
+
+        <div className="flex items-center gap-4 type-caption text-ink-muted">
+          <span className="inline-flex items-center gap-1.5">
+            <span
+              className="size-2.5 rounded-xs bg-violet-bar-soft shrink-0"
+              aria-hidden="true"
+            />
+            Transfers
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span
+              className="size-2.5 rounded-xs bg-primary shrink-0"
+              aria-hidden="true"
+            />
+            Received
+          </span>
+        </div>
       </div>
 
-      <ol className="flex flex-col gap-3.5 flex-1">
-        {sorted.map((branch) => {
-          const transferSharePct = Math.round(
-            (branch.transfers / totalTransfers) * 100,
-          );
-          const receivedRatePct =
-            branch.transfers > 0
-              ? Math.round((branch.received / branch.transfers) * 100)
-              : 0;
-          const volumeBarPct = Math.max(
-            branch.transfers > 0 ? 4 : 0,
-            Math.round((branch.transfers / maxTransfers) * 100),
-          );
-          const receivedBarPct = Math.max(
-            branch.received > 0 ? 4 : 0,
-            Math.round((branch.received / maxTransfers) * 100),
-          );
-
-          return (
-            <li key={branch.branch} className="flex flex-col gap-1.5">
-              <div className="flex items-baseline justify-between gap-3">
-                <span
-                  className="type-body-secondary font-medium text-ink truncate"
-                  title={branch.branch}
-                >
-                  {branch.branch}
-                </span>
-                <span className="type-caption font-medium tabular-nums text-ink-muted shrink-0">
-                  {totalReceived > 0 ? `${receivedRatePct}%` : `${transferSharePct}%`}
-                </span>
-              </div>
-
-              <div className="relative h-2.5 w-full rounded-pill bg-violet-track overflow-hidden">
-                {totalReceived > 0 ? (
-                  <>
-                    <div
-                      className="absolute inset-y-0 left-0 rounded-pill bg-violet-bar-soft transition-all duration-300"
-                      style={{ width: `${volumeBarPct}%` }}
-                    />
-                    {receivedBarPct > 0 && (
-                      <div
-                        className="relative h-full rounded-pill bg-violet-progress transition-all duration-300"
-                        style={{ width: `${receivedBarPct}%` }}
-                      />
-                    )}
-                  </>
-                ) : (
-                  <div
-                    className="h-full rounded-pill bg-violet-progress transition-all duration-300"
-                    style={{ width: `${volumeBarPct}%` }}
-                  />
-                )}
-              </div>
-
-              <span className="type-caption tabular-nums text-ink-muted">
-                {branch.transfers.toLocaleString()}{" "}
-                {branch.transfers === 1 ? "transfer" : "transfers"} ·{" "}
-                {branch.received.toLocaleString()} received
-              </span>
-            </li>
-          );
-        })}
-      </ol>
+      <div className="h-52 w-full flex-1">
+        <ResponsiveContainer width="100%" height="100%">
+          <BarChart
+            data={chartData}
+            margin={{ top: 10, right: 4, left: 4, bottom: 4 }}
+            barGap={4}
+            barCategoryGap="22%"
+          >
+            <XAxis
+              dataKey="branch"
+              axisLine={false}
+              tickLine={false}
+              interval={0}
+              tickFormatter={(value: string) => truncateLabel(value)}
+              tick={{ fontSize: 11, fill: "var(--ink-muted)" }}
+            />
+            <Tooltip
+              content={<DistributionTooltip />}
+              cursor={{ fill: "var(--brand-bar-track)", opacity: 0.6, radius: 6 }}
+            />
+            <Bar
+              dataKey="transfers"
+              name="Transfers"
+              fill="var(--brand-bar-soft)"
+              radius={[4, 4, 0, 0]}
+              isAnimationActive={false}
+            />
+            <Bar
+              dataKey="received"
+              name="Received"
+              fill="var(--brand-primary)"
+              radius={[4, 4, 0, 0]}
+              isAnimationActive={false}
+            />
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
 
       <p className="type-caption font-medium text-ink-muted">
         {totalReceived.toLocaleString()} received out of{" "}

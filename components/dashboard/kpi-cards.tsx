@@ -24,11 +24,7 @@ function KpiCard({
   const TrendIcon = isPositive ? ArrowUp : ArrowDown;
 
   return (
-    <section className="relative overflow-hidden rounded-card border border-border bg-surface px-5 py-4 flex min-w-0 flex-col items-start justify-between gap-1.5 transition-colors hover:border-focus/60">
-      <span
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-0 h-0.5 bg-violet-progress opacity-85"
-      />
+    <section className="rounded-card border border-border bg-surface px-5 py-4 flex min-w-0 flex-col items-start justify-between gap-1.5">
       <h2 className="type-body-secondary font-medium text-ink-muted">{title}</h2>
 
       <p className="type-stat-value text-ink tabular-nums tracking-tight">

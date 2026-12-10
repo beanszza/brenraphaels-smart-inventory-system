@@ -129,7 +129,7 @@ export default function ProcurementTrendChart({
                 onClick={() => setMetric(opt.key)}
                 className={`px-2.5 py-1 rounded-sm type-caption font-medium transition-colors cursor-pointer whitespace-nowrap ${
                   active
-                    ? "bg-violet-gradient text-on-brand"
+                    ? "bg-primary text-on-brand"
                     : "text-ink-secondary hover:text-ink"
                 }`}
               >
@@ -147,16 +147,6 @@ export default function ProcurementTrendChart({
             margin={{ top: 24, right: 6, left: 6, bottom: 2 }}
             barCategoryGap="18%"
           >
-            <defs>
-              <linearGradient id="imsVioletBarActive" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="var(--brand-ai)" stopOpacity={1} />
-                <stop offset="100%" stopColor="var(--brand-primary)" stopOpacity={1} />
-              </linearGradient>
-              <linearGradient id="imsVioletBarSoft" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="var(--brand-focus)" stopOpacity={0.85} />
-                <stop offset="100%" stopColor="var(--brand-bar-soft)" stopOpacity={0.95} />
-              </linearGradient>
-            </defs>
             <XAxis
               dataKey="month"
               axisLine={false}
@@ -170,8 +160,8 @@ export default function ProcurementTrendChart({
                     y={Number(y) + 12}
                     textAnchor="middle"
                     fontSize={12}
-                    fontWeight={isLatest ? 600 : 400}
-                    fill={isLatest ? "var(--brand-primary)" : "var(--ink-muted)"}
+                    fontWeight={isLatest ? 500 : 400}
+                    fill="var(--ink-muted)"
                   >
                     {payload.value}
                   </text>
@@ -184,19 +174,25 @@ export default function ProcurementTrendChart({
             />
             <Bar
               dataKey={metric}
-              radius={[6, 6, 0, 0]}
+              radius={[4, 4, 0, 0]}
               isAnimationActive={false}
             >
-              {procurementTrend.map((entry, idx) => (
-                <Cell
-                  key={entry.month}
-                  fill={
-                    idx === lastIndex
-                      ? "url(#imsVioletBarActive)"
-                      : "url(#imsVioletBarSoft)"
-                  }
-                />
-              ))}
+              {procurementTrend.map((entry, idx) => {
+                const isSoFar =
+                  !isRangeFiltered &&
+                  procurementTrend.length > 1 &&
+                  idx === lastIndex;
+                return (
+                  <Cell
+                    key={entry.month}
+                    fill={
+                      isSoFar
+                        ? "var(--brand-bar-soft)"
+                        : "var(--brand-primary)"
+                    }
+                  />
+                );
+              })}
               <LabelList
                 dataKey={metric}
                 position="top"

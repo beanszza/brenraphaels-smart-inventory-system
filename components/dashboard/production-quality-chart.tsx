@@ -8,7 +8,7 @@ const QUALITY_STYLES: Record<
   { bar: string; dot: string; bg: string; text: string }
 > = {
   Passed: {
-    bar: "bg-violet-progress",
+    bar: "bg-primary",
     dot: "bg-primary",
     bg: "bg-status-purple-bg",
     text: "text-status-purple-fg",
@@ -71,7 +71,7 @@ export default function ProductionQualityChart({
         >
           {productionQuality.map((d) => {
             const style = QUALITY_STYLES[d.name] ?? {
-              bar: "bg-violet-progress",
+              bar: "bg-primary",
               dot: "bg-primary",
               bg: "bg-status-purple-bg",
               text: "text-status-purple-fg",
@@ -91,7 +91,7 @@ export default function ProductionQualityChart({
         <ul className="space-y-2.5">
           {productionQuality.map((d) => {
             const style = QUALITY_STYLES[d.name] ?? {
-              bar: "bg-violet-progress",
+              bar: "bg-primary",
               dot: "bg-primary",
               bg: "bg-status-purple-bg",
               text: "text-status-purple-fg",
