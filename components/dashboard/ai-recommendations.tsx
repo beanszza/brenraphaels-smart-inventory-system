@@ -11,7 +11,7 @@ import { EmptyChart } from "./EmptyChart";
 const URGENCY_VARIANT: Record<Urgency, NonNullable<BadgeProps["variant"]>> = {
   High: "destructive",
   Medium: "warning",
-  Low: "purple",
+  Low: "teal",
 };
 
 function UrgencyBadge({ level }: { level: Urgency }) {
@@ -130,10 +130,10 @@ export function InventoryForecastCard({
           );
           const barClass =
             fc.urgency === "High"
-              ? "bg-destructive"
+              ? "bg-viz-rose"
               : fc.urgency === "Medium"
-                ? "bg-warning"
-                : "bg-primary";
+                ? "bg-viz-amber"
+                : "bg-viz-teal";
 
           return (
             <li key={fc.sku} className="flex flex-col gap-1.5">
@@ -165,7 +165,7 @@ export function InventoryForecastCard({
                 </div>
               </div>
 
-              <div className="h-2.5 w-full rounded-pill bg-violet-track overflow-hidden">
+              <div className="h-2.5 w-full rounded-pill bg-tint-soft overflow-hidden">
                 <div
                   className={`h-full rounded-pill transition-all duration-300 ${barClass}`}
                   style={{ width: `${Math.max(fillPct > 0 ? 4 : 0, fillPct)}%` }}

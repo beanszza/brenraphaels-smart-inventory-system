@@ -10,12 +10,24 @@ const METRICS: {
   key: Metric;
   label: string;
   unit: string;
-  barClass: string;
 }[] = [
-  { key: "onTimeRate", label: "On-Time Rate", unit: "%", barClass: "bg-primary" },
-  { key: "avgLeadDays", label: "Avg Lead Time", unit: "d", barClass: "bg-primary" },
-  { key: "defectRate", label: "Defect Rate", unit: "%", barClass: "bg-destructive" },
+  { key: "onTimeRate", label: "On-Time Rate", unit: "%" },
+  { key: "avgLeadDays", label: "Avg Lead Time", unit: "d" },
+  { key: "defectRate", label: "Defect Rate", unit: "%" },
 ];
+
+const GOOD = "bg-viz-teal";
+const FAIR = "bg-viz-amber";
+const POOR = "bg-viz-rose";
+
+/** Pastel bar colour for one supplier's score: teal good, amber fair, rose poor. */
+function scoreBarClass(metric: Metric, val: number, maxLead: number): string {
+  if (metric === "onTimeRate") return val >= 90 ? GOOD : val >= 70 ? FAIR : POOR;
+  if (metric === "defectRate") return val <= 2 ? GOOD : val <= 5 ? FAIR : POOR;
+  // Lead time: relative to the slowest supplier shown.
+  const ratio = maxLead > 0 ? val / maxLead : 0;
+  return ratio <= 1 / 3 ? GOOD : ratio <= 2 / 3 ? FAIR : POOR;
+}
 
 export default function SupplierPerformanceChart({
   data: supplierPerformance,
@@ -92,6 +104,7 @@ export default function SupplierPerformanceChart({
         {sorted.map((s) => {
           const val = s[activeMetric];
           const pct = Math.min(100, Math.round((val / maxVal) * 100));
+          const barClass = scoreBarClass(activeMetric, val, maxVal);
           return (
             <li key={s.supplier} className="flex flex-col gap-1.5">
               <div className="flex items-baseline justify-between gap-3">
@@ -106,9 +119,9 @@ export default function SupplierPerformanceChart({
                   {metric.unit}
                 </span>
               </div>
-              <div className="h-2.5 w-full rounded-pill bg-violet-track overflow-hidden">
+              <div className="h-2.5 w-full rounded-pill bg-tint-soft overflow-hidden">
                 <div
-                  className={`h-full rounded-pill transition-all duration-300 ${metric.barClass}`}
+                  className={`h-full rounded-pill transition-all duration-300 ${barClass}`}
                   style={{ width: `${Math.max(val > 0 ? 4 : 0, pct)}%` }}
                 />
               </div>

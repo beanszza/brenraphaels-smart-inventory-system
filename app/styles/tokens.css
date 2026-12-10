@@ -81,6 +81,20 @@
   --gradient-violet-surface: linear-gradient(135deg, #fbf8ff 0%, #f3ecfb 100%);
   --brand-bar-soft: #c9b3e0;
   --brand-bar-track: #f1edf6;
+  /* Pastel data-viz palette (dashboard charts): soft fill + stronger accent */
+  --viz-violet: #cdb8e8;
+  --viz-violet-strong: #8b5cc6;
+  --viz-teal: #a7e3d3;
+  --viz-teal-strong: #2f9e83;
+  --viz-amber: #f8d79b;
+  --viz-amber-strong: #d1912a;
+  --viz-rose: #f6b8b8;
+  --viz-rose-strong: #d9605f;
+  --viz-blue: #b5d0f3;
+  --viz-blue-strong: #4f86c9;
+  --viz-mint: #bfe6c8;
+  --viz-mint-strong: #4ea866;
+  --viz-gray: #dcd8e3;
   --brand-lockup-tile-border: #ece6f2;
   --brand-lockup-wordmark-light: #2a0f3f;
   --brand-lockup-caption-light: #7a5899;
@@ -165,6 +179,19 @@
   --gradient-violet-surface: linear-gradient(135deg, #241933 0%, #2d1e42 100%);
   --brand-bar-soft: #6d4899;
   --brand-bar-track: #30243e;
+  --viz-violet: #6d4f94;
+  --viz-violet-strong: #c4a3f0;
+  --viz-teal: #2f6b5d;
+  --viz-teal-strong: #8be0cd;
+  --viz-amber: #7a5a22;
+  --viz-amber-strong: #f3ce88;
+  --viz-rose: #7a3940;
+  --viz-rose-strong: #ffadb3;
+  --viz-blue: #34507a;
+  --viz-blue-strong: #a7ceff;
+  --viz-mint: #2f5e3d;
+  --viz-mint-strong: #8fe0b0;
+  --viz-gray: #463d52;
   --brand-lockup-tile-border: #41364e;
   --brand-lockup-wordmark-light: #f3edf9;
   --brand-lockup-caption-light: #cdb8e6;
@@ -217,6 +244,20 @@
   --color-status-purple-fg: var(--status-purple-fg);
   --color-status-gray-bg: var(--status-gray-bg);
   --color-status-gray-fg: var(--status-gray-fg);
+
+  --color-viz-violet: var(--viz-violet);
+  --color-viz-violet-strong: var(--viz-violet-strong);
+  --color-viz-teal: var(--viz-teal);
+  --color-viz-teal-strong: var(--viz-teal-strong);
+  --color-viz-amber: var(--viz-amber);
+  --color-viz-amber-strong: var(--viz-amber-strong);
+  --color-viz-rose: var(--viz-rose);
+  --color-viz-rose-strong: var(--viz-rose-strong);
+  --color-viz-blue: var(--viz-blue);
+  --color-viz-blue-strong: var(--viz-blue-strong);
+  --color-viz-mint: var(--viz-mint);
+  --color-viz-mint-strong: var(--viz-mint-strong);
+  --color-viz-gray: var(--viz-gray);
 
   --color-notice-warning-bg: var(--notice-warning-bg);
   --color-notice-warning-border: var(--notice-warning-border);
