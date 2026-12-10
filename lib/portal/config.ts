@@ -19,6 +19,11 @@ export const MODULES = [
 ] as const;
 export type Module = (typeof MODULES)[number];
 export const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+/** Public origins IMS may be served on: the current domain and the original Vercel address. */
+export const PRODUCTION_ORIGINS = new Set([
+  "https://ims.brenraphaels.tech",
+  "https://br-sims.vercel.app",
+]);
 
 function required(name: string) {
   const value = process.env[name];
@@ -26,7 +31,7 @@ function required(name: string) {
   return value;
 }
 
-/** Only the registered production origin and local HTTPS development may receive codes. */
+/** Only a registered production origin and local HTTPS development may receive codes. */
 export function appOrigin() {
   const url = new URL(process.env.IMS_APP_URL ?? "https://localhost:3003");
   if (
@@ -37,7 +42,7 @@ export function appOrigin() {
     url.hash ||
     url.pathname !== "/" ||
     (!LOCAL_HOSTS.has(url.hostname) &&
-      url.origin !== "https://br-sims.vercel.app")
+      !PRODUCTION_ORIGINS.has(url.origin))
   ) {
     throw new Error(
       "IMS_APP_URL must be the production origin or a localhost HTTPS origin",
