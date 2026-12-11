@@ -20,7 +20,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import {
@@ -129,6 +129,12 @@ export function AiInsightsClient({ initialRun, initialAnswers }: Props) {
   const [question, setQuestion] = useState("");
   const [asking, setAsking] = useState(false);
   const [advisorError, setAdvisorError] = useState<string | null>(null);
+  const chatEndRef = useRef<HTMLDivElement>(null);
+
+  // Keep the newest message and the typing indicator in view, like a messenger chat.
+  useEffect(() => {
+    chatEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [messages, asking, advisorError]);
 
   const countFor = (t: (typeof TABS)[number]) =>
     t === "all" ? cards.length : cards.filter((c) => c.category === t).length;
@@ -751,11 +757,30 @@ export function AiInsightsClient({ initialRun, initialAnswers }: Props) {
               ),
             )}
 
+            {asking && (
+              <div
+                role="status"
+                aria-live="polite"
+                className="flex w-fit items-center gap-2 rounded-lg border border-border bg-page/70 px-3 py-2.5"
+              >
+                <span className="sr-only">IMS Advisor is typing…</span>
+                <span className="flex items-center gap-1" aria-hidden>
+                  <span className="size-1.5 animate-bounce rounded-full bg-ink-muted [animation-delay:-0.3s]" />
+                  <span className="size-1.5 animate-bounce rounded-full bg-ink-muted [animation-delay:-0.15s]" />
+                  <span className="size-1.5 animate-bounce rounded-full bg-ink-muted" />
+                </span>
+                <span className="text-[11px] text-ink-muted" aria-hidden>
+                  IMS Advisor is typing…
+                </span>
+              </div>
+            )}
+
             {advisorError && (
               <p role="alert" className="text-xs text-badge-destructive-foreground">
                 {advisorError}
               </p>
             )}
+            <div ref={chatEndRef} />
           </div>
 
           {/* Composer */}
