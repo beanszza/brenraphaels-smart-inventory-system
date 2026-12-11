@@ -110,7 +110,7 @@ export async function POST(req: NextRequest) {
   } catch (error: any) {
     console.error("[POS-LOCATION-SYNC-ERROR]", error);
     return NextResponse.json(
-      { success: false, message: error?.message || "Internal server error syncing locations." },
+      { success: false, message: "Internal server error syncing locations." },
       { status: 500 }
     );
   }

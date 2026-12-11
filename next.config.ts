@@ -11,7 +11,21 @@ const pascalToKebabAliases = [
   { pascal: "Lots",                   kebab: "inventory" }, // Lots are part of inventory
 ];
 
+// Headers that cannot break the app: no script CSP, only framing is restricted (clickjacking).
+const securityHeaders = [
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+  { key: "Content-Security-Policy", value: "frame-ancestors 'self'" },
+  { key: "X-Frame-Options", value: "SAMEORIGIN" },
+  // HSTS only on Vercel, so local https://localhost dev is never pinned.
+  ...(process.env.VERCEL ? [{ key: "Strict-Transport-Security", value: "max-age=31536000" }] : []),
+];
+
 const nextConfig: NextConfig = {
+  poweredByHeader: false,
+  async headers() {
+    return [{ source: "/:path*", headers: securityHeaders }];
+  },
   experimental: {
     serverActions: {
       bodySizeLimit: "12mb",

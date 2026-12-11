@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { auditVersion, recordAudit, type AuditAction } from "@/lib/audit";
 import type { Staff } from "@/lib/portal/client";
 import { resourceResult, type ResourceResult } from "@/lib/resources/result";
+import { isInternalDbError } from "@/lib/safe-error";
 
 type Saved = { result: ResourceResult; audit?: AuditAction; after?: () => Promise<void>; skipRevalidate?: boolean };
 class Refusal extends Error { name = "Refusal"; }
@@ -41,8 +42,10 @@ export function validateInput(input: unknown): void {
 function failed(error: unknown): ResourceResult {
   if (error instanceof Refusal) return resourceResult({ success: false, message: error.message });
   console.error("Production action failed", error);
+  const generic = "Unable to complete the production action. Please try again.";
+  if (isInternalDbError(error)) return resourceResult({ success: false, message: generic });
   const detailed = error instanceof Error ? error.message : String(error);
-  return resourceResult({ success: false, message: detailed || "Unable to complete the production action. Please try again." });
+  return resourceResult({ success: false, message: detailed || generic });
 }
 export async function read(work: () => Promise<ResourceResult>): Promise<ResourceResult> {
   try { return await work(); } catch (error) { return failed(error); }

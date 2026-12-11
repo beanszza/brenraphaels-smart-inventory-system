@@ -70,7 +70,7 @@ export async function requestTransferAttachmentUpload(meta: {
     console.error("Request transfer attachment upload error:", error);
     return resourceResult({
       success: false,
-      message: error?.message || "Failed to initialize file upload.",
+      message: "Failed to initialize file upload.",
     });
   }
 }
@@ -211,7 +211,7 @@ export async function uploadTransferAttachmentDirect(formData: FormData) {
     console.error("Transfer attachment upload error:", error);
     return resourceResult({
       success: false,
-      message: error?.message || "Failed to upload attachment to file storage.",
+      message: "Failed to upload attachment to file storage.",
     });
   }
 }

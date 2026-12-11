@@ -1,0 +1,324 @@
+{
+  "root_group": {
+    "name": "",
+    "path": "",
+    "id": "d41d8cd98f00b204e9800998ecf8427e",
+    "groups": [],
+    "checks": [
+      {
+        "name": "login handoff: status is 307",
+        "path": "::login handoff: status is 307",
+        "id": "28f425a702b22cb4c416d19a25ee786e",
+        "passes": 24,
+        "fails": 0
+      },
+      {
+        "passes": 24,
+        "fails": 0,
+        "name": "login handoff: sets ims_handoff cookie",
+        "path": "::login handoff: sets ims_handoff cookie",
+        "id": "9abd6d921518177bd96e2049852bb2d1"
+      },
+      {
+        "name": "login handoff: redirects to portal authorize",
+        "path": "::login handoff: redirects to portal authorize",
+        "id": "976e433f96b2cac3aba9dc7d09767ddf",
+        "passes": 24,
+        "fails": 0
+      },
+      {
+        "name": "dashboard: status is 200",
+        "path": "::dashboard: status is 200",
+        "id": "5e19190b8c640b249c50b2c5d56121d9",
+        "passes": 24,
+        "fails": 0
+      },
+      {
+        "id": "6af231a0c61ee3b094345f82c85318ee",
+        "passes": 24,
+        "fails": 0,
+        "name": "dashboard: not redirected to /signing-in",
+        "path": "::dashboard: not redirected to /signing-in"
+      },
+      {
+        "path": "::dashboard: not redirected to /no-access",
+        "id": "2659a9d577172e63265f40dd06a10f87",
+        "passes": 24,
+        "fails": 0,
+        "name": "dashboard: not redirected to /no-access"
+      },
+      {
+        "name": "dashboard: not redirected to /unavailable",
+        "path": "::dashboard: not redirected to /unavailable",
+        "id": "c5ef77f4c491dd42d88e415a406b6478",
+        "passes": 24,
+        "fails": 0
+      },
+      {
+        "path": "::inventory: status is 200",
+        "id": "a3093386a1dc924754cb319d3efde47c",
+        "passes": 23,
+        "fails": 0,
+        "name": "inventory: status is 200"
+      },
+      {
+        "fails": 0,
+        "name": "inventory: not redirected to /signing-in",
+        "path": "::inventory: not redirected to /signing-in",
+        "id": "5237149e0f27028adc9d48ed7b5ae86b",
+        "passes": 23
+      },
+      {
+        "passes": 23,
+        "fails": 0,
+        "name": "inventory: not redirected to /no-access",
+        "path": "::inventory: not redirected to /no-access",
+        "id": "d1557f43a075e7d6eb691a6042d1cc53"
+      },
+      {
+        "name": "inventory: not redirected to /unavailable",
+        "path": "::inventory: not redirected to /unavailable",
+        "id": "4ca3009d60065b05621ba4124f4c110a",
+        "passes": 23,
+        "fails": 0
+      },
+      {
+        "id": "0927a13619f1f3b639880dba4cb87500",
+        "passes": 23,
+        "fails": 0,
+        "name": "purchase_orders: status is 200",
+        "path": "::purchase_orders: status is 200"
+      },
+      {
+        "name": "purchase_orders: not redirected to /signing-in",
+        "path": "::purchase_orders: not redirected to /signing-in",
+        "id": "ae75f497544ec2840f4f6046b4268a0e",
+        "passes": 23,
+        "fails": 0
+      },
+      {
+        "name": "purchase_orders: not redirected to /no-access",
+        "path": "::purchase_orders: not redirected to /no-access",
+        "id": "dbe9bb63ebcfdade3a4aa70d72e4af1a",
+        "passes": 23,
+        "fails": 0
+      },
+      {
+        "id": "e67625080150568fa1a757b3ec7e8da9",
+        "passes": 23,
+        "fails": 0,
+        "name": "purchase_orders: not redirected to /unavailable",
+        "path": "::purchase_orders: not redirected to /unavailable"
+      }
+    ]
+  },
+  "options": {
+    "summaryTimeUnit": "",
+    "noColor": false,
+    "summaryTrendStats": [
+      "avg",
+      "min",
+      "med",
+      "max",
+      "p(90)",
+      "p(95)"
+    ]
+  },
+  "state": {
+    "isStdErrTTY": false,
+    "testRunDurationMs": 109502.0342,
+    "isStdOutTTY": false
+  },
+  "metrics": {
+    "http_req_blocked": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "max": 143.8244,
+        "p(90)": 51.29516000000021,
+        "p(95)": 77.42040999999999,
+        "avg": 9.59065425531915,
+        "min": 0,
+        "med": 0
+      }
+    },
+    "vus_max": {
+      "contains": "default",
+      "values": {
+        "min": 10,
+        "max": 10,
+        "value": 10
+      },
+      "type": "gauge"
+    },
+    "http_reqs": {
+      "type": "counter",
+      "contains": "default",
+      "values": {
+        "count": 94,
+        "rate": 0.8584315413566993
+      }
+    },
+    "http_req_duration{expected_response:true}": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "p(90)": 17690.416,
+        "p(95)": 18480.038705,
+        "avg": 8292.46889468085,
+        "min": 286.2168,
+        "med": 8476.49295,
+        "max": 20756.4704
+      }
+    },
+    "data_sent": {
+      "values": {
+        "count": 233653,
+        "rate": 2133.7777120491155
+      },
+      "type": "counter",
+      "contains": "data"
+    },
+    "vus": {
+      "values": {
+        "value": 1,
+        "min": 1,
+        "max": 10
+      },
+      "type": "gauge",
+      "contains": "default"
+    },
+    "http_req_connecting": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "p(95)": 8.898209999999997,
+        "avg": 1.618987234042553,
+        "min": 0,
+        "med": 0,
+        "max": 48.8424,
+        "p(90)": 3.251990000000013
+      }
+    },
+    "http_req_tls_handshaking": {
+      "values": {
+        "max": 87.4239,
+        "p(90)": 46.10389000000019,
+        "p(95)": 68.11992,
+        "avg": 7.6317776595744675,
+        "min": 0,
+        "med": 0
+      },
+      "type": "trend",
+      "contains": "time"
+    },
+    "http_req_sending": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "avg": 0.5943297872340426,
+        "min": 0,
+        "med": 0.6684,
+        "max": 1.4041,
+        "p(90)": 0.93503,
+        "p(95)": 0.9931699999999999
+      }
+    },
+    "iterations": {
+      "type": "counter",
+      "contains": "default",
+      "values": {
+        "count": 23,
+        "rate": 0.21004176011919237
+      }
+    },
+    "http_req_duration": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "p(95)": 18480.038705,
+        "avg": 8292.46889468085,
+        "min": 286.2168,
+        "med": 8476.49295,
+        "max": 20756.4704,
+        "p(90)": 17690.416
+      },
+      "thresholds": {
+        "p(95)<3000": {
+          "ok": false
+        }
+      }
+    },
+    "http_req_receiving": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "max": 20015.2879,
+        "p(90)": 16986.31638,
+        "p(95)": 17274.727875,
+        "avg": 7508.164131914896,
+        "min": 0,
+        "med": 7691.76805
+      }
+    },
+    "checks": {
+      "type": "rate",
+      "contains": "default",
+      "values": {
+        "passes": 352,
+        "fails": 0,
+        "rate": 1
+      }
+    },
+    "data_received": {
+      "type": "counter",
+      "contains": "data",
+      "values": {
+        "count": 86638913,
+        "rate": 791208.2513623295
+      }
+    },
+    "iteration_duration": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "max": 47821.4358,
+        "p(90)": 45229.37674,
+        "p(95)": 46843.71397,
+        "avg": 36019.47461304347,
+        "min": 21320.5799,
+        "med": 35874.9069
+      }
+    },
+    "http_req_failed": {
+      "contains": "default",
+      "values": {
+        "passes": 0,
+        "fails": 94,
+        "rate": 0
+      },
+      "thresholds": {
+        "rate<0.05": {
+          "ok": true
+        }
+      },
+      "type": "rate"
+    },
+    "http_req_waiting": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "min": 285.8597,
+        "med": 727.5509500000001,
+        "max": 2262.4824,
+        "p(90)": 1280.0584000000001,
+        "p(95)": 1417.5561699999996,
+        "avg": 783.7104329787232
+      }
+    }
+  },
+  "setup_data": {
+    "baseUrl": "https://br-sims.vercel.app",
+    "sessionCount": 1
+  }
+}
