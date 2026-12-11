@@ -114,6 +114,7 @@ export default function ProductionRequestsTab({
         reqStatus === "Materials Issued" ||
         reqStatus === "Ready for Production" ||
         reqStatus === "In Production" ||
+        reqStatus === "Paused" ||
         reqStatus === "In Progress" ||
         reqStatus === "For QA"
       );
@@ -286,15 +287,18 @@ export default function ProductionRequestsTab({
 
                   // Materials issued: the batch waits in Production Tracking until the Head Cook starts it.
                   const isNotStarted = req.status === "Materials Issued" || req.status === "Ready for Production";
+                  const isPaused = req.status === "Paused";
                   const isInProd = req.status === "In Production" || req.status === "In Progress" || req.status === "For QA";
                   const isCompleted = req.status === "For Stock-in" || req.status === "Stocked In" || req.status === "Completed";
                   const displayStatus = isNotStarted
                     ? "Pending"
-                    : isInProd
-                      ? "In Progress"
-                      : isCompleted
-                        ? "Completed"
-                        : req.status;
+                    : isPaused
+                      ? "Paused"
+                      : isInProd
+                        ? "In Progress"
+                        : isCompleted
+                          ? "Completed"
+                          : req.status;
 
                   return (
                     <tr
@@ -304,7 +308,7 @@ export default function ProductionRequestsTab({
                     >
                       {/* Request / Batch Number */}
                       <td className="sticky left-0 z-10 bg-surface group-hover:bg-page transition-colors py-3 pr-4 type-body font-medium text-primary whitespace-nowrap tabular-nums min-w-[160px]">
-                        {(isNotStarted || isInProd || isCompleted) && req.batches?.[0]?.batchNumber
+                        {(isNotStarted || isPaused || isInProd || isCompleted) && req.batches?.[0]?.batchNumber
                           ? req.batches[0].batchNumber
                           : req.reqNumber}
                       </td>
@@ -410,7 +414,7 @@ export default function ProductionRequestsTab({
                               </>
                             )}
 
-                            {(isNotStarted || isInProd) && onStartBatchAndTrack && req.batches?.[0]?.batchId && isAdmin && (
+                            {(isNotStarted || isPaused || isInProd) && onStartBatchAndTrack && req.batches?.[0]?.batchId && isAdmin && (
                               <DropdownMenuItem
                                 onClick={() => onStartBatchAndTrack(req.batches[0].batchId)}
                                 className="cursor-pointer type-body-secondary"

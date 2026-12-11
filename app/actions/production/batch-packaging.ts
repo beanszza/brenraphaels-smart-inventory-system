@@ -2,7 +2,7 @@
 import { auditVersion } from "@/lib/audit";
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- Preserve the existing production DTOs during the action migration. */
-import { NOT_STARTED } from "@/lib/production/production-batches";
+import { NOT_STARTED, PAUSED } from "@/lib/production/production-batches";
 import { requireAnyModule } from "@/lib/portal/staff";
 import { PRODUCTION_MODULES } from "@/lib/production/modules";
 import { resourceResult } from "@/lib/resources/result";
@@ -60,6 +60,9 @@ export async function packageBatch(idInput: string | number, body: any = {}) {
         }
         if (batch.Status === NOT_STARTED) {
             return refuse("Start production first. This batch has not been started yet.");
+        }
+        if (batch.Status === PAUSED) {
+            return refuse("Production is currently paused. Resume production before packaging.");
         }
         // Photos live in file storage only, so the batch must already hold this confirmed file id.
         const isValidImageRef = isFileId(proofImageUrl);

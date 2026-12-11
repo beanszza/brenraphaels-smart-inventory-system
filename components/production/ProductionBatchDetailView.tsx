@@ -6,6 +6,9 @@ import { advanceBatchStage as productionAdvanceBatchStage } from "@/app/actions/
 import { rejectBatch as productionRejectBatch } from "@/app/actions/production/batch-reject";
 import { packageBatch as productionPackageBatch } from "@/app/actions/production/batch-packaging";
 import { startBatch as productionStartBatch } from "@/app/actions/production/batch-start";
+import { pauseBatch as productionPauseBatch } from "@/app/actions/production/batch-pause";
+import { resumeBatch as productionResumeBatch } from "@/app/actions/production/batch-resume";
+import { undoStartBatch as productionUndoStartBatch } from "@/app/actions/production/batch-undo-start";
 import { actionResponse } from "@/lib/resources/action-response";
 
 import { StatusBadge } from "@/components/shared/StatusBadge";
@@ -13,7 +16,7 @@ import ActionConfirmModal from "@/components/shared/ActionConfirmModal";
 
 import React, { useState, useEffect, useMemo } from "react";
 import { createPortal } from "react-dom";
-import { CheckCircle2, Package, AlertTriangle, ArrowLeft, Clock, Calendar, Play, Lock } from "lucide-react";
+import { CheckCircle2, Package, AlertTriangle, ArrowLeft, Clock, Calendar, Play, Lock, Pause, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -243,10 +246,25 @@ export default function ProductionBatchDetailView({
   // A batch created at material issuance waits as "Not Started" until the Head Cook confirms the start.
   // Until then the workflow stays blurred and locked, so we know when production really began.
   const isNotStarted = batch?.status === "Not Started";
+  const isPaused = batch?.status === "Paused";
   // The prompt opens by itself for a not-started batch; Cancel dismisses it for this batch only.
   const [startPromptDismissedFor, setStartPromptDismissedFor] = useState<number | null>(null);
   const startConfirmOpen = isNotStarted && startPromptDismissedFor !== batchId;
   const [starting, setStarting] = useState<boolean>(false);
+
+  // Pause / Resume / Undo Start modal state
+  const [showPauseModal, setShowPauseModal] = useState<boolean>(false);
+  const [pauseReason, setPauseReason] = useState<string>("");
+  const [pauseNotes, setPauseNotes] = useState<string>("");
+  const [pauseLoading, setPauseLoading] = useState<boolean>(false);
+
+  const [showResumeModal, setShowResumeModal] = useState<boolean>(false);
+  const [resumeNotes, setResumeNotes] = useState<string>("");
+  const [resumeLoading, setResumeLoading] = useState<boolean>(false);
+
+  const [showUndoStartModal, setShowUndoStartModal] = useState<boolean>(false);
+  const [undoStartReason, setUndoStartReason] = useState<string>("");
+  const [undoStartLoading, setUndoStartLoading] = useState<boolean>(false);
 
   const handleStartBatch = async () => {
     setStarting(true);
@@ -264,6 +282,88 @@ export default function ProductionBatchDetailView({
       toast.error(err instanceof Error ? err.message : "Failed to start production.");
     } finally {
       setStarting(false);
+    }
+  };
+
+  const handlePauseBatch = async () => {
+    if (!pauseReason.trim()) {
+      toast.error("Please provide a reason for pausing production.");
+      return;
+    }
+    setPauseLoading(true);
+    try {
+      const res = await actionResponse(
+        productionPauseBatch(batchId, {
+          reason: pauseReason.trim(),
+          notes: pauseNotes.trim(),
+        })
+      );
+      if (res.data?.success) {
+        toast.success(res.data.message || "Production paused.");
+        setShowPauseModal(false);
+        setPauseReason("");
+        setPauseNotes("");
+        await fetchBatchDetail(true);
+        onRefreshList?.();
+      } else {
+        toast.error(res.data?.message || "Failed to pause production.");
+      }
+    } catch (err: unknown) {
+      console.error(err);
+      toast.error(err instanceof Error ? err.message : "Failed to pause production.");
+    } finally {
+      setPauseLoading(false);
+    }
+  };
+
+  const handleResumeBatch = async () => {
+    setResumeLoading(true);
+    try {
+      const res = await actionResponse(
+        productionResumeBatch(batchId, {
+          notes: resumeNotes.trim(),
+        })
+      );
+      if (res.data?.success) {
+        toast.success(res.data.message || "Production resumed.");
+        setShowResumeModal(false);
+        setResumeNotes("");
+        await fetchBatchDetail(true);
+        onRefreshList?.();
+      } else {
+        toast.error(res.data?.message || "Failed to resume production.");
+      }
+    } catch (err: unknown) {
+      console.error(err);
+      toast.error(err instanceof Error ? err.message : "Failed to resume production.");
+    } finally {
+      setResumeLoading(false);
+    }
+  };
+
+  const handleUndoStartBatch = async () => {
+    setUndoStartLoading(true);
+    try {
+      const res = await actionResponse(
+        productionUndoStartBatch(batchId, {
+          reason: undoStartReason.trim() || "Started by mistake",
+        })
+      );
+      if (res.data?.success) {
+        toast.success(res.data.message || "Production start undone.");
+        setShowUndoStartModal(false);
+        setUndoStartReason("");
+        setStartPromptDismissedFor(batchId);
+        await fetchBatchDetail(true);
+        onRefreshList?.();
+      } else {
+        toast.error(res.data?.message || "Failed to undo production start.");
+      }
+    } catch (err: unknown) {
+      console.error(err);
+      toast.error(err instanceof Error ? err.message : "Failed to undo production start.");
+    } finally {
+      setUndoStartLoading(false);
     }
   };
 
@@ -650,7 +750,18 @@ export default function ProductionBatchDetailView({
   const packagingValidationError = isPackagingActive
     ? validatePackagingDateTime() || retentionValidationError
     : null;
-  const shouldConfirmClose = !isAdmin && !isNotStarted && !isQaPhase && !isPostQaPhase;
+  const isWorkflowLocked = isNotStarted || isPaused;
+  const canPause =
+    !isAdmin &&
+    (status === "In Production" || status === "In Progress") &&
+    !batch.fgLotId;
+  const canUndoStart =
+    !isAdmin &&
+    (status === "In Production" || status === "In Progress" || isPaused) &&
+    completedStagesCount === 0 &&
+    !batch.fgLotId &&
+    Number(batch.actualQuantity ?? 0) === 0;
+  const shouldConfirmClose = !isAdmin && !isNotStarted && !isPaused && !isQaPhase && !isPostQaPhase;
 
   const handleRequestClose = () => {
     if (shouldConfirmClose) {
@@ -669,6 +780,8 @@ export default function ProductionBatchDetailView({
             <h1 className="type-page-title text-ink tabular-nums">{batch.batchNumber}</h1>
             {isNotStarted ? (
               <StatusBadge status="Not Yet Started" />
+            ) : isPaused ? (
+              <StatusBadge status="Paused" />
             ) : isPackagingActive ? (
               <StatusBadge status="For QA">Packaging</StatusBadge>
             ) : (
@@ -703,7 +816,45 @@ export default function ProductionBatchDetailView({
             </Button>
           )}
 
-          {!isAdmin && !isNotStarted && isCookingPhase && !allCookingStagesDone && (
+          {canUndoStart && (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setShowUndoStartModal(true)}
+              disabled={undoStartLoading || pauseLoading || resumeLoading || stageLoading || pkgLoading}
+              className="h-9 px-3.5 rounded-control border border-border bg-surface hover:bg-subtle type-label-button-sm text-ink cursor-pointer shadow-none inline-flex items-center gap-1.5"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Undo start</span>
+            </Button>
+          )}
+
+          {canPause && (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setShowPauseModal(true)}
+              disabled={pauseLoading || stageLoading || pkgLoading}
+              className="h-9 px-3.5 rounded-control border border-border bg-surface hover:bg-subtle type-label-button-sm text-status-amber-fg cursor-pointer shadow-none inline-flex items-center gap-1.5"
+            >
+              <Pause className="w-3.5 h-3.5" />
+              <span>Pause</span>
+            </Button>
+          )}
+
+          {!isAdmin && isPaused && (
+            <Button
+              type="button"
+              onClick={() => setShowResumeModal(true)}
+              disabled={resumeLoading}
+              className="h-9 px-4 rounded-control bg-primary text-on-brand hover:bg-primary-hover type-label-button-sm cursor-pointer shadow-none inline-flex items-center gap-1.5"
+            >
+              <Play className="w-3.5 h-3.5" />
+              <span>Resume production</span>
+            </Button>
+          )}
+
+          {!isAdmin && !isWorkflowLocked && isCookingPhase && !allCookingStagesDone && (
             <Button
               type="button"
               onClick={handleOpenCompleteModal}
@@ -715,7 +866,7 @@ export default function ProductionBatchDetailView({
             </Button>
           )}
 
-          {!isNotStarted && isCookingPhase && allCookingStagesDone && (
+          {!isWorkflowLocked && isCookingPhase && allCookingStagesDone && (
             <Button
               type="button"
               onClick={() => setSelectedWorkflowStep(1)}
@@ -725,7 +876,7 @@ export default function ProductionBatchDetailView({
             </Button>
           )}
 
-          {!isAdmin && !isNotStarted && isPackagingActive && (
+          {!isAdmin && !isWorkflowLocked && isPackagingActive && (
             <>
               <Button
                 type="button"
@@ -756,7 +907,7 @@ export default function ProductionBatchDetailView({
         </div>
       </div>
 
-      {/* Locked (blurred) until the Head Cook starts production */}
+      {/* Locked (blurred) until the Head Cook starts or resumes production */}
       <div className="relative">
         {isNotStarted && (
           <div className="absolute inset-0 z-10 flex items-start justify-center pt-20 px-4">
@@ -770,22 +921,79 @@ export default function ProductionBatchDetailView({
                   Start production to record the start time and unlock the kitchen stages.
                 </p>
               </div>
-              <Button
-                type="button"
-                onClick={() => setStartPromptDismissedFor(null)}
-                className="w-full flex items-center justify-center gap-2 rounded-control bg-primary px-4 h-10 type-label-button text-on-brand hover:bg-primary-hover cursor-pointer shadow-none"
-              >
-                <Play className="h-4 w-4" />
-                <span>Start production</span>
-              </Button>
+              {!isAdmin && (
+                <Button
+                  type="button"
+                  onClick={() => setStartPromptDismissedFor(null)}
+                  className="w-full flex items-center justify-center gap-2 rounded-control bg-primary px-4 h-10 type-label-button text-on-brand hover:bg-primary-hover cursor-pointer shadow-none"
+                >
+                  <Play className="h-4 w-4" />
+                  <span>Start production</span>
+                </Button>
+              )}
+            </div>
+          </div>
+        )}
+
+        {isPaused && (
+          <div className="absolute inset-0 z-10 flex items-start justify-center pt-20 px-4">
+            <div className="flex flex-col items-center gap-4 rounded-card border border-border bg-surface p-6 max-w-sm w-full text-center shadow-modal">
+              <div className="w-11 h-11 rounded-pill bg-status-amber-bg text-status-amber-fg flex items-center justify-center">
+                <Pause className="h-5 w-5" />
+              </div>
+              <div className="space-y-1.5">
+                <p className="type-card-title text-ink">Production is paused</p>
+                <p className="type-body-secondary text-ink-secondary">
+                  {batch.pauseInfo?.reason
+                    ? `Reason: ${batch.pauseInfo.reason}`
+                    : "Stage progression and packaging are locked until production resumes."}
+                </p>
+                {batch.pauseInfo?.pausedAt && (
+                  <p className="type-caption text-ink-muted">
+                    Paused by {batch.pauseInfo.pausedBy || "Staff"} &middot;{" "}
+                    {new Date(batch.pauseInfo.pausedAt).toLocaleString([], {
+                      dateStyle: "short",
+                      timeStyle: "short",
+                    })}
+                  </p>
+                )}
+                {batch.pauseInfo?.notes && (
+                  <p className="type-caption text-ink-muted italic">&ldquo;{batch.pauseInfo.notes}&rdquo;</p>
+                )}
+              </div>
+              {!isAdmin && (
+                <div className="w-full space-y-2">
+                  <Button
+                    type="button"
+                    onClick={() => setShowResumeModal(true)}
+                    disabled={resumeLoading}
+                    className="w-full flex items-center justify-center gap-2 rounded-control bg-primary px-4 h-10 type-label-button text-on-brand hover:bg-primary-hover cursor-pointer shadow-none"
+                  >
+                    <Play className="h-4 w-4" />
+                    <span>Resume production</span>
+                  </Button>
+                  {canUndoStart && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => setShowUndoStartModal(true)}
+                      disabled={undoStartLoading}
+                      className="w-full flex items-center justify-center gap-2 rounded-control border border-border bg-surface hover:bg-subtle px-4 h-10 type-label-button text-ink cursor-pointer shadow-none"
+                    >
+                      <RotateCcw className="h-4 w-4" />
+                      <span>Undo start (reset to Not Started)</span>
+                    </Button>
+                  )}
+                </div>
+              )}
             </div>
           </div>
         )}
 
         <div
-          className={isNotStarted ? "space-y-5 blur-sm pointer-events-none select-none" : "space-y-5"}
-          aria-hidden={isNotStarted || undefined}
-          inert={isNotStarted || undefined}
+          className={isWorkflowLocked ? "space-y-5 blur-sm pointer-events-none select-none" : "space-y-5"}
+          aria-hidden={isWorkflowLocked || undefined}
+          inert={isWorkflowLocked || undefined}
         >
           {/* 2-Step Sequential Kitchen Workflow Stepper */}
           <div className="rounded-card border border-border bg-surface px-4 py-3 flex flex-wrap items-center justify-between gap-3">
@@ -1629,6 +1837,122 @@ export default function ProductionBatchDetailView({
               className="type-body-secondary border-input bg-surface rounded-control text-ink placeholder:text-ink-muted"
             />
           </div>
+        </div>
+      </ActionConfirmModal>
+
+      {/* ── Pause Production Modal ── */}
+      <ActionConfirmModal
+        open={showPauseModal}
+        title="Pause production"
+        subtitle={`Batch No: ${batch.batchNumber}`}
+        description="Pause this batch to temporarily halt stage updates and packaging. If production was started by mistake before any stage was completed, you can also use Undo start."
+        confirmText="Pause production"
+        cancelText="Cancel"
+        loading={pauseLoading}
+        loadingText="Pausing..."
+        confirmDisabled={!pauseReason.trim()}
+        onConfirm={handlePauseBatch}
+        onClose={() => {
+          if (!pauseLoading) setShowPauseModal(false);
+        }}
+      >
+        <div className="space-y-3 text-left">
+          <div className="space-y-1.5">
+            <Label className="type-label-field text-ink-strong">
+              Reason for pausing <span className="text-destructive">*</span>
+            </Label>
+            <div className="flex flex-wrap gap-1.5 pb-1">
+              {[
+                "Accidental start",
+                "Equipment issue",
+                "Shift break",
+                "Prep / material delay",
+              ].map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => setPauseReason(preset)}
+                  className={`px-2.5 py-1 rounded-pill type-caption border transition-colors cursor-pointer ${
+                    pauseReason === preset
+                      ? "bg-status-amber-bg text-status-amber-fg border-status-amber-fg/30 font-medium"
+                      : "bg-page text-ink-secondary border-border hover:bg-subtle"
+                  }`}
+                >
+                  {preset}
+                </button>
+              ))}
+            </div>
+            <Input
+              placeholder="e.g., Accidental start, equipment maintenance, shift break"
+              value={pauseReason}
+              onChange={(e) => setPauseReason(e.target.value)}
+              className="h-10 type-body-secondary border-input bg-surface rounded-control text-ink placeholder:text-ink-muted"
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <Label className="type-label-field text-ink-strong">Additional notes</Label>
+            <Textarea
+              placeholder="Optional context for when production resumes..."
+              rows={2}
+              value={pauseNotes}
+              onChange={(e) => setPauseNotes(e.target.value)}
+              className="type-body-secondary border-input bg-surface rounded-control text-ink placeholder:text-ink-muted"
+            />
+          </div>
+        </div>
+      </ActionConfirmModal>
+
+      {/* ── Resume Production Modal ── */}
+      <ActionConfirmModal
+        open={showResumeModal}
+        title="Resume production"
+        subtitle={`Batch No: ${batch.batchNumber}`}
+        description={`Resume production for ${batch.productName || batch.recipeName}? Cooking stages and packaging will be unlocked.`}
+        confirmText="Resume production"
+        cancelText="Cancel"
+        loading={resumeLoading}
+        loadingText="Resuming..."
+        onConfirm={handleResumeBatch}
+        onClose={() => {
+          if (!resumeLoading) setShowResumeModal(false);
+        }}
+      >
+        <div className="space-y-1.5 text-left">
+          <Label className="type-label-field text-ink-strong">Resume notes (optional)</Label>
+          <Textarea
+            placeholder="Optional note when resuming..."
+            rows={2}
+            value={resumeNotes}
+            onChange={(e) => setResumeNotes(e.target.value)}
+            className="type-body-secondary border-input bg-surface rounded-control text-ink placeholder:text-ink-muted"
+          />
+        </div>
+      </ActionConfirmModal>
+
+      {/* ── Undo Start Production Modal ── */}
+      <ActionConfirmModal
+        open={showUndoStartModal}
+        title="Undo production start"
+        subtitle={`Batch No: ${batch.batchNumber}`}
+        description="This reverts the batch back to Not Started and clears the recorded start time so it can be started accurately later. Issued raw materials stay allocated to this batch."
+        confirmText="Undo start"
+        cancelText="Keep started"
+        loading={undoStartLoading}
+        loadingText="Reverting..."
+        onConfirm={handleUndoStartBatch}
+        onClose={() => {
+          if (!undoStartLoading) setShowUndoStartModal(false);
+        }}
+      >
+        <div className="space-y-1.5 text-left">
+          <Label className="type-label-field text-ink-strong">Reason (optional)</Label>
+          <Input
+            placeholder="e.g., Started by mistake"
+            value={undoStartReason}
+            onChange={(e) => setUndoStartReason(e.target.value)}
+            className="h-10 type-body-secondary border-input bg-surface rounded-control text-ink placeholder:text-ink-muted"
+          />
         </div>
       </ActionConfirmModal>
 

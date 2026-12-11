@@ -10,7 +10,7 @@ import { requireAnyModule } from "@/lib/portal/staff";
 import { PRODUCTION_MODULES } from "@/lib/production/modules";
 import { resourceResult } from "@/lib/resources/result";
 import { mutate, read, refuse, positiveId, validateInput } from "@/lib/production/mutate";
-import { formatBatchNumber } from "@/lib/production/production-batches";
+import { formatBatchNumber, parseLatestPauseInfo } from "@/lib/production/production-batches";
 import { decodeRecipeNotes } from "@/lib/resources-suppliers/recipe-stages";
 import { resolveStaffName } from "@/lib/orders/dto";
 const BATCH_INCLUDE = {
@@ -83,6 +83,10 @@ function mapBatch(b: any) {
         notes: b.Notes ?? "",
         purpose: b.Purpose,
         status: b.Status,
+        pauseInfo: (() => {
+            const info = parseLatestPauseInfo(b.Notes, b.Status);
+            return info ? { ...info, pausedBy: resolveStaffName(info.pausedBy) || info.pausedBy } : null;
+        })(),
         assignedCook: b.AssignedCook,
         fgLotId: b.FgLotId ?? null,
         fgLotCode: b.InventoryLots?.LotCode ?? "",

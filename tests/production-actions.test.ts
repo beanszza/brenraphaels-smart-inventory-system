@@ -19,6 +19,8 @@ const fake = vi.hoisted(() => ({
   productVariant: "",
   /** No live batch exists yet for the request (material issuance then creates one). */
   noBatch: false,
+  batchActualQty: 10,
+  batchNotes: "",
   staffUsername: "actor-username",
 }));
 const FILE = "3f2b8c1e-5a4d-4c6e-9b7a-1d2e3f4a5b6c";
@@ -80,7 +82,7 @@ vi.mock("@/lib/prisma", () => {
     BatchId: 1, BatchNumber: "BTH-1", ProdReqId: 1, ProductId: 1, RecipeId: 1, IssuanceId: 1, IssuanceNumber: "ISS-1",
     PrId: 1, PrNumber: "PR-1", PurchaseRequisitionItems: [], InspectionId: 1, LastNumber: 1,
     LotId: 1, LotCode: "LOT-1", LocationId: 1, LocationName: "Warehouse", EstimatedQuantity: 10,
-    FinalQuantity: 10, ActualQuantity: 10, FgLotId: null, AssignedCook: "legacy-cook",
+    FinalQuantity: 10, ActualQuantity: fake.batchActualQty, FgLotId: null, AssignedCook: "legacy-cook", Notes: fake.batchNotes,
     ProductionDate: new Date("2026-10-24"), ImageUrl: "3f2b8c1e-5a4d-4c6e-9b7a-1d2e3f4a5b6c",
     BatchConsumptions: [], Recipes: recipe, FinishedProducts: product, ProductionRequests: request(),
     ProductionReqLotReservations: [reservation], MaterialIssuances: [], MaterialIssuanceScans: [{ LotId: 1, IsVerified: true }],
@@ -131,7 +133,7 @@ vi.mock("@/lib/prisma", () => {
 beforeEach(() => {
   Object.assign(fake, { signed: true, decision: "allowed", open: false, commitFails: false, gatewayFails: false, missing: false,
     statuses: {}, pending: [], committed: [], written: [], sent: [], existing: false, knownMissing: false, lotsEmpty: false, filePrivate: true,
-    productVariant: "", noBatch: false, staffUsername: "actor-username" });
+    productVariant: "", noBatch: false, batchActualQty: 10, batchNotes: "", staffUsername: "actor-username" });
   fake.dataAccess.mockClear(); fake.fileAccess.mockClear();
   vi.stubEnv("IMS_DEV_BYPASS", "false"); vi.stubEnv("PORTAL_URL", "https://portal.test");
   vi.stubEnv("PORTAL_SYSTEM_SECRET", "test-secret"); vi.stubEnv("IMS_APP_URL", "https://localhost:3003");
@@ -152,6 +154,8 @@ const mutations: Case[] = [
   { name: "delete batch", run: () => production.deleteBatch(1), statuses: { productionBatches: "Draft" }, target: "production-batch", change: "deleted" },
   { name: "approve batch", run: () => production.approveBatch(1), statuses: { productionBatches: "Pending Approval" }, target: "production-batch" },
   { name: "start batch", run: () => production.startBatch(1), statuses: { productionBatches: "Not Started" }, target: "production-batch" },
+  { name: "pause batch", run: () => production.pauseBatch(1, { reason: "Equipment issue" }), statuses: { productionBatches: "In Production" }, target: "production-batch" },
+  { name: "resume batch", run: () => production.resumeBatch(1), statuses: { productionBatches: "Paused" }, target: "production-batch" },
   { name: "cancel batch", run: () => production.cancelBatch(1), statuses: { productionBatches: "Approved" }, target: "production-batch" },
   { name: "complete batch", run: () => production.completeBatch(1, { finalQuantity: 10 }), target: "production-batch" },
   { name: "QA notes", run: () => production.updateQaNotes(1, { notes: "Reviewed" }), target: "production-batch" },
@@ -190,7 +194,7 @@ for (const c of mutations) {
     expect(await run()).toMatchObject({ success: true });
     expect(fake.committed.length).toBeGreaterThan(0);
     expect(fake.written).toHaveLength(1);
-    expect(fake.written[0]).toMatchObject({ source: "IMS", module: "Production & Quality", action: (({"approve batch": "production_batch.stage_changed", "complete batch": "production_batch.stage_changed", "QA status": "production_batch.qa_approved", "advance stage": "production_batch.stage_changed", "start batch": "production_batch.stage_changed", "complete stage": "production_batch.stage_changed", "package batch": "production_batch.stage_changed", "reject batch": "production_batch.qa_rejected", "create request": "production_request.submitted", "submit_approval request": "production_request.submitted", "approve request": "production_request.approved", "reject request": "production_request.rejected", "issue materials": "material.issued", "review QA": "production_batch.qa_approved"} as Record<string, string>)[c.name] ?? `record.${c.change || "updated"}`),
+    expect(fake.written[0]).toMatchObject({ source: "IMS", module: "Production & Quality", action: (({"approve batch": "production_batch.stage_changed", "complete batch": "production_batch.stage_changed", "QA status": "production_batch.qa_approved", "advance stage": "production_batch.stage_changed", "start batch": "production_batch.stage_changed", "pause batch": "production_batch.stage_changed", "resume batch": "production_batch.stage_changed", "complete stage": "production_batch.stage_changed", "package batch": "production_batch.stage_changed", "reject batch": "production_batch.qa_rejected", "create request": "production_request.submitted", "submit_approval request": "production_request.submitted", "approve request": "production_request.approved", "reject request": "production_request.rejected", "issue materials": "material.issued", "review QA": "production_batch.qa_approved"} as Record<string, string>)[c.name] ?? `record.${c.change || "updated"}`),
       actor: { type: "user", id: "actor-id", display_name: "Ada" }, target: { type: c.target, id: "1" } });
   });
   it(`${c.name} emits no event or notification on rollback`, async () => {
@@ -416,5 +420,71 @@ describe("batch waits as Not Started after material issuance", () => {
   it.each(["requests", "issuance", undefined])("sends the Head Cook to Kitchen Operations (asked for %s)", async tab => {
     fake.staffUsername = "2026-HEADCOOK-1";
     await expect(ProductionPage({ searchParams: Promise.resolve({ tab }) })).rejects.toThrow("Redirect: /kitchen-operations");
+  });
+});
+
+describe("pausing, resuming, and undoing started production", () => {
+  it("pausing an In Production batch marks batch and request Paused with pause metadata", async () => {
+    fake.statuses.productionBatches = "In Production";
+    const res = await production.pauseBatch(1, { reason: "Accidental start", notes: "Clicked early" }) as { data: ResourceResult };
+    expect(res.data.success).toBe(true);
+    expect(fake.committed).toContainEqual({
+      model: "productionBatches",
+      data: expect.objectContaining({ Status: "Paused", Notes: expect.stringContaining("[PAUSE:") }),
+    });
+    expect(fake.committed).toContainEqual({
+      model: "productionRequests",
+      data: expect.objectContaining({ Status: "Paused" }),
+    });
+  });
+
+  it("resuming a Paused batch restores In Production on batch and request", async () => {
+    fake.statuses.productionBatches = "Paused";
+    const res = await production.resumeBatch(1, { notes: "Ready now" }) as { data: ResourceResult };
+    expect(res.data.success).toBe(true);
+    expect(fake.committed).toContainEqual({
+      model: "productionBatches",
+      data: expect.objectContaining({ Status: "In Production", Notes: expect.stringContaining("Production resumed: Ready now") }),
+    });
+    expect(fake.committed).toContainEqual({
+      model: "productionRequests",
+      data: expect.objectContaining({ Status: "In Production" }),
+    });
+  });
+
+  it.each([
+    ["start", () => production.startBatch(1)],
+    ["advance stage", () => production.advanceBatchStage(1, { stage: "Cooking" })],
+    ["complete stage", () => production.completeBatchStage(1, { stage: "Cooking", endTime: "10:30" })],
+    ["package", () => production.packageBatch(1, { finalQuantity: 10, expiryDate: "2027-01-01", proofImageUrl: FILE })],
+    ["complete", () => production.completeBatch(1, { finalQuantity: 10 })],
+  ])("refuses to %s while production is Paused", async (_name, run) => {
+    fake.statuses.productionBatches = "Paused";
+    await expect(run()).rejects.toThrow(/paused/i);
+    expect(fake.committed).toHaveLength(0);
+  });
+
+  it("undoes an accidental start when zero stages are completed and clears StartedAt", async () => {
+    fake.statuses.productionBatches = "In Production";
+    fake.batchActualQty = 0;
+    fake.batchNotes = "";
+    const res = await production.undoStartBatch(1, { reason: "Clicked by mistake" }) as { data: ResourceResult };
+    expect(res.data.success).toBe(true);
+    expect(fake.committed).toContainEqual({
+      model: "productionBatches",
+      data: expect.objectContaining({ Status: "Not Started", StartedAt: null, AssignedCook: "", CurrentStage: "Pre-Production" }),
+    });
+    expect(fake.committed).toContainEqual({
+      model: "productionRequests",
+      data: expect.objectContaining({ Status: "Materials Issued" }),
+    });
+  });
+
+  it("refuses to undo start after a cooking stage has already been completed", async () => {
+    fake.statuses.productionBatches = "In Production";
+    fake.batchActualQty = 0;
+    fake.batchNotes = "[STAGE:Steaming|END:2026-12-11 09:00 AM|BY:actor-username]";
+    await expect(production.undoStartBatch(1, { reason: "Oops" })).rejects.toThrow(/already been completed/i);
+    expect(fake.committed).toHaveLength(0);
   });
 });

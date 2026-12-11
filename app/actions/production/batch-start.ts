@@ -1,7 +1,7 @@
 "use server";
 import { auditVersion } from "@/lib/audit";
 
-import { BATCH_INCLUDE, NOT_STARTED, mapBatch } from "@/lib/production/production-batches";
+import { BATCH_INCLUDE, NOT_STARTED, PAUSED, mapBatch } from "@/lib/production/production-batches";
 import { requireAnyModule } from "@/lib/portal/staff";
 import { PRODUCTION_MODULES } from "@/lib/production/modules";
 import { resourceResult } from "@/lib/resources/result";
@@ -15,6 +15,9 @@ export async function startBatch(idInput: string | number) {
         const batch = await tx.productionBatches.findUnique({ where: { BatchId: id } });
         if (!batch) {
             return refuse("Batch not found.");
+        }
+        if (batch.Status === PAUSED) {
+            return refuse(`Batch ${batch.BatchNumber} is currently paused. Resume production instead.`);
         }
         if (batch.Status !== NOT_STARTED) {
             return refuse(`Batch ${batch.BatchNumber} has already been started.`);
