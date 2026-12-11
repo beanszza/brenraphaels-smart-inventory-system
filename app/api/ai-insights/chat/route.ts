@@ -3,7 +3,7 @@ import { auditContext, auditVersion, recordAudit } from "@/lib/audit";
 import { requireAiInsightsAdminRoute } from "@/lib/ai-insights/auth";
 import { askAdvisor } from "@/lib/ai-insights/run";
 import type { PeriodDays } from "@/lib/ai-insights/types";
-import { sanitizeAdminQuestion } from "@/lib/ai-insights/validate";
+import { parseAdvisorHistory, sanitizeAdminQuestion } from "@/lib/ai-insights/validate";
 
 export async function POST(request: NextRequest) {
   const auth = await requireAiInsightsAdminRoute(request, { requireCsrfHeader: true });
@@ -13,11 +13,13 @@ export async function POST(request: NextRequest) {
   const body = (await request.json().catch(() => null)) as {
     days?: number;
     question?: string;
+    history?: unknown;
   } | null;
 
   const days: PeriodDays = body?.days === 30 ? 30 : 7;
   const rawQuestion = typeof body?.question === "string" ? body.question : "";
-  const result = await askAdvisor(staff.username, days, rawQuestion);
+  const history = parseAdvisorHistory(body?.history);
+  const result = await askAdvisor(staff.username, days, rawQuestion, { history });
 
   if (!result.ok) {
     return NextResponse.json(

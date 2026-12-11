@@ -90,6 +90,7 @@ const TONE_CLASS = {
 } as const;
 
 const SUGGESTED_QUESTIONS = [
+  "What should I look at first today?",
   "What should I reorder today?",
   "Which expiring lots need FEFO first?",
   "Compare supplier on-time rates",
@@ -227,13 +228,15 @@ export function AiInsightsClient({ initialRun, initialAnswers }: Props) {
     setAdvisorError(null);
     setAsking(true);
     setQuestion("");
+    // The last few turns go with the question so follow-ups like "why?" keep their context.
+    const history = messages.slice(-6).map(({ role, text: t }) => ({ role, text: t }));
     setMessages((prev) => [...prev, { role: "admin", text: trimmed }]);
 
     try {
       const res = await fetch("/api/ai-insights/chat", {
         method: "POST",
         headers: HEADERS,
-        body: JSON.stringify({ days: run.days, question: trimmed }),
+        body: JSON.stringify({ days: run.days, question: trimmed, history }),
       });
       const data = (await res.json().catch(() => null)) as {
         ok?: boolean;
@@ -694,7 +697,7 @@ export function AiInsightsClient({ initialRun, initialAnswers }: Props) {
           <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-5 py-4">
             {messages.length === 0 && (
               <p className="text-xs text-ink-muted">
-                Ask about IMS stock levels, expiring lots (FEFO), procurement, QA inspections, or branch transfers.
+                Hi! Chat with me about today&apos;s IMS data or how to do something in the IMS: stock levels, expiring lots (FEFO), procurement, QA, production or branch transfers. You can ask follow-ups like &quot;why?&quot;.
               </p>
             )}
 
