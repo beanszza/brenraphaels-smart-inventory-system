@@ -16,10 +16,11 @@ import { useIsAdmin } from "@/context/StaffContext";
 import { ProductionBatchEntity } from "./types";
 import ProductionBatchDetailView from "./ProductionBatchDetailView";
 
-type KitchenStatusFilter = "all" | "not_started" | "in_production" | "packaging";
+type KitchenStatusFilter = "all" | "not_started" | "in_production" | "paused" | "packaging";
 
 function getBatchPhase(b: ProductionBatchEntity): Exclude<KitchenStatusFilter, "all"> {
   if (b.status === "Not Started") return "not_started";
+  if (b.status === "Paused") return "paused";
   if (b.currentStage === "Packaging" || b.stage === "Packaging") return "packaging";
   return "in_production";
 }
@@ -78,10 +79,12 @@ export default function ProductionTrackingTab({
   const filterCounts = useMemo(() => {
     let not_started = 0;
     let in_production = 0;
+    let paused = 0;
     let packaging = 0;
     for (const b of activeBatches) {
       const phase = getBatchPhase(b);
       if (phase === "not_started") not_started++;
+      else if (phase === "paused") paused++;
       else if (phase === "packaging") packaging++;
       else in_production++;
     }
@@ -89,6 +92,7 @@ export default function ProductionTrackingTab({
       all: activeBatches.length,
       not_started,
       in_production,
+      paused,
       packaging,
     };
   }, [activeBatches]);
@@ -137,6 +141,7 @@ export default function ProductionTrackingTab({
     { key: "all", label: "All", count: filterCounts.all },
     { key: "not_started", label: "Not started", count: filterCounts.not_started },
     { key: "in_production", label: "In production", count: filterCounts.in_production },
+    { key: "paused", label: "Paused", count: filterCounts.paused },
     { key: "packaging", label: "Packaging", count: filterCounts.packaging },
   ];
 
@@ -225,6 +230,8 @@ export default function ProductionTrackingTab({
                     const stageLabel =
                       phase === "not_started"
                         ? "Waiting to start"
+                        : phase === "paused"
+                        ? `${b.currentStage || b.stage || "Pre-Production"} (Paused)`
                         : b.currentStage || b.stage || "Pre-Production";
 
                     return (
@@ -250,9 +257,14 @@ export default function ProductionTrackingTab({
                           {b.reqNumber || "—"}
                         </td>
                         <td className="py-3.5 px-4 type-table-cell whitespace-nowrap">
-                          <span className={phase === "not_started" ? "text-ink-muted" : "font-medium text-ink"}>
+                          <span className={phase === "not_started" || phase === "paused" ? "text-ink-muted" : "font-medium text-ink"}>
                             {stageLabel}
                           </span>
+                          {phase === "paused" && b.pauseInfo?.reason && (
+                            <div className="type-caption text-status-amber-fg truncate max-w-[220px]" title={b.pauseInfo.reason}>
+                              {b.pauseInfo.reason}
+                            </div>
+                          )}
                         </td>
                         <td className="py-3.5 px-4 type-table-cell font-medium text-ink text-right tabular-nums whitespace-nowrap">
                           {b.estimatedQuantity} {b.yieldUom || "jars"}
@@ -260,6 +272,8 @@ export default function ProductionTrackingTab({
                         <td className="py-3.5 px-4 whitespace-nowrap">
                           {phase === "not_started" ? (
                             <StatusBadge status="Not Yet Started" />
+                          ) : phase === "paused" ? (
+                            <StatusBadge status="Paused" />
                           ) : phase === "packaging" ? (
                             <StatusBadge status="For QA">Packaging</StatusBadge>
                           ) : (

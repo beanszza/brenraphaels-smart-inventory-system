@@ -5,6 +5,9 @@ import * as batch_detail from "@/app/actions/production/batch-detail";
 import * as batch_approve from "@/app/actions/production/batch-approve";
 import * as batch_cancel from "@/app/actions/production/batch-cancel";
 import * as batch_start from "@/app/actions/production/batch-start";
+import * as batch_pause from "@/app/actions/production/batch-pause";
+import * as batch_resume from "@/app/actions/production/batch-resume";
+import * as batch_undo_start from "@/app/actions/production/batch-undo-start";
 import * as batch_complete from "@/app/actions/production/batch-complete";
 import * as batch_qa_notes from "@/app/actions/production/batch-qa-notes";
 import * as batch_qa_status from "@/app/actions/production/batch-qa-status";
@@ -34,6 +37,9 @@ export const production = {
   approveBatch: (...args: Parameters<typeof batch_approve.approveBatch>) => actionResponse(batch_approve.approveBatch(...args)),
   cancelBatch: (...args: Parameters<typeof batch_cancel.cancelBatch>) => actionResponse(batch_cancel.cancelBatch(...args)),
   startBatch: (...args: Parameters<typeof batch_start.startBatch>) => actionResponse(batch_start.startBatch(...args)),
+  pauseBatch: (...args: Parameters<typeof batch_pause.pauseBatch>) => actionResponse(batch_pause.pauseBatch(...args)),
+  resumeBatch: (...args: Parameters<typeof batch_resume.resumeBatch>) => actionResponse(batch_resume.resumeBatch(...args)),
+  undoStartBatch: (...args: Parameters<typeof batch_undo_start.undoStartBatch>) => actionResponse(batch_undo_start.undoStartBatch(...args)),
   completeBatch: (...args: Parameters<typeof batch_complete.completeBatch>) => actionResponse(batch_complete.completeBatch(...args)),
   updateQaNotes: (...args: Parameters<typeof batch_qa_notes.updateQaNotes>) => actionResponse(batch_qa_notes.updateQaNotes(...args)),
   updateQaStatus: (...args: Parameters<typeof batch_qa_status.updateQaStatus>) => actionResponse(batch_qa_status.updateQaStatus(...args)),

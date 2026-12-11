@@ -274,6 +274,19 @@ export default function BatchLifecycleSummaryModal({
                 Current Stage: <strong className="text-text-primary">{summary.currentStage}</strong>
               </p>
             )}
+            {summary.production.activities.length > 0 && (
+              <div className="pt-2 border-t border-divider space-y-1.5">
+                <span className="type-caption font-semibold text-text-muted block">Activity Log</span>
+                <ul className="space-y-1">
+                  {summary.production.activities.map((act, idx) => (
+                    <li key={idx} className="type-caption text-text-muted flex flex-wrap items-baseline justify-between gap-2">
+                      <span className="text-text-primary">{act.title}</span>
+                      <span>{act.actor} &bull; {fmtDateTime(act.timestamp)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </section>
 
           {/* 4. Packaging & 5. QA + Stock-In */}

@@ -122,3 +122,36 @@ it("lists a Not Started batch in Production Tracking as Not Yet Started", () => 
   expect(html).toContain("Not Yet Started");
   expect(html).not.toContain("Pre-Production");
 });
+
+it("lists a Paused batch in Production Tracking and Production Requests with Paused badge and reason", () => {
+  const batch = {
+    batchId: 12,
+    batchNumber: "BTH-UJ-20261129-0002",
+    productName: "Ube Jam",
+    recipeName: "Jam Recipe",
+    status: "Paused",
+    stage: "Steaming",
+    currentStage: "Steaming",
+    estimatedQuantity: 10,
+    yieldUom: "jars",
+    pauseInfo: { pausedAt: "2026-12-11T08:00:00.000Z", pausedBy: "Head Cook", reason: "Accidental start", notes: "" },
+  } as unknown as ProductionBatchEntity;
+  const trackingHtml = renderToStaticMarkup(<ProductionTrackingTab initialRows={[batch]} currentUser="staff" />);
+  expect(trackingHtml).toContain("BTH-UJ-20261129-0002");
+  expect(trackingHtml).toContain("Paused");
+  expect(trackingHtml).toContain("Accidental start");
+
+  const req = {
+    prodReqId: 4,
+    reqNumber: "PRQ-2026-0004",
+    productName: "Ube Jam",
+    status: "Paused",
+    quantity: 10,
+    priority: "Medium",
+    recipeName: "Jam Recipe",
+    batches: [{ batchId: 12, batchNumber: "BTH-UJ-20261129-0002", status: "Paused", stage: "Steaming", currentStage: "Steaming", estimatedQuantity: 10, actualQuantity: 0, productionDate: null, startedAt: null, completedDate: null }],
+  } as ProductionRequestEntity;
+  const reqHtml = renderToStaticMarkup(<ProductionRequestsTab initialRows={[req]} currentUser="staff" />);
+  expect(reqHtml).toContain("BTH-UJ-20261129-0002");
+  expect(reqHtml).toContain(">Paused<");
+});

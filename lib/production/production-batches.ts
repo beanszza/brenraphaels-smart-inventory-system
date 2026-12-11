@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- Existing DTO helpers moved out of route exports. */
 import { decodeRecipeNotes } from "@/lib/resources-suppliers/recipe-stages";
+import { resolveStaffName } from "@/lib/orders/dto";
 
 export function productInitialsCode(itemName?: string | null): string {
   const cleaned = String(itemName || "").trim();
@@ -65,6 +66,10 @@ export function mapBatch(b: any) {
     notes: b.Notes ?? "",
     purpose: b.Purpose,
     status: b.Status,
+    pauseInfo: (() => {
+      const info = parseLatestPauseInfo(b.Notes, b.Status);
+      return info ? { ...info, pausedBy: resolveStaffName(info.pausedBy) || info.pausedBy } : null;
+    })(),
     assignedCook: b.AssignedCook,
     fgLotId: b.FgLotId ?? null,
     fgLotCode: b.InventoryLots?.LotCode ?? "",
@@ -115,8 +120,68 @@ export const BATCH_SOURCE_INCLUDE = {
   ProductionReqLotReservations: { include: { InventoryLots: true } },
 };
 
-/** A batch created at material issuance waits here until the Head Cook starts it. */
+export interface BatchPauseInfo {
+  pausedAt: string | null;
+  pausedBy: string;
+  reason: string;
+  notes: string;
+}
+
 export const NOT_STARTED = "Not Started";
+export const IN_PRODUCTION = "In Production";
+export const PAUSED = "Paused";
+
+function sanitizeTagField(value?: string | null): string {
+  return String(value ?? "")
+    .replace(/[\r\n]+/g, " ")
+    .replace(/[|[\]]/g, "/")
+    .trim();
+}
+
+export function formatPauseTag(input: {
+  pausedAt: string;
+  pausedBy: string;
+  reason: string;
+  notes?: string;
+}): string {
+  const reason = sanitizeTagField(input.reason);
+  const notes = sanitizeTagField(input.notes);
+  return `[PAUSE:${input.pausedAt}|BY:${sanitizeTagField(input.pausedBy)}|REASON:${reason}${notes ? `|NOTES:${notes}` : ""}]`;
+}
+
+export function formatActivityTag(input: {
+  timestamp: string;
+  title: string;
+  actor: string;
+}): string {
+  return `[ACTIVITY:${input.timestamp}|TITLE:${sanitizeTagField(input.title)}|ACTOR:${sanitizeTagField(input.actor)}]`;
+}
+
+export function parseLatestPauseInfo(notesStr?: string | null, status?: string | null): BatchPauseInfo | null {
+  if (status !== PAUSED) return null;
+  const lines = String(notesStr || "").split(/\r?\n/);
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const match = lines[i].match(
+      /^\[PAUSE:([^|\]]+)\|BY:([^|\]]+)\|REASON:([^|\]]+)(?:\|NOTES:([^\]]*))?\]$/
+    );
+    if (match) {
+      return {
+        pausedAt: match[1].trim() || null,
+        pausedBy: match[2].trim(),
+        reason: match[3].trim(),
+        notes: (match[4] || "").trim(),
+      };
+    }
+  }
+  return { pausedAt: null, pausedBy: "", reason: "Production paused", notes: "" };
+}
+
+export function hasLoggedStages(notesStr?: string | null): boolean {
+  const lines = String(notesStr || "").split(/\r?\n/);
+  return lines.some((line) =>
+    /^\[STAGE:[^|\]]+\|END:[^|\]]+\|BY:[^|\]]+(?:\|NOTES:[^\]]*)?\]$/.test(line.trim())
+  );
+}
 
 /**
  * Creates the production batch for a request (batch number, multiplier, consumptions).

@@ -36,6 +36,7 @@ const STATUS_GROUPS = {
     "Quarantined",
     "Overstock",
     "On Hold",
+    "Paused",
     "Partially Reserved",
     "For QA",
     "For Stock-in",

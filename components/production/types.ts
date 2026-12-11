@@ -150,6 +150,7 @@ export interface ProductionRequestEntity {
     | "Materials Issued"
     | "Ready for Production"
     | "In Production"
+    | "Paused"
     | "In Progress"
     | "For QA"
     | "For Stock-in"
@@ -266,6 +267,12 @@ export interface ProductionBatchEntity {
   notes: string;
   purpose: string;
   status: string;
+  pauseInfo?: {
+    pausedAt: string | null;
+    pausedBy: string;
+    reason: string;
+    notes: string;
+  } | null;
   assignedCook: string;
   fgLotId: number | null;
   fgLotCode?: string;
