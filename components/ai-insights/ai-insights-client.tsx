@@ -20,7 +20,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import {
@@ -90,6 +90,7 @@ const TONE_CLASS = {
 } as const;
 
 const SUGGESTED_QUESTIONS = [
+  "What should I look at first today?",
   "What should I reorder today?",
   "Which expiring lots need FEFO first?",
   "Compare supplier on-time rates",
@@ -128,6 +129,12 @@ export function AiInsightsClient({ initialRun, initialAnswers }: Props) {
   const [question, setQuestion] = useState("");
   const [asking, setAsking] = useState(false);
   const [advisorError, setAdvisorError] = useState<string | null>(null);
+  const chatEndRef = useRef<HTMLDivElement>(null);
+
+  // Keep the newest message and the typing indicator in view, like a messenger chat.
+  useEffect(() => {
+    chatEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [messages, asking, advisorError]);
 
   const countFor = (t: (typeof TABS)[number]) =>
     t === "all" ? cards.length : cards.filter((c) => c.category === t).length;
@@ -227,13 +234,15 @@ export function AiInsightsClient({ initialRun, initialAnswers }: Props) {
     setAdvisorError(null);
     setAsking(true);
     setQuestion("");
+    // The last few turns go with the question so follow-ups like "why?" keep their context.
+    const history = messages.slice(-6).map(({ role, text: t }) => ({ role, text: t }));
     setMessages((prev) => [...prev, { role: "admin", text: trimmed }]);
 
     try {
       const res = await fetch("/api/ai-insights/chat", {
         method: "POST",
         headers: HEADERS,
-        body: JSON.stringify({ days: run.days, question: trimmed }),
+        body: JSON.stringify({ days: run.days, question: trimmed, history }),
       });
       const data = (await res.json().catch(() => null)) as {
         ok?: boolean;
@@ -694,7 +703,7 @@ export function AiInsightsClient({ initialRun, initialAnswers }: Props) {
           <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-5 py-4">
             {messages.length === 0 && (
               <p className="text-xs text-ink-muted">
-                Ask about IMS stock levels, expiring lots (FEFO), procurement, QA inspections, or branch transfers.
+                Hi! Chat with me about today&apos;s IMS data or how to do something in the IMS: stock levels, expiring lots (FEFO), procurement, QA, production or branch transfers. You can ask follow-ups like &quot;why?&quot;.
               </p>
             )}
 
@@ -748,11 +757,30 @@ export function AiInsightsClient({ initialRun, initialAnswers }: Props) {
               ),
             )}
 
+            {asking && (
+              <div
+                role="status"
+                aria-live="polite"
+                className="flex w-fit items-center gap-2 rounded-lg border border-border bg-page/70 px-3 py-2.5"
+              >
+                <span className="sr-only">IMS Advisor is typing…</span>
+                <span className="flex items-center gap-1" aria-hidden>
+                  <span className="size-1.5 animate-bounce rounded-full bg-ink-muted [animation-delay:-0.3s]" />
+                  <span className="size-1.5 animate-bounce rounded-full bg-ink-muted [animation-delay:-0.15s]" />
+                  <span className="size-1.5 animate-bounce rounded-full bg-ink-muted" />
+                </span>
+                <span className="text-[11px] text-ink-muted" aria-hidden>
+                  IMS Advisor is typing…
+                </span>
+              </div>
+            )}
+
             {advisorError && (
               <p role="alert" className="text-xs text-badge-destructive-foreground">
                 {advisorError}
               </p>
             )}
+            <div ref={chatEndRef} />
           </div>
 
           {/* Composer */}

@@ -60,6 +60,7 @@ export async function structuredOutput<T>({
   models,
   maxOutputTokens = 700,
   timeoutMs = 20_000,
+  temperature = 0,
 }: {
   schema: z.ZodType<T>;
   system: string;
@@ -67,6 +68,8 @@ export async function structuredOutput<T>({
   models: StructuredModel[];
   maxOutputTokens?: number;
   timeoutMs?: number;
+  /** 0 for fixed reports; a little higher for natural chat wording. */
+  temperature?: number;
 }): Promise<{ ok: true; output: T; model: string } | { ok: false; reason: "no-keys" | "model-failed" }> {
   if (models.length === 0) return { ok: false, reason: "no-keys" };
 
@@ -77,7 +80,7 @@ export async function structuredOutput<T>({
         system,
         prompt,
         output: Output.object({ schema }),
-        temperature: 0,
+        temperature,
         maxOutputTokens,
         maxRetries: 0,
         abortSignal: AbortSignal.timeout(timeoutMs),
