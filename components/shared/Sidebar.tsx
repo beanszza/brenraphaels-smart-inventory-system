@@ -45,7 +45,7 @@ export function Sidebar({ modules, staff }: { modules: Module[]; staff: Staff })
           className="fixed inset-0 bg-scrim z-[55] animate-in fade-in duration-200"
         />
       )}
-      <aside className="fixed left-0 top-0 h-full w-(--sidebar-width) flex flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground z-[60] transition-all duration-300 shadow-xl md:shadow-none animate-in slide-in-from-left duration-300">
+      <aside className="fixed left-0 top-0 h-full w-(--sidebar-width) flex flex-col sidebar-purple z-[60] transition-all duration-300 shadow-xl md:shadow-none animate-in slide-in-from-left duration-300">
         <SidebarEnterpriseHeader isMobile={isMobile} />
 
         <SidebarContent className="px-3 py-4 overflow-y-auto sidebar-scrollbar">
@@ -59,7 +59,7 @@ export function Sidebar({ modules, staff }: { modules: Module[]; staff: Staff })
                     <React.Fragment key={group.label}>
                       <li
                         aria-hidden
-                        className={`pb-1.5 pl-2.5 text-[11px] font-semibold uppercase tracking-wide text-zinc-400 list-none ${
+                        className={`pb-1.5 pl-2.5 text-[13px] font-medium text-[#cdb8e6]/80 list-none ${
                           index === 0 ? "pt-1" : "pt-[18px]"
                         }`}
                       >
@@ -79,7 +79,7 @@ export function Sidebar({ modules, staff }: { modules: Module[]; staff: Staff })
                             <SidebarMenuButton
                               asChild
                               isActive={isActive}
-                              className="h-auto w-full flex items-center gap-3 px-2.5 py-[9px] rounded-lg text-[15px] font-medium text-sidebar-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground data-[active=true]:bg-sidebar-accent data-[active=true]:font-semibold data-[active=true]:text-sidebar-accent-foreground"
+                              className="h-auto w-full flex items-center gap-3 px-3 py-[10px] rounded-xl text-[15px] font-medium text-sidebar-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground data-[active=true]:bg-white data-[active=true]:font-semibold data-[active=true]:text-[#2a0f3f] data-[active=true]:shadow-sm data-[active=true]:hover:bg-white data-[active=true]:hover:text-[#2a0f3f]"
                             >
                               <Link href={item.href} onClick={handleNavClick}>
                                 <ItemIcon className="size-[18px] shrink-0" />
@@ -97,7 +97,7 @@ export function Sidebar({ modules, staff }: { modules: Module[]; staff: Staff })
           </SidebarGroup>
         </SidebarContent>
 
-        <SidebarFooter className="py-3.5 pl-4 pr-3 border-t border-sidebar-border">
+        <SidebarFooter className="p-3">
           <SidebarProfileFooter staff={staff} />
         </SidebarFooter>
 
