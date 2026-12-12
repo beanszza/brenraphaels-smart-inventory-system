@@ -32,7 +32,7 @@ describe("the sidebar header", () => {
 
     await userEvent.click(screen.getByText("Bren Raphael's", { selector: "p" }));
 
-    expect(await screen.findByText("Select Enterprise Module")).toBeTruthy();
+    expect(await screen.findByText("Select enterprise module")).toBeTruthy();
   });
 });
 

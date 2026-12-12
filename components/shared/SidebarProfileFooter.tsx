@@ -3,7 +3,6 @@
 import React, { useState } from "react";
 import { Loader2, LogOut, X } from "lucide-react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   AlertDialog,
@@ -31,31 +30,37 @@ export function SidebarProfileFooter({ staff }: { staff: Staff }) {
     .toUpperCase();
 
   return (
-    <div className="w-full space-y-3">
-      <div className="flex items-center gap-3 rounded-xl border border-sidebar-border bg-background p-3 shadow-xs">
-        <Avatar className="size-12 shrink-0">
-          <AvatarFallback className="bg-primary text-primary-foreground text-sm font-semibold">
-            {initials}
-          </AvatarFallback>
-        </Avatar>
-        <div className="min-w-0 flex-1 space-y-0.5">
-          <p className="truncate text-sm font-bold leading-tight text-zinc-900 dark:text-ink">{staff.name}</p>
-          <p className="truncate text-xs leading-tight text-zinc-500 dark:text-ink-muted">{staff.username}</p>
-          <p className="truncate text-xs leading-tight text-zinc-500 dark:text-ink-muted">{staff.email || "No email"}</p>
-          {role && (
-            <Badge variant="secondary" className="mt-1 h-auto w-fit px-2 py-0 text-[11px] leading-4 font-semibold">
-              {role}
-            </Badge>
-          )}
-        </div>
+    // One compact card on the purple sidebar: who is signed in, and Log out beside them (owner's design, 2026-12-12).
+    <div className="flex w-full items-center gap-3 rounded-2xl bg-white/10 p-3">
+      <Avatar className="size-11 shrink-0">
+        <AvatarFallback className="bg-[#cdb8e6] text-[#2a0f3f] text-sm font-semibold">
+          {initials}
+        </AvatarFallback>
+      </Avatar>
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-[15px] font-semibold leading-tight text-white" title={staff.email || undefined}>
+          {staff.name}
+        </p>
+        <p className="truncate text-xs leading-tight text-[#e5d8f3]">
+          {role && <span>{role}</span>}
+          {role && " · "}
+          <span>{staff.username}</span>
+        </p>
       </div>
       {/* Loading starts on submit: disabling the button in its onClick cancels the submission. */}
       <form id="logout-form" action={LOGOUT_PATH} method="post" onSubmit={() => setLoggingOut(true)} />
       <AlertDialog>
         <AlertDialogTrigger asChild>
-          <Button type="button" variant="outline" className="w-full h-9 rounded-md text-sm font-medium shadow-xs cursor-pointer" disabled={loggingOut}>
-            {loggingOut ? <Loader2 aria-hidden className="animate-spin size-4" /> : <LogOut aria-hidden className="size-4" />}
-            {loggingOut ? "Logging out…" : "Log out"}
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-label="Log out"
+            title="Log out"
+            disabled={loggingOut}
+            className="size-10 shrink-0 cursor-pointer rounded-xl border border-white/25 text-white hover:bg-white/10 hover:text-white"
+          >
+            {loggingOut ? <Loader2 aria-hidden className="animate-spin size-[18px]" /> : <LogOut aria-hidden className="size-[18px]" />}
           </Button>
         </AlertDialogTrigger>
         {/* Same confirmation as the CRMS log out dialog. */}
